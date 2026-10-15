@@ -56,7 +56,6 @@ Print the version, commit and build date.
 // so neither can quietly drift away from the other.
 var planned = map[string]string{
 	"serve": "[--config PATH]",
-	"lock":  "<user> [--all]",
 }
 
 func main() {
@@ -83,6 +82,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runInit(stdout, stderr, rest)
 	case "status":
 		return runStatus(stdout, stderr, rest)
+	case "lock":
+		return runLock(stdout, stderr, rest)
 	case "unlock":
 		return runUnlock(stdout, stderr, rest)
 	case "override":
