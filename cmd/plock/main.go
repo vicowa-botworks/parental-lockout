@@ -38,6 +38,7 @@ Commands:
   status    show enforcement state and per-user lockout status
   lock      lock a user's session immediately, ignoring the schedule
   unlock    grant a temporary override that suspends enforcement
+  override  list or clear temporary overrides
   doctor    diagnose whether locking actually works on this machine
   version   print version information
 
@@ -54,9 +55,8 @@ Print the version, commit and build date.
 // Every entry here is also listed in globalUsage; a test pins the two together
 // so neither can quietly drift away from the other.
 var planned = map[string]string{
-	"serve":  "[--config PATH]",
-	"lock":   "<user> [--all]",
-	"unlock": "<user> --minutes N --reason TEXT",
+	"serve": "[--config PATH]",
+	"lock":  "<user> [--all]",
 }
 
 func main() {
@@ -83,6 +83,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runInit(stdout, stderr, rest)
 	case "status":
 		return runStatus(stdout, stderr, rest)
+	case "unlock":
+		return runUnlock(stdout, stderr, rest)
+	case "override":
+		return runOverride(stdout, stderr, rest)
 	default:
 		if synopsis, ok := planned[command]; ok {
 			return notImplemented(stdout, stderr, command, synopsis, rest)
