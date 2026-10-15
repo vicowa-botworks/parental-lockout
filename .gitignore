@@ -5,6 +5,12 @@
 # tree next to the package it built. It is not an artefact anybody wants tracked.
 *.exe
 
+# The same trap on the host platform: `go build ./cmd/plock` with no -o writes `plock`
+# into the repository root, where `git add -A` sweeps it up. One 7.5 MB ELF landed on this
+# branch that way and rode along in two commits before anything noticed -- a size change
+# that no review of a source diff would catch.
+/plock
+
 # Test and coverage artefacts
 *.test
 *.out
