@@ -290,6 +290,21 @@ array is how "name the failing check" ends up implemented five different ways.
 `unenforced` is the check that answers "it is not working" when every individual component
 reports itself healthy.
 
+### What doctor cannot see
+
+The ticket asked for a per-backend "session bus reachable?" answer. There is none, and the
+reason is worth stating rather than leaving as an omission: the desktop backends are
+probed by a root process with **no user session of its own to ask**, so the probe can
+establish that `gdbus` is installed and nothing beyond that. Its own report says so —
+`"usable" means the tool is present, not that a lock would land here` — because a
+diagnostic that implies it checked more than it did is worse than one that admits the gap.
+
+Reaching the child's session bus would mean reading that user's environment out of
+`/proc` and dialling their bus from root. That is a real design decision with its own
+failure modes, not a missing `if`, so it is not made here. What the checks *do* tell you
+is whether the tool is present, whether the config and permissions are right, whether the
+daemon is running, and whether any account is sitting in a window with an unlocked screen.
+
 ## `plock init`
 
     plock init [--username NAME] (--password PASS | --password-stdin) [--force]
