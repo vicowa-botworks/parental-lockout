@@ -908,7 +908,15 @@ def main(shoot_fn=None, record_fn=None):
     # refuses to call a refused page a fit page -- cannot be stepped over by a manifest that
     # already landed. And never on the refusal path: a manifest over a run that wrote nothing
     # would certify photographs this run did not take.
-    record_fn(out)
+    #
+    # `took=` is the declaration, and `selected` is the only honest thing to build it from (#222).
+    # A record with no declaration stamps every PNG in the directory, so a `--fixture` run aimed at
+    # `--out docs/screenshots/360` -- the README's own recipe -- re-dated the six frames it had not
+    # touched to the current commit and `check` then called them current. `selected` is the
+    # selection this run measured, which is the same set `publish()` wrote and the same set the
+    # `N/N pages fit` sentence counts; naming PAGES instead would declare frames this mode never
+    # looked at, and `record` refuses a frame that is not on disk rather than let that pass.
+    record_fn(out, took=[spec.artifact + ".png" for spec in selected])
     print(f"-> {op.join(out, capture_manifest.MANIFEST)}", flush=True)
     print(f"-> {out}", flush=True)
     return 0
@@ -942,9 +950,10 @@ def main(shoot_fn=None, record_fn=None):
 # at both viewports, each of the three guards refusing the one defect it names and accepting the fixed
 # page, the zeros in the transcript, and the measurement that was never taken. Plus two from #207 for
 # the state behind the page: the declared reading of the dashboard, and the audit row count that is
-# the fixture's. The two canaries are registered like every other rule and deliberately not counted:
-# they exist to prove the helper is not hollow.
-EXPECTED_RULES = 45
+# the fixture's. Plus one from #222 for the declaration the manifest is handed: the set `record`
+# certifies has to be the set this run wrote, in every fixture mode. The two canaries are registered
+# like every other rule and deliberately not counted: they exist to prove the helper is not hollow.
+EXPECTED_RULES = 46
 
 
 class _FakeSession:
@@ -1042,7 +1051,7 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
     because an escaping exception and a refusal both exit 1 and only the return proves the driver
     finished its own bookkeeping.
     """
-    log, entered = [], []
+    log, entered, written = [], [], []
     urls = set(refuse)
     at = set(refuse_at)
     fx = set(fixture_refuse)
@@ -1057,7 +1066,14 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
                                  "measurement evidence (#140).")
         if crash is not None:
             raise crash
-        return "untested" if fixture_untested else None
+        outcome = "untested" if fixture_untested else None
+        # The artifact pass is the only pass that owns a filename, and a page that got here without
+        # raising is a page the real driver would have staged bytes for. That is the set the
+        # manifest must later be told about (#222), so the harness records it beside the
+        # declaration the driver makes and one rule compares the two.
+        if width == ARTIFACT_WIDTH and outcome is None and name.endswith(".png"):
+            written.append(op.basename(name))
+        return outcome
 
     rc = "raised"
     err = io.StringIO()
@@ -1070,12 +1086,15 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
                 # The manifest step is stubbed for the same reason the browser is: it asks git
                 # what it thinks, and a self-test must not inherit an answer from whatever
                 # repository happens to sit above the temp directory. `sink` hands the caller the
-                # log, so a rule can assert the step ran -- or did not.
-                rc = main(stub, lambda out: log.append("record"))
+                # log, so a rule can assert the step ran -- or did not. The declaration it makes is
+                # logged as its own entry so a rule can compare it with what was staged (#222).
+                rc = main(stub, lambda out, took=None: (
+                    log.append("record"), log.append(("took", tuple(sorted(took or ()))))))
         except SystemExit as exc:
             rc = f"raised:{exc.code}"
         finally:
             sys.argv = saved_argv
+    log.append(("wrote", tuple(sorted(written))))
     if sink is not None:
         sink.extend(log)
     return rc, entered, err.getvalue(), console.getvalue(), "publish" in log, log.count("discard")
@@ -2411,6 +2430,53 @@ def self_test():
 
     rule("a published set of PNGs is recorded in the manifest", manifest_accompanies_the_artifacts)
     rule("a refused run records no manifest", manifest_never_over_a_refusal)
+
+    def the_declaration_is_the_written_set(problems):
+        # #222, at the driver's end of the seam: `record` is only as honest as the set handed to it,
+        # and this driver is the only caller that knows which frames IT wrote. No declaration at all
+        # hands the directory back to `record`, which is how a `--fixture pages-noprof` run aimed at
+        # `--out docs/screenshots/360` re-dated six frames it had not touched; a declaration built
+        # from PAGES instead of the selection certifies frames this mode never looked at.
+        #
+        # The expectation is a literal, not `len(select_pages(mode))`: deriving it from the list the
+        # driver iterates makes the rule unfalsifiable in the same way `urls` above refuses to, so
+        # the full run is pinned to the CENSUS and the fixture run to the number one.
+        for argv, want, mode in (((), len(CENSUS["pages"]), "pages"),
+                                 (("--fixture", "pages-noprof"), 1, "pages-noprof")):
+            rec = []
+            rc, _e, _err, _out, published, _d = _run_main(sink=rec, argv=argv)
+            decl = [e[1] for e in rec if isinstance(e, tuple) and e[0] == "took"]
+            wrote = [e[1] for e in rec if isinstance(e, tuple) and e[0] == "wrote"]
+            if rc != 0 or not published:
+                problems.append(f"{mode}: rc={rc!r} published={published}, want 0 and True")
+                continue
+            if not decl:
+                problems.append(f"{mode}: the run recorded a manifest without declaring what it "
+                                f"took, so `record` falls back to every PNG in the directory and "
+                                f"certifies frames this fixture never photographed")
+                continue
+            if decl[-1] != wrote[-1]:
+                problems.append(f"{mode}: the run declared {list(decl[-1])} and staged "
+                                f"{list(wrote[-1])}: the declaration is a claim about this run's "
+                                f"writes, and the two disagreeing is the laundering (#222)")
+            if len(decl[-1]) != want:
+                problems.append(f"{mode}: {len(decl[-1])} frames declared to the manifest, want "
+                                f"{want} -- the fixture photographs one page and the full driver "
+                                f"photographs the CENSUS")
+        # The other direction, and the one that costs something to fake: a page that refuses must not
+        # be in the declaration. `record` would refuse a name with no file on disk, but the driver
+        # must not offer one -- a refusal means the run published nothing at all, so there is no
+        # record to make and no declaration to argue about.
+        rec = []
+        rc, _e, _err, _out, published, _d = _run_main(sink=rec, refuse=["/audit"])
+        if "took" in [e[0] for e in rec if isinstance(e, tuple)]:
+            problems.append("a refused run handed the manifest a declaration over bytes it never "
+                            "published")
+        if published:
+            problems.append("a refused run published PNGs")
+
+    rule("the manifest is told exactly the frames this run wrote",
+         the_declaration_is_the_written_set)
     # #207's two. Both are cheap and both are the difference between a check that exists and a check
     # that runs: each hands the same spec the declared reading and the drifted one, so a rule that
     # refuses everything cannot pass either.

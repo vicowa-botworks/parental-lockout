@@ -41,9 +41,17 @@ Two things the check refuses that a "compare the dates" design would miss:
 Run it two ways:
 
     python3 testing/capture/manifest.py record --dir docs/screenshots/360   # after a capture
+    python3 testing/capture/manifest.py record --took profiles.png          # one fixture re-taken
     python3 testing/capture/manifest.py check                               # in `make verify`
     python3 testing/capture/manifest.py --self-test                         # the contract
+
+`record --took` is the difference between a re-capture and a laundering (#222). A record stamps
+`sources_rev` for the frames named to it and carries every other frame over with the entry it
+already had, marked `carried_from`; a record with no `--took` is a run that took the whole
+directory. Without that declaration the README's own `--out` recipe re-certified frames the run
+never touched -- see `record`'s docstring for the measurement.
 """
+
 
 import argparse
 import hashlib
@@ -207,16 +215,61 @@ def pngs_in(directory):
     return sorted(f for f in os.listdir(directory) if f.endswith(".png"))
 
 
-def record(directory, head=None, run=git, now=None):
-    """Write the manifest for the PNGs sitting in `directory`, then return it.
+def record(directory, took=None, head=None, run=git, now=None):
+    """Write the manifest for the frames `took` says this run photographed, then return it.
 
     Called by `pages.py` on the path that has already published its staged files. It is not
     called on the refusal path, and it must not be: a manifest written over a run that refused
     would certify photographs this run did not take.
+
+    `took` is the list of PNG names the caller wrote -- a declaration, not a hint. Without it
+    there is no way to tell a whole-set capture apart from a one-fixture run aimed at the
+    committed directory, and that difference is the whole finding (#222). The first version of
+    this function walked `pngs_in(directory)` and stamped every PNG it found with
+    `newest_commit(sources)` computed *now*, so a run that photographed two frames advanced
+    `sources_rev` for the other seven and `check` then certified seven photographs this run had no
+    part in. Measured on #221, following the capture README's own `--out` recipe: two `pages.py`
+    runs moved `lock.png` and `testlock.png` from `125b1a49` to `9ccbe46` -- the masthead commit
+    that landed while they sat untouched -- over bytes taken the previous evening, and the next
+    `check` printed `9 photographs current`. The identity clause cannot see through it either,
+    because the digest it compares against was just re-read from the stale file, and `sources_rev`
+    -- the one field that says what a frame was rendered from -- is the field the laundering
+    rewrites. A check that trusts an entry cannot detect a record that rewrites it.
+
+    So a frame this run did not take keeps the entry the previous manifest gave it, field for
+    field -- its digest, its source set, and above all its `sources_rev` -- and gains
+    `carried_from`, naming the manifest that certified it last. That is what makes the promise in
+    the capture README hold for the `--out` target rather than only for the per-fixture default: a
+    partial re-capture cannot promote a frame it did not take, and when the page under a carried
+    frame does move, the carried entry's older `sources_rev` is precisely the evidence the existing
+    drift clause needs to refuse it. Without carry-over that clause reads a rev the last recorder
+    invented, which is why #222's reproduction goes green.
+
+    A PNG in `directory` that this run did not declare and the previous manifest has no entry for
+    is refused: nothing says what produced it, and #108's rule is that an unsourced photograph is
+    an assertion nobody can re-run. `took=None` keeps the old whole-directory behaviour, for the
+    run that really did photograph everything in the directory -- `manifest.py record` with no
+    `--took`, which is what the README's full-set step says.
     """
+    previous = read_manifest(directory) or {}
+    recorded_before = {e["png"]: e for e in previous.get("pages", []) if e.get("png")}
+    on_disk = pngs_in(directory)
+    if took is None:
+        taken, carried = list(on_disk), []
+    else:
+        taken = list(took)
+        absent = [t for t in taken if t not in on_disk]
+        if absent:
+            raise SystemExit(
+                f"{absent[0]} was declared to the manifest as photographed by this run and is not "
+                f"in {directory}. A run may certify only a file it wrote; naming one it did not "
+                f"certifies a photograph that does not exist.")
+        carried = [n for n in on_disk if n not in taken]
+    carried_from = previous.get("head") if carried else None
+
     entries = []
     declared = pages_by_artifact()
-    for name in pngs_in(directory):
+    for name in taken:
         artifact = name[:-len(".png")]
         page = declared.get(artifact)
         sources = sources_for(artifact, page)
@@ -225,6 +278,24 @@ def record(directory, head=None, run=git, now=None):
             raise SystemExit(f"{name}: its manifest cannot be written, because {missing[0]} "
                              f"does not exist. A PNG named after a page with no template is not "
                              f"evidence about anything.")
+        if took is None and name in recorded_before:
+            # The undeclared path, closed. A whole-directory record with no declaration is the one
+            # way back into #222 -- so ask the file whether it changed. Same bytes as the manifest
+            # already holds, and a page whose sources have moved since, is the laundering signature
+            # exactly: either this run did not take the frame (then it must not be re-stamped) or it
+            # did and the render came out identical (then the operator was standing there and can
+            # say so with `--took`). Refusing is the cheaper answer either way, because the flag is
+            # one word and the lie is nine committed photographs.
+            prior = recorded_before[name]
+            current = newest_commit(sources, run=run)
+            if (prior.get("png_sha256") == sha256(os.path.join(directory, name))
+                    and prior.get("sources_rev") != current):
+                raise SystemExit(
+                    f"{name} cannot be re-certified: its bytes are the bytes {MANIFEST} already "
+                    f"recorded ({str(prior.get('sources_rev'))[:9]}...) while its page's sources "
+                    f"now resolve to {str(current)[:9]}..., so this run is claiming to have "
+                    f"re-photographed a page it changed the description of. Name the frames you "
+                    f"photographed with `--took`, or re-take them (#222).")
         entries.append({
             "page": page if page is not None
             else ("/" if artifact == "dashboard" else "/" + artifact),
@@ -233,6 +304,28 @@ def record(directory, head=None, run=git, now=None):
             "sources": sources,
             "sources_rev": newest_commit(sources, run=run),
         })
+    for name in carried:
+        e = recorded_before.get(name)
+        if e is None:
+            raise SystemExit(
+                f"{name} is in {directory}, this run did not declare it, and the manifest on disk "
+                f"has no entry for it: nothing says which page it shows or what it was rendered "
+                f"from, so it cannot join a manifest that claims to know (#108). Re-take it, or "
+                f"remove it -- do not record over it.")
+        if not carried_from:
+            # Reached only by a manifest that was edited rather than recorded: every `record` writes
+            # a `head`. Refusing here is the cheaper outcome than a `carried_from` that is null for
+            # every entry, which is a provenance field that proves nothing and reads like one.
+            raise SystemExit(
+                f"{manifest_path(directory)} names no `head`, so {name} could not be carried from "
+                f"anything. Re-record the whole set.")
+        entry = dict(e)
+        entry["carried_from"] = carried_from
+        entries.append(entry)
+    # Ordered by file name so a subset record differs from the record before it only in the
+    # entries it actually re-took. `json.dump(sort_keys=True)` sorts the keys of each entry, not
+    # the entries themselves, so the order of this list is what a reviewer's diff sees.
+    entries.sort(key=lambda e: e["png"])
     doc = {"schema": SCHEMA, "viewport": ARTIFACT_WIDTH,
            # Through the same seam as everything else that asks git a question: a record path
            # that reached for the real git could not be driven, and an undrivable path is one
@@ -415,18 +508,46 @@ def driver_pages():
     return pages.PAGES
 
 
+def summary(doc):
+    """The sentence `check` prints when it found nothing -- naming the frames nobody re-took.
+
+    A bare count reads as "this capture took all nine", which is the claim #222 is about: after a
+    two-fixture run aimed at the committed directory, seven entries are carried and the sentence
+    must not say otherwise. It is a function rather than an f-string inside `main` so the
+    self-test can pin the clause: the clause is the only thing a reader of a green `make verify`
+    has to tell a whole set apart from a subset, and a check whose summary lies is worse than one
+    that refuses.
+    """
+    entries = doc.get("pages", [])
+    carried = [e for e in entries if e.get("carried_from")]
+    text = (f"screenshot manifest: {len(entries)} photographs current against their sources (each "
+            f"pinned to {doc.get('viewport')} px and to the commit its page was rendered from")
+    if carried:
+        from_rev = ", ".join(sorted({str(e["carried_from"])[:9] for e in carried}))
+        text += (f"; {len(carried)} of them were carried from {from_rev} by a later record and "
+                 f"have not been re-taken since, so this line says nothing about those frames")
+    return text + ")"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="manifest.py", description=__doc__.splitlines()[0])
     ap.add_argument("verb", nargs="?", default="check", choices=("check", "record"))
     ap.add_argument("--dir", default=os.path.join(ROOT, "docs", "screenshots", "360"))
+    ap.add_argument("--took", metavar="PNG[,PNG...]", default=None,
+                    help="on `record`: the frames this run photographed, by file name. Anything "
+                         "else in --dir is carried over with the entry it already had (#222) "
+                         "rather than re-certified. Omit only for a run that took them all.")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
     if a.verb == "record":
-        doc = record(a.dir)
-        print(f"recorded {len(doc['pages'])} page(s) at {doc['viewport']} px into "
-              f"{manifest_path(a.dir)}")
+        took = None if a.took is None else [t.strip() for t in a.took.split(",") if t.strip()]
+        doc = record(a.dir, took=took)
+        carried = sum(1 for e in doc["pages"] if e.get("carried_from"))
+        print(f"recorded {len(doc['pages']) - carried} page(s) at {doc['viewport']} px into "
+              f"{manifest_path(a.dir)}"
+              + (f", carrying {carried} frame(s) this run did not take" if carried else ""))
         return 0
     problems = check(a.dir)
     if problems:
@@ -434,9 +555,7 @@ def main(argv=None):
         for p in problems:
             print(f"  {p}")
         return 1
-    doc = read_manifest(a.dir)
-    print(f"screenshot manifest: {len(doc['pages'])} photographs current against their sources "
-          f"(each pinned to {doc['viewport']} px and to the commit its page was rendered from)")
+    print(summary(read_manifest(a.dir)))
     return 0
 
 
@@ -521,6 +640,13 @@ def _fake_git(rev=RECORDED, dirty=(), png_rev=RECORDED, shallow=False, visible=T
                 return "?"
             return str(max(0, history.index(older) - history.index(newer)))
         if args[0] == "rev-parse":
+            # `rev-parse HEAD` is `record`'s question -- "which commit is this manifest being
+            # written at" -- and it used to get the shallow verdict back, because this branch was
+            # written for one caller and never looked at the argument. A box whose manifest has
+            # `head: "false"` cannot carry a frame honestly: `carried_from` would name a string
+            # that is not a commit.
+            if len(args) > 1 and args[1] == "HEAD":
+                return rev
             return "true" if shallow else "false"
         return "HEAD"
     return run
@@ -655,6 +781,145 @@ def self_test():
               drive(with_manifest, pages=DRIVER + [_Page("/secrets", "secrets")])))
     rule("a manifest recorded at another viewport is refused",
          says("not 360", drive(wrong_width)))
+
+    # ----------------------------------------------------------------------------------------
+    # #222: what a record may say about frames its run did not photograph.
+    #
+    # All four are driven through the `took=` declaration rather than through a real capture,
+    # because the behaviour under test is what `record` does with a frame sitting next to the ones
+    # it wrote -- and the honest way to make that happen in a box is to declare a subset, which is
+    # exactly what a `--fixture` run does against `--out docs/screenshots/360`.
+    # ----------------------------------------------------------------------------------------
+
+    def subset_record(box):
+        """A whole set recorded, then one frame re-taken and re-declared. Returns (dir, doc)."""
+        d = os.path.join(box, "docs", "screenshots", "360")
+        with_manifest(box)
+        first = read_manifest(d)
+        _png(box, "profiles.png", body=b"re-taken")
+        record(d, took=["profiles.png"], run=_fake_git(), now="2026-01-02T00:00:00Z")
+        return d, first, read_manifest(d)
+
+    def carries_what_it_did_not_take(box):
+        d, first, after = subset_record(box)
+        if first["head"] != RECORDED:
+            return (f"the box's manifest recorded head as {first['head']!r} rather than the commit "
+                    f"the fake git names, so `carried_from` is a string that cannot be compared "
+                    f"against history -- which is all the field is for")
+        before = {e["png"]: e for e in first["pages"]}
+        restamped = [e["png"] for e in after["pages"]
+                     if e.get("carried_from") and e["sources_rev"] != before[e["png"]]["sources_rev"]]
+        if restamped:
+            return (f"a record that took one frame re-stamped {restamped[0]}, which it did not "
+                    f"take -- that is #222: the re-stamp is what lets `check` certify a frame "
+                    f"whose page has moved")
+        took_now = [e["png"] for e in after["pages"] if not e.get("carried_from")]
+        if took_now != ["profiles.png"]:
+            return (f"the entry this run photographed is {took_now}, not profiles.png: the "
+                    f"declaration was ignored, so nothing distinguishes the frames it took")
+        if not all(e.get("carried_from") == first["head"] for e in after["pages"]
+                   if e.get("carried_from")):
+            return ("a carried frame does not name the manifest it was carried from, so the "
+                    "provenance field cannot be checked against anything")
+        if len(after["pages"]) != len(first["pages"]):
+            return "a subset record changed how many frames the manifest describes"
+        return None
+
+    rule("a record that takes a subset leaves the other frames' revs alone",
+         in_box(carries_what_it_did_not_take))
+
+    def undeclared_png(box):
+        d = os.path.join(box, "docs", "screenshots", "360")
+        # A manifest that already covers five frames, and a sixth nobody declared. The manifest has
+        # to be there: without one the frame is refused by the missing-`head` arm for the right
+        # reason but the wrong one, and a probe that removes the arm under test still passes. That
+        # is how this rule first shipped, and a clause-removal probe is what found it.
+        with_manifest(box)
+        _png(box, "secrets.png")
+        try:
+            record(d, took=["profiles.png"], run=_fake_git(), now="2026-01-02T00:00:00Z")
+        except SystemExit as exc:
+            return None if "no entry for it" in str(exc) else f"refused the wrong thing: {exc}"
+        return ("a PNG no run declared and no manifest remembers was recorded anyway, with a "
+                "sources_rev computed from the current commit like any other")
+
+    rule("a frame no run declared and no manifest remembers is refused", in_box(undeclared_png))
+
+    def headless_carrier(box):
+        d = os.path.join(box, "docs", "screenshots", "360")
+        with_manifest(box)
+        p = os.path.join(d, MANIFEST)
+        doc = json.load(open(p, encoding="utf-8"))
+        doc.pop("head")
+        json.dump(doc, open(p, "w", encoding="utf-8"))
+        try:
+            record(d, took=["profiles.png"], run=_fake_git(), now="2026-01-02T00:00:00Z")
+        except SystemExit as exc:
+            return None if "no `head`" in str(exc) else f"refused the wrong thing: {exc}"
+        return ("a manifest with no head was carried from anyway: every carried frame would say it "
+                "came from null, which is a provenance field that proves nothing")
+
+    rule("a frame cannot be carried from a manifest that names no commit", in_box(headless_carrier))
+
+    def undeclared_record_cannot_restamp_a_still_frame(box):
+        d = os.path.join(box, "docs", "screenshots", "360")
+        with_manifest(box)
+        try:
+            # #222's reproduction, in a box: the page moves, nobody re-takes, and `record` is run
+            # over the directory with no declaration. Before this change that wrote nine current
+            # photographs from two.
+            record(d, run=_fake_git(rev="b" * 40), now="2026-01-02T00:00:00Z")
+        except SystemExit as exc:
+            if "cannot be re-certified" not in str(exc):
+                return f"refused the wrong thing: {exc}"
+        else:
+            return ("an undeclared record re-stamped frames whose bytes never moved, which is the "
+                    "laundering #222 measured and the reason `check` then went green over it")
+        # The escape has to be reachable or the refusal is a dead end instead of a gate: the run
+        # that really did photograph everything says so, and the same rev it was refused at is
+        # accepted.
+        record(d, took=[e["png"] for e in read_manifest(d)["pages"]],
+               run=_fake_git(rev="b" * 40), now="2026-01-02T00:00:00Z")
+        after = read_manifest(d)
+        if any(e.get("carried_from") for e in after["pages"]):
+            return "the declared escape still carried frames it was told had been taken"
+        if not all(e["sources_rev"] == "b" * 40 for e in after["pages"]):
+            return "the declared escape did not re-stamp the frames it was handed"
+        return None
+
+    rule("a record with no declaration cannot re-certify a frame it did not take",
+         in_box(undeclared_record_cannot_restamp_a_still_frame))
+
+    def stale_carried_frame(box):
+        d, _, _ = subset_record(box)
+        # The page moves after the subset record and the photograph does not: the clause that
+        # refuses it reads `sources_rev`, and the only reason that field is still the old commit is
+        # that the subset record was not allowed to rewrite it.
+        return check(d, run=_fake_git(rev="b" * 40), pages=DRIVER)
+
+    rule("a carried frame whose page has moved is refused",
+         says("predates the newest change", in_box(stale_carried_frame)))
+
+    def summary_names_the_carried(box):
+        d, _, _ = subset_record(box)
+        quiet = check(d, run=_fake_git(), pages=DRIVER)
+        if quiet:
+            return f"the carried set did not check clean before the sentence was read: {quiet[0]}"
+        line = summary(read_manifest(d))
+        if "carried" not in line or "says nothing about those frames" not in line:
+            return f"the green sentence does not name the frames nobody re-took: {line}"
+        # And the way out, stated in the same rule because it is the same claim from the other
+        # side: a run that really does take all nine clears the carry rather than adding to it.
+        record(d, run=_fake_git(), now="2026-01-03T00:00:00Z")
+        after = read_manifest(d)
+        if any(e.get("carried_from") for e in after["pages"]):
+            return "a whole-set record still carries frames, so the clause never clears"
+        if "carried" in summary(after):
+            return "the whole-set sentence still claims frames were carried"
+        return None
+
+    rule("the green sentence names the frames it did not take, and a full capture clears them",
+         in_box(summary_names_the_carried))
 
     # The status parser, on the two shapes that are not a plain modification. Both are the same
     # class of bug as the one this file shipped with: the sentence names a path, and the path is
@@ -856,7 +1121,7 @@ def self_test():
 
     rule("the manifest claims nothing it did not measure", in_box(no_unmeasured_claims))
 
-    EXPECTED = 25
+    EXPECTED = 31
     if len(ran) != EXPECTED:
         bad.append(f"expected {EXPECTED} rules, ran {len(ran)} -- one was deleted, or never "
                    f"reached (a `return` in self_test() skips everything below it)")
