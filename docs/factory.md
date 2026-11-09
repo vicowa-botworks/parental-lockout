@@ -318,6 +318,99 @@ that can hear you is the agent. The supervisor also writes this file itself when
 worktree it does not own -- a person is working there, or a dead tick left a half-merged index, and
 neither is a machine's to clean up. To stop it hard: `systemctl --user stop plock-factory.timer`.
 
+## Where the loop is running its code from, because a green queue and a stale loop look the same
+
+Measured 8 Nov, one hour after the merge that made it true:
+
+```
+$ git -C ~/prj/wt/factory-harness log --oneline -1
+efa4e29  (HEAD -> feat/factory-harness)             <- the tree the timer's ExecStart names
+$ git -C ~/prj/wt/factory-harness rev-list --count HEAD..origin/main
+121
+```
+
+`ExecStart=/home/rodney/prj/wt/factory-harness/factory/factory.sh` is a path, and a path is a worktree,
+and that worktree had not moved since 7 Nov. Every merge since -- the review gate, the delivered
+verdict, the ask plumbing, every halt sentence reworded -- was invisible to the loop whose job was to
+act on them. It was invisible in the worst available way: the journal for 16 hours printed
+`a worktree was left dirty by a previous tick`, which is `efa4e29`'s wording and does not exist on
+`main`. The tree was old before anything was said about it being old. Nothing in `factory/`, the
+installer, `--status`, or the unit ever compared the two.
+
+So the pass now says where its own code is, every pass, as its first words after the queue table:
+
+```
+SUPERVISOR-AT efa4e29 branch=feat/factory-harness dirty=0 ahead=2 behind=121 origin=fetched
+SUPERVISOR-STALE origin/main is 121 commits ahead; the loop is not running merged code -- bring it
+  up: git -C /home/rodney/prj/wt/factory-harness merge --ff-only origin/main
+SUPERVISOR-FORKED feat/factory-harness holds 2 commits origin/main does not have -- the loop is
+  running a fork, and no pull fixes that; a person has to decide what happens to those commits
+```
+
+Read them as three states, because there are three and they want different things:
+
+| It says | The tree is | What it means |
+| --- | --- | --- |
+| nothing after `SUPERVISOR-AT` | current | the loop is running merged code |
+| `SUPERVISOR-STALE` alone | behind, nothing its own | a fast-forward fixes it, and the line names the command |
+| `SUPERVISOR-STALE` **and** `SUPERVISOR-FORKED` | behind *and* holding commits | `merge --ff-only` fails here, so the stale line deliberately does not name it |
+| `SUPERVISOR-UNKNOWN <reason>` | unreadable | there is no number, and `behind=0` would have been an invented one |
+
+A fork is its own line and never a `0` in the behind field: the tree that was 121 behind was also 2
+*ahead*, and it is the worktree of the branch whose pull requests were just merged, so those two
+commits are somebody's decision, not the harness's. `ahead` is counted as
+`origin/main..HEAD` -- the commits the loop has that the trunk does not -- because that is the set
+that would be dropped by a hard reset, and because `behind=121` on a branch named
+`feat/factory-harness` invites exactly the `git reset --hard origin/main` that drops them.
+
+`--status` answers the same question for a person who is not reading a journal:
+
+```
+$ factory/factory.sh --status
+halt:    no
+repo:    https://github.com/vicowa-botworks/parental-lockout
+code:    efa4e29 on feat/factory-harness -- 2 ahead, 121 behind origin/main, 0 dirty path(s), ref fetched
+         STALE and FORKED: feat/factory-harness holds 2 commit(s) origin/main does not have, so a
+         fast-forward cannot work. Decide what happens to those commits first.
+```
+
+Two things about that line are load-bearing and both have a leg in `factory/selftest.sh`. The fetch:
+the count is taken against a remote-tracking ref, and no fetch in the loop refreshes the one this
+reading wants (`triage.sh` counts off the ref, and the only fetch is inside the conflict arm, on the
+unit's tree, for the pull request's own base), so `behind` is fetched once by the pass itself. The
+same tree answers `behind=0` from the ref on disk and `is 1 commit ahead` after the fetch, and it
+says which it used -- `origin=fetched` or `origin=cached`. `--dry-run` and `--status --dry-run` read
+the ref on disk and say so, because `--dry-run` promises git writes nothing. And the sha:
+`SUPERVISOR-AT` prints the commit the loop is executing, never `origin/main`'s tip -- a line that
+printed the tip would have looked correct on 8 Nov and told nobody anything.
+
+`dirty=` on the `AT` line is a magnitude beside the halt's verdict, not a second copy of it: it
+counts the paths a person would have to deal with before merging, and prints `?` when one of its four
+non-writing reads warned. It is `?` rather than a number on a tree with an unreadable directory
+because that is exactly the read #232 measured returning `0` with a warning, and it never runs
+`update-index --refresh`: that rewrites `.git/index`, and this field exists only to help somebody
+reading the journal at 3 a.m., so it does not get to write into a tree somebody may be standing in.
+
+### How the timer gets onto the new code, after main moves
+
+A running timer does not read the files on disk again until it is restarted -- `daemon-reload`
+re-reads unit *files*, and the `ExecStart` here is a repository path, so what actually has to happen
+is that the *tree* moves and the *service* re-executes from it:
+
+```bash
+git -C ~/prj/wt/factory-harness merge --ff-only origin/main   # the tree
+systemctl --user restart parental-lockout-factory.timer       # re-arm the timer
+```
+
+`main` is not checked out anywhere on this machine -- its worktree is the one `factory/triage.sh`
+warns about for holding a branch -- so the loop's tree cannot simply `git checkout main`, and it is
+not the harness's to move. Nothing above runs automatically, and that is the reserved authority this
+issue left in place: moving a tree that may hold unmerged commits, while a tick may be running in it,
+is the same class of action as merging. `SUPERVISOR-FORKED` prints no command for that reason. Check
+`loginctl show-user $USER --property=Linger` first if the tree is on a machine you log out of: with
+linger off the user manager stops at logout and the timer stops with it, which is a different way for
+a green queue to do nothing.
+
 ## What "dirty" means, because the test decides when the queue stops
 
 Both halting call sites ask `factory_tree_dirt` (`factory/common.sh`), and it asks git for the

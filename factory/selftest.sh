@@ -2678,6 +2678,469 @@ triage_arm_coverage() {
 triage_arm_coverage
 claim_reset
 
+# --------------------------------------------- the code the supervisor is running (#249)
+#
+# On 8 Nov the timer's `ExecStart` named a path, that path was a worktree, and that worktree was 121
+# commits behind `origin/main`:
+#
+#	$ git -C ~/prj/wt/factory-harness log --oneline -1
+#	efa4e29  (HEAD -> feat/factory-harness)          <- what the timer has been running
+#	$ git rev-list --count HEAD..origin/main
+#	121
+#
+# Nothing in `factory/`, `install-timer.sh`, `--status`, or the unit compared the two, so the loop was
+# blind to every merge since that checkout. The corroboration is in the journal, not the graph: for
+# 16 hours every halt printed a sentence that does not exist on `main`, because it is `efa4e29`'s
+# wording. The tree was old before anything was said about it being old.
+#
+# `factory_supervisor_code` is the reading and `factory_supervisor_journal` is the three lines it
+# prints. What these legs pin, in order:
+#
+#   the count is the one thing in the line   a leg that prints `SUPERVISOR-STALE` for every state
+#                                            proves `grep` and nothing else, so every shape is
+#                                            asserted at both polarities: the state that prints the
+#                                            line and the state that must not.
+#   behind and forked are separate claims    they coexist on a real tree, and the forked sentence
+#                                            must not recommend the command that cannot work there.
+#   the sha is the code being run            otherwise the line is a `date` in fancy clothes.
+#   the fetch is load-bearing                the cached-ref reading of the same tree answers `0
+#                                            behind` after the remote moves. That is the exact false
+#                                            this issue is about, so the leg shows both answers from
+#                                            one fixture and names the difference.
+#   a refusal is not a zero                  no `origin/<base>`, no repository: `SUPERVISOR-UNKNOWN`
+#                                            with the reason, and no `behind=` field to misread.
+#   `dirty=` is a magnitude with a `?`       it counts the paths a person would have to deal with and
+#                                            prints `?` when a read warned, because an empty count
+#                                            from a read that died is #232's blindness again.
+#   a call site asks for it                  every leg above drives `factory_supervisor_journal`
+#                                            directly, which is the exact hole #228's first probe had:
+#                                            deleting the call in `factory.sh` left all of them green.
+#                                            So the shipped text is scanned for both call sites, on
+#                                            both sides of the dry-run test and inside the `--status`
+#                                            block, and three planted deletions have to be reported.
+#
+# Both controls are planted copies of `common.sh` outside the repository with one comparison broken,
+# run over the same fixture: the shipped text must print the line and the planted text must not, or
+# the ok above is the check being blind.
+#
+# Every leg reads the shipped files with `FACTORY_ROOT`, `FACTORY_LOG`, `FACTORY_LEDGER`,
+# `FACTORY_RUN` and `FACTORY_HALT` aimed at the fixture, so nothing here writes into this
+# repository's journal, and none of them needs `gh`: `--status` exits inside its argument loop,
+# before `factory_preflight`.
+#
+# The assertions match with `[[ $out == *X* ]]` rather than `grep -q`. That is not style: this file
+# runs with `pipefail`, and `journal | grep -q X` has grep close the pipe at its first match, so the
+# writer dies of `EPIPE` and the pipeline reports failure on text that contains the line. It read as
+# "the shipped text no longer prints SUPERVISOR-FORKED" for a leg whose fixture printed it on the
+# first line, and it did so on two runs out of three.
+sup=$work/sup
+sup_tree=$sup/tree
+mkdir -p "$sup/env" "$sup/log"
+
+sup_journal_from() { # <common.sh> <tree> <fetch> -> the journal lines that file would print
+	(
+		set -euo pipefail
+		FACTORY_LOG=$sup/log FACTORY_LEDGER=$sup/env FACTORY_RUN=$sup/env \
+			FACTORY_HALT=$sup/HALT FACTORY_BASE=main
+		# shellcheck source=/dev/null
+		. "$1"
+		factory_supervisor_journal "$2" "$3"
+	) 2>&1
+}
+sup_journal() { sup_journal_from "$HERE/common.sh" "$1" "$2"; }
+
+sup_status() { # <tree> [flags…] -> the shipped --status output for that tree
+	(
+		set -euo pipefail
+		FACTORY_ROOT=$1 FACTORY_TREES=$sup/trees FACTORY_LOG=$sup/log \
+			FACTORY_LEDGER=$sup/env FACTORY_RUN=$sup/env FACTORY_HALT=$sup/HALT \
+			bash "$HERE/factory.sh" "${@:2}"
+	) 2>&1
+}
+
+sup_build() { # <shape> -> $sup_tree in that shape, with origin/main four commits on from its start
+	# `stale`      behind 3, ahead 0            the 8 Nov tree
+	# `forked`     behind 3, ahead 1            behind AND a fork: two sentences, both true
+	# `ahead-only` behind 0, ahead 1            the polarity that separates the two claims
+	# `current`    behind 0, ahead 0            nothing may be printed
+	# `noref`      a tree with no origin/main   a single-branch clone, or a fresh worktree
+	# `norepo`     a directory that is no repo  the path in `ExecStart` moved under the timer
+	local shape=$1 i
+	rm -rf "$sup/tree" "$sup/up.git" "$sup/other"
+	case "$shape" in
+	norepo)
+		mkdir -p "$sup/tree"
+		return 0 ;;
+	esac
+	git init -q --bare "$sup/up.git" 2>/dev/null
+	# The bare repo's HEAD has to name `main` before anything clones it: `git init --bare` points HEAD
+	# at `master` on this git, and a clone whose HEAD resolves to nothing checks out nothing -- the
+	# leg that advances the remote would then commit an unrelated history and be refused.
+	git -C "$sup/up.git" symbolic-ref HEAD refs/heads/main
+	git init -q "$sup/tree" 2>/dev/null
+	(
+		cd "$sup/tree" || exit 1
+		git config user.email sup@invalid
+		git config user.name fixture
+		git remote add origin "$sup/up.git"
+		echo one >code.txt
+		git add code.txt
+		git commit -q -m 'c1 the merge every later pass acted on'
+		git branch -M main
+		git push -q origin main
+		for i in 2 3 4; do
+			echo "c$i" >>code.txt
+			git commit -qam "c$i merged to main while nobody was looking"
+			git push -q origin main
+		done
+		case "$shape" in
+		current) : ;;
+		stale) git reset -q --hard HEAD~3 ;;
+		forked)
+			git checkout -q -b feat
+			git reset -q --hard HEAD~3
+			echo mine >own.txt
+			git add own.txt
+			git commit -q -m 'a commit only this tree has' ;;
+		ahead-only)
+			git checkout -q -b feat
+			echo mine >own.txt
+			git add own.txt
+			git commit -q -m 'a commit only this tree has' ;;
+		noref) git remote remove origin ;;
+		*)
+			printf 'sup_build: unknown shape %s -- a leg that builds nothing proves nothing\n' "$shape" >&2
+			exit 1 ;;
+		esac
+	) >"$sup/build.log" 2>&1
+}
+
+sup_advance_remote() { # one more commit on origin/main, still invisible to $sup_tree's cached ref
+	rm -rf "$sup/other"
+	git clone -q "$sup/up.git" "$sup/other" >"$sup/advance.log" 2>&1 || return 1
+	(
+		cd "$sup/other" || exit 1
+		git config user.email sup@invalid
+		git config user.name fixture
+		echo advanced >advanced.txt
+		git add advanced.txt
+		git commit -q -m 'a merge the loop has not fetched yet'
+		git push -q origin main
+	) >>"$sup/advance.log" 2>&1
+}
+
+sup_case() { # <shape> <fetch> <want>…  a `!` prefix means the pattern must be absent
+	local shape=$1 fetch=$2 want out
+	shift 2
+	sup_build "$shape"
+	out=$(sup_journal "$sup_tree" "$fetch") || {
+		printf '            the journal call itself failed on the %s fixture\n' "$shape" >&2
+		return 1
+	}
+	local rc=0
+	for want in "$@"; do
+		case "$want" in
+		'!'*)
+			if [[ $out == *"${want#!}"* ]]; then
+				printf '            a line that must not be there is: %s\n' "${want#!}" >&2
+				printf '%s\n' "$out" | sed 's/^/              /' >&2
+				rc=1
+			fi ;;
+		*)
+			if [[ $out != *"$want"* ]]; then
+				printf '            a line that must be there is not: %s\n' "$want" >&2
+				printf '%s\n' "$out" | sed 's/^/              /' >&2
+				rc=1
+			fi ;;
+		esac
+	done
+	return "$rc"
+}
+
+claim_leg 'stale: the count, the remedy, no fork' sup_case stale 0 \
+	'SUPERVISOR-AT' 'SUPERVISOR-STALE origin/main is 3 commits ahead' 'merge --ff-only' '!SUPERVISOR-FORKED'
+claim_leg 'current: the AT line says nothing is wrong' sup_case current 0 \
+	'SUPERVISOR-AT' '!SUPERVISOR-STALE' '!SUPERVISOR-FORKED'
+claim_leg 'forked: both sentences, and no ff-only' sup_case forked 0 \
+	'SUPERVISOR-STALE origin/main is 3 commits ahead' 'SUPERVISOR-FORKED feat holds 1 commit' \
+	'!merge --ff-only'
+claim_leg 'ahead only: the fork, not the stale line' sup_case ahead-only 0 \
+	'SUPERVISOR-FORKED feat holds 1 commit origin' '!holds 1 commits' '!SUPERVISOR-STALE'
+claim_leg 'no origin ref: UNKNOWN, never behind=0' sup_case noref 0 \
+	'SUPERVISOR-UNKNOWN' '!SUPERVISOR-STALE' '!behind='
+claim_leg 'not a repository: UNKNOWN, with the path' sup_case norepo 0 \
+	'SUPERVISOR-UNKNOWN' '!behind='
+
+sup_at_names_the_tree_it_runs() { # the sha in the line is the code being executed, not the tip
+	local ran tip out
+	sup_build stale
+	ran=$(git -C "$sup_tree" rev-parse --short HEAD)
+	tip=$(git -C "$sup_tree" rev-parse --short refs/remotes/origin/main)
+	if [ "$ran" = "$tip" ]; then
+		printf '            the fixture is not stale: HEAD and origin/main are both %s, so this\n' "$ran" >&2
+		printf '            leg cannot tell the two readings apart\n' >&2
+		return 1
+	fi
+	out=$(sup_journal "$sup_tree" 0)
+	case $out in
+	*"SUPERVISOR-AT $ran "*) : ;;
+	*)
+		printf '            no AT line naming the commit the loop runs (%s):\n' "$ran" >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		return 1 ;;
+	esac
+	case $out in
+	*"SUPERVISOR-AT $tip "*)
+		printf '            the AT line names origin/main (%s), not the code being run (%s).\n' "$tip" "$ran" >&2
+		printf '            That is the difference between a reading and a decoration.\n' >&2
+		return 1 ;;
+	esac
+	return 0
+}
+claim_leg 'the sha is the code being run' sup_at_names_the_tree_it_runs
+
+sup_fetch_is_load_bearing() { # the cached ref answers `0 behind` for a tree that is not current
+	local out
+	sup_build current
+	sup_advance_remote || {
+		printf '            the remote could not be advanced, so nothing was hidden from the ref\n' >&2
+		return 1
+	}
+	# The cached reading first, because the second call moves the ref and the order is the leg.
+	out=$(sup_journal "$sup_tree" 0)
+	if [[ $out == *'SUPERVISOR-STALE'* ]]; then
+		printf '            the uncached reading already said STALE, so the fetch below is not\n' >&2
+		printf '            what makes the difference and this leg pins nothing:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		return 1
+	fi
+	if [[ $out != *'behind=0 '* || $out != *'origin=cached'* ]]; then
+		printf '            the uncached reading does not say where it came from:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		return 1
+	fi
+	out=$(sup_journal "$sup_tree" 1)
+	if [[ $out != *'SUPERVISOR-STALE origin/main is 1 commit ahead'* ]]; then
+		printf '            the fetched reading did not find the commit the remote has:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		return 1
+	fi
+	printf '        the same tree answers `behind=0` from the ref on disk and `is 1 commit ahead`\n'
+	printf '        after the fetch: the fetch is the difference between a false clean and the finding.\n'
+	return 0
+}
+claim_leg 'the fetch is what makes the number true' sup_fetch_is_load_bearing
+
+sup_dirty_field() { # the paths, the zero, and the `?` a warning must produce
+	local out rc=0
+	# One modified and one untracked: two paths a person would have to deal with before a merge.
+	sup_build stale
+	echo dirt >>"$sup_tree/code.txt"
+	echo new >"$sup_tree/new.txt"
+	out=$(sup_journal "$sup_tree" 0)
+	if [[ $out != *'SUPERVISOR-AT '* || $out != *' dirty=2 '* ]]; then
+		printf '            a modified and an untracked file did not count as 2:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		rc=1
+	fi
+	sup_build stale
+	out=$(sup_journal "$sup_tree" 0)
+	if [[ $out != *'SUPERVISOR-AT '* || $out != *' dirty=0 '* ]]; then
+		printf '            a clean tree did not count as 0:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		rc=1
+	fi
+	if [ "$(id -u)" = 0 ]; then
+		printf '        note: running as root, so the unreadable-directory arm cannot be planted here.\n'
+		return "$rc"
+	fi
+	# The arm #232 is about: `ls-files --others` answers 0 with an empty list and one warning when a
+	# directory cannot be opened. A count of 0 from that read would say "clean" about a tree with work
+	# inside a directory git could not open, which is the one thing this field must not claim.
+	mkdir -p "$sup_tree/sub"
+	echo hidden >"$sup_tree/sub/hidden.txt"
+	chmod 000 "$sup_tree/sub"
+	out=$(sup_journal "$sup_tree" 0)
+	chmod 755 "$sup_tree/sub"
+	rm -rf -- "$sup_tree/sub"
+	if [[ $out != *' dirty=?'* ]]; then
+		printf '            a read that warned about an unreadable directory still printed a number\n' >&2
+		printf '            instead of `?`, which is #232 blindness on the one field that is cheap\n' >&2
+		printf '            enough to admit it did not look:\n' >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		rc=1
+	fi
+	return "$rc"
+}
+claim_leg 'dirty= counts paths and admits a blind read' sup_dirty_field
+
+sup_status_names_the_code() { # the line a person typing a question gets, in both remedies
+	local out ran
+	sup_build stale
+	ran=$(git -C "$sup_tree" rev-parse --short HEAD)
+	out=$(sup_status "$sup_tree" --status)
+	case $out in *"code:    $ran on main"*) : ;;
+	*)
+		printf '            --status does not open with the code position (%s on main):\n' "$ran" >&2
+		printf '%s\n' "$out" | grep -E 'code:|STALE' | sed 's/^/              /' >&2
+		return 1 ;;
+	esac
+	[[ $out == *'3 behind origin/main'* ]] || {
+		printf '            --status did not say how far behind:\n' >&2
+		printf '%s\n' "$out" | grep -E 'code:|STALE' | sed 's/^/              /' >&2
+		return 1
+	}
+	[[ $out == *'merge --ff-only origin/main'* ]] || {
+		printf '            a fast-forwardable tree did not get the command that fixes it\n' >&2
+		return 1
+	}
+	sup_build forked
+	out=$(sup_status "$sup_tree" --status)
+	[[ $out == *'STALE and FORKED'* ]] || {
+		printf '            a fork did not get its own sentence:\n' >&2
+		printf '%s\n' "$out" | grep -E 'code:|STALE' | sed 's/^/              /' >&2
+		return 1
+	}
+	if [[ $out == *'merge --ff-only'* ]]; then
+		printf '            --status recommends `merge --ff-only` to a tree that holds work of its\n' >&2
+		printf '            own, where that command fails and teaches the reader nothing.\n' >&2
+		return 1
+	fi
+	return 0
+}
+claim_leg '--status says where the code is' sup_status_names_the_code
+
+sup_control() { # <label> <planted common.sh> <line the shipped text prints> <proof the copy differs>
+	# Both directions are asserted, and each one is a real failure mode:
+	#   the copy is not actually broken      every planted copy would be silent and every leg green
+	#   the shipped text stopped printing    the ok the leg stands on is the check being blind
+	local label=$1 copy=$2 pattern=$3 proof=$4 out
+	if grep -qF -- "$proof" "$HERE/common.sh"; then
+		printf '            this repository already contains `%s`, so the planted copy is not a\n' "$proof" >&2
+		printf '            mutation and the control proves nothing.\n' >&2
+		return 1
+	fi
+	if ! grep -qF -- "$proof" "$copy"; then
+		printf '            the planted copy does not contain `%s`: the mutation did not apply, so\n' "$proof" >&2
+		printf '            its silence is a typo, not a broken line.\n' >&2
+		return 1
+	fi
+	out=$(sup_journal "$sup_tree" 0)
+	if [[ $out != *"$pattern"* ]]; then
+		printf '            the shipped text no longer prints `%s` on this fixture, so the ok the\n' "$pattern" >&2
+		printf '            leg above earns is the check being blind.\n' >&2
+		return 1
+	fi
+	out=$(sup_journal_from "$copy" "$sup_tree" 0)
+	if [[ $out == *"$pattern"* ]]; then
+		printf '            control: the planted copy (%s) still printed `%s`, so breaking that\n' "$label" "$pattern" >&2
+		printf '            line is not what the leg notices.\n' >&2
+		return 1
+	fi
+	printf '        control: %s silences `%s` on the same fixture, so the ok above is the\n' "$label" "$pattern"
+	printf '        check working and not the check being blind.\n'
+	return 0
+}
+
+sup_control_stale() {
+	sup_build stale
+	mkdir -p "$sup/control"
+	sed 's/if \[ "\$behind" -gt 0 \]; then/if [ "$behind" -gt 99 ]; then/' \
+		"$HERE/common.sh" >"$sup/control/stale.sh"
+	sup_control 'the stale comparison moved to 99' "$sup/control/stale.sh" \
+		'SUPERVISOR-STALE' '"$behind" -gt 99'
+}
+claim_leg 'control: a stale test that cannot fire' sup_control_stale
+
+sup_control_forked() {
+	# The pure fork, not the `forked` fixture: on a tree that is behind *and* forked, the stale
+	# sentence ends with "read SUPERVISOR-FORKED", so a copy with the forked line deleted still has
+	# the marker in its output and the control would report a deletion that nothing printed.
+	sup_build ahead-only
+	mkdir -p "$sup/control"
+	sed 's/log_event "SUPERVISOR-FORKED/log_event "SUPERVISOR-DROPPED/' \
+		"$HERE/common.sh" >"$sup/control/forked.sh"
+	sup_control 'the forked line deleted' "$sup/control/forked.sh" \
+		'SUPERVISOR-FORKED' 'SUPERVISOR-DROPPED'
+}
+claim_leg 'control: a forked line that was deleted' sup_control_forked
+
+sup_call_sites_in() { # <factory.sh> -> what is wrong with its call sites, empty when the shape holds
+	# The legs above drive `factory_supervisor_journal` directly, exactly the way #228's first probe
+	# drove `factory_tree_dirt` -- and it had the same hole: deleting the call site in `factory.sh`
+	# leaves every one of them green, because the reading is fine and nothing prints it. A verdict
+	# that is right is worth nothing at a site that never asks for it.
+	local f=$1 block
+	if [ ! -f "$f" ]; then
+		printf 'no factory.sh at %s, so the scan is blind\n' "$f"
+		return 0
+	fi
+	grep -q 'factory_supervisor_journal "$FACTORY_ROOT" 0' "$f" ||
+		printf 'no dry-run call site (fetch 0): --dry-run promises git writes nothing, and a fetch is one\n'
+	grep -q 'factory_supervisor_journal "$FACTORY_ROOT" 1' "$f" ||
+		printf 'no real-pass call site (fetch 1): every pass would read a ref nothing ever refreshed\n'
+	# Both readings inside the `--status` arm. A call that exists somewhere else in the file is a
+	# call that answers a question nobody asked, which is what this whole issue is about. The arm ends
+	# at its own `;;`, and there is no nested case inside it, so the first one is the boundary.
+	block=$(awk '/^[[:space:]]*--status\)$/,/^[[:space:]]*;;$/' "$f")
+	if [ -z "$block" ]; then
+		printf 'the --status arm could not be found, so nothing can be said about the line in it\n'
+		return 0
+	fi
+	printf '%s\n' "$block" | grep -q 'status_code_line 0' ||
+		printf '%s\n' '--status has no cached reading: the mode a person reaches for would fetch'
+	printf '%s\n' "$block" | grep -q 'status_code_line 1' ||
+		printf '%s\n' '--status has no fetched reading: `code:` would print a number from a stale ref'
+	return 0
+}
+
+sup_call_sites() {
+	local bad
+	bad=$(sup_call_sites_in "$HERE/factory.sh")
+	if [ -n "$bad" ]; then
+		printf '%s\n' "$bad" | sed 's/^/            /' >&2
+		return 1
+	fi
+	printf '        both readings are called, on both sides of the dry-run test, and the --status\n'
+	printf '        block holds both of them.\n'
+	return 0
+}
+claim_leg 'factory.sh asks for the reading' sup_call_sites
+
+sup_call_sites_control() { # three deletions, each of which the scan has to report
+	local site miss rc=0
+	for site in 'journal 0' 'journal 1' 'status block'; do
+		mkdir -p "$sup/callsites"
+		case $site in
+		'journal 0')
+			sed 's/factory_supervisor_journal "\$FACTORY_ROOT" 0/factory_supervisor_nowhere "\$FACTORY_ROOT" 0/' \
+				"$HERE/factory.sh" >"$sup/callsites/factory.sh" ;;
+		'journal 1')
+			sed 's/factory_supervisor_journal "\$FACTORY_ROOT" 1/factory_supervisor_nowhere "\$FACTORY_ROOT" 1/' \
+				"$HERE/factory.sh" >"$sup/callsites/factory.sh" ;;
+		'status block')
+			sed 's/^\t\t\tstatus_code_line 1$/\t\t\tnowhere_code_line 1/' \
+				"$HERE/factory.sh" >"$sup/callsites/factory.sh" ;;
+		esac
+		# Assert the deletion happened before believing the report: a sed that matched nothing
+		# leaves the shipped file in place and every copy looks clean.
+		if cmp -s "$HERE/factory.sh" "$sup/callsites/factory.sh"; then
+			printf '            the planted copy of factory.sh is byte-identical, so %s was never\n' "$site" >&2
+			printf '            deleted and this control is measuring nothing.\n' >&2
+			rc=1
+			continue
+		fi
+		if [ -z "$(sup_call_sites_in "$sup/callsites/factory.sh")" ]; then
+			printf '            control: deleting %s was not reported.\n' "$site" >&2
+			rc=1
+		fi
+	done
+	[ "$rc" -eq 0 ] || return 1
+	printf '        control: deleting either call site, or the fetched reading out of the --status\n'
+	printf '        block, is reported -- the ok above is the scan working and not being blind.\n'
+	return 0
+}
+claim_leg 'control: a deleted call site is reported' sup_call_sites_control
 
 printf 'factory/selftest.sh: %d passed, %d failed\n' "$pass" "$fail"
 if [ "$fail" -ne 0 ]; then

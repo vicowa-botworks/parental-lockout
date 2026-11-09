@@ -1112,6 +1112,195 @@ factory_tree_halt() {
 	esac
 }
 
+# ------------------------------------------------------- the code the supervisor is running
+#
+# The loop runs whatever is checked out in the tree its unit's `ExecStart` names. Measured 8 Nov:
+#
+#	$ git -C ~/prj/wt/factory-harness log --oneline -1
+#	efa4e29  (HEAD -> feat/factory-harness)          <- what the timer has been running
+#	$ git rev-list --count HEAD..origin/main
+#	121
+#
+# Nothing in `factory/`, `install-timer.sh`, `--status`, or the unit compared the two, so every merge
+# since that checkout was invisible to the loop whose job is to act on them. It was invisible in the
+# worst available way: the journal for 16 hours printed a halt sentence that does not exist on `main`
+# (`a worktree was left dirty by a previous tick`, which is `efa4e29`'s wording; `factory_tree_halt`
+# on `main` says `a working tree was found with uncommitted work`). The tree was old before anything
+# was said about it being old. See #249.
+#
+# So the pass says where its own code is, every pass, in the journal -- not only in `--status`,
+# because nobody asks a timer a question and the whole complaint in #248 is that a stalled loop is
+# invisible unless someone goes looking for it.
+#
+# usage: factory_supervisor_code <tree> <fetch:1|0>
+#   prints, tab-separated:  <short-sha> <branch> <ahead> <behind> <dirty> <origin-read>
+#   or prints one reason and returns 1.
+#
+# Why the fetch is here, when this file's other reads are all non-writing. The ticket asked for the
+# fetch "the pass already does", and measured, there is no such fetch: `factory/triage.sh` counts
+# ahead/behind off the *ref* (`:538`, `git rev-list --count "refs/remotes/origin/$branch..$tip"`),
+# and the only fetch in the loop is `factory.sh:445`, inside the conflict arm, after the pass header,
+# on the *unit's* tree, for the pull request's own base. A reading taken from a ref nobody refreshes
+# is exactly as blind as the missing line, except it now carries a number: `behind=0` frozen at
+# whatever the last fetch saw would have said this tree was current on 8 Nov while `main` was 121
+# commits away. So the pass fetches the base ref once, and says which of the two readings it used
+# (`origin=fetched` / `origin=cached`). `--dry-run` is the one mode that keeps the write away from
+# git, and its line reads `origin=cached` under the `PASS … dry=1` line above it.
+#
+# Why a refusal is its own answer. A count of `0` from `rev-list` after a read that died is the same
+# shape as #232's blindness -- `git diff` at 128 with no output looks exactly like a tree with
+# nothing in it -- so a missing HEAD, a missing `origin/<base>`, or a count that did not come back is
+# reported as `SUPERVISOR-UNKNOWN` with the reason, never as `behind=0`. The three states a person
+# can act on (current / stale / forked) all require both counts, and "I could not read them" is not
+# the same claim as "there is nothing behind you".
+factory_supervisor_code() {
+	local tree=$1 fetch=$2
+	local sha short branch base=$FACTORY_BASE remote_ref="refs/remotes/origin/$FACTORY_BASE"
+	local ahead='' behind='' dirty='?' note='cached' out rc=0
+
+	if ! sha=$(git -C "$tree" rev-parse HEAD 2>/dev/null); then
+		printf 'the tree the timer runs from (%s) has no HEAD, so there is no code position to report\n' "$tree"
+		return 1
+	fi
+	short=$(git -C "$tree" rev-parse --short HEAD 2>/dev/null) || short=${sha:0:7}
+	branch=$(git -C "$tree" rev-parse --abbrev-ref HEAD 2>/dev/null) || branch=''
+	# `HEAD`, not a name, is what `--abbrev-ref` answers when HEAD is detached -- which is the state a
+	# rebooted checkout with nobody tending it actually ends up in, and which `branch=HEAD` would
+	# otherwise read as a branch someone named HEAD.
+	[ -n "$branch" ] || branch='(unreadable)'
+	[ "$branch" != "HEAD" ] || branch='(detached)'
+
+	if [ "$fetch" = "1" ]; then
+		# The refspec is spelled out rather than left to `fetch origin <name>`, for the reason
+		# `factory.sh:448` already records: a clone with a single-branch refspec answers 0 and creates
+		# no remote-tracking ref, and a stale reading from a ref that is not there is a wrong reading
+		# with a number on it. Here the ref is checked below either way, so the fetch only ever adds.
+		rc=0
+		out=$(timeout 60 git -C "$tree" fetch --quiet origin \
+			"+refs/heads/$base:$remote_ref" 2>&1) || rc=$?
+		if [ "$rc" -eq 0 ]; then
+			note='fetched'
+		else
+			# The reason, not just the code: a fetch refused by the network and a fetch refused
+			# because the remote does not exist want different things from the reader, and the exit
+			# code alone is the same dead end `TICK-FAILED … exit=1` was for 152 passes.
+			note="cached(fetch-refused rc=$rc${out:+; $(printf '%s' "$out" | head -n 1 | cut -c1-120)})"
+		fi
+	fi
+
+	if ! git -C "$tree" rev-parse --verify "$remote_ref" >/dev/null 2>&1; then
+		printf 'origin/%s is not visible in %s (%s), so nothing can be said about how far behind it the loop is running\n' \
+			"$base" "$tree" "$note"
+		return 1
+	fi
+	ahead=$(git -C "$tree" rev-list --count "$remote_ref..HEAD" 2>/dev/null) || ahead=''
+	behind=$(git -C "$tree" rev-list --count "HEAD..$remote_ref" 2>/dev/null) || behind=''
+	# Each count on its own test. One combined `case "$ahead$behind"` looks equivalent and is not: an
+	# empty `ahead` beside a real `behind` concatenates to a string of digits, so the read that
+	# returned nothing would be reported as `ahead=0` -- "this tree holds no commits of its own", the
+	# one claim in the line that decides whether a fast-forward is safe to suggest.
+	case "$ahead" in
+	'' | *[!0-9]*) ahead='' ;;
+	esac
+	case "$behind" in
+	'' | *[!0-9]*) behind='' ;;
+	esac
+	if [ -z "$ahead" ] || [ -z "$behind" ]; then
+		printf 'the position of %s against origin/%s could not be counted (ahead=%s behind=%s), so neither number below would be more than a guess\n' \
+			"$tree" "$base" "${ahead:-unreadable}" "${behind:-unreadable}"
+		return 1
+	fi
+
+	dirty=$(factory_tree_dirty_count "$tree")
+
+	printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$short" "$branch" "$ahead" "$behind" "$dirty" "$note"
+}
+
+# How many paths in the tree differ from HEAD, or `?`.
+#
+# This is a *magnitude* beside `factory_tree_dirt`'s verdict, and it deliberately does not call that
+# verdict: the halt's read starts with `git update-index --refresh`, which rewrites `.git/index`
+# (docs/factory.md, "The two reads that write"). The supervisor's own tree is the one a person is
+# most likely to be standing in, and a field that is only there to help somebody reading the journal
+# at 3 a.m. must not buy its number by writing into someone's index every ten minutes.
+#
+# So: the four non-writing reads, and `?` whenever any of them refuses *or warns*. The warning is the
+# half that matters -- #232 measured that `ls-files --others --exclude-standard` returns 0 with an
+# empty list and one line on stderr when a directory cannot be opened, so an empty count read as
+# "clean" is the exact blindness that verdict exists to refuse. Here a wrong answer cannot halt or
+# dispatch anything -- nothing branches on this number -- which is what makes `?` affordable; on the
+# halt's path the same shape costs a pass and returns UNKNOWN instead of a count.
+factory_tree_dirty_count() {
+	local tree=$1
+	local nf errf names n rc=0
+	if ! nf=$(mktemp "${TMPDIR:-/tmp}/plock-supdirty-XXXXXX" 2>/dev/null); then
+		printf '?\n'
+		return 0
+	fi
+	if ! errf=$(mktemp "${TMPDIR:-/tmp}/plock-supdirty-err-XXXXXX" 2>/dev/null); then
+		rm -f -- "$nf"
+		printf '?\n'
+		return 0
+	fi
+	: >"$nf"
+	: >"$errf"
+	# Each read on its own line so its status is its own; the pipeline through `awk` is checked
+	# because these scripts run with `pipefail`, so a dying `ls-files` is not hidden by a healthy awk.
+	git -C "$tree" diff --name-only >>"$nf" 2>>"$errf" || rc=1
+	git -C "$tree" diff --cached --name-only >>"$nf" 2>>"$errf" || rc=1
+	git -C "$tree" ls-files --unmerged 2>>"$errf" | awk 'NF >= 4 { print $4 }' >>"$nf" || rc=1
+	git -C "$tree" ls-files --others --exclude-standard >>"$nf" 2>>"$errf" || rc=1
+
+	if [ "$rc" -ne 0 ] || [ -s "$errf" ] || ! n=$(sort -u -- "$nf" | grep -c . || true); then
+		printf '?\n'
+	else
+		printf '%s\n' "${n:-0}"
+	fi
+	rm -f -- "$nf" "$errf"
+}
+
+# The journal lines themselves, in one place because the three of them are one statement about one
+# reading and a call site that prints two of the three is how a queue ends up with a stale line and
+# no `AT` line to date it.
+#
+# usage: factory_supervisor_journal <tree> <fetch:1|0>
+# Always returns 0: nothing a supervisor can say about its own checkout may end the pass.
+factory_supervisor_journal() {
+	local line sha branch ahead behind dirty note
+	if ! line=$(factory_supervisor_code "$1" "$2"); then
+		log_event "SUPERVISOR-UNKNOWN ${line:-nothing was returned about the code this pass is running}"
+		return 0
+	fi
+	IFS=$'\t' read -r sha branch ahead behind dirty note <<EOF
+$line
+EOF
+	log_event "SUPERVISOR-AT $sha branch=$branch dirty=$dirty ahead=$ahead behind=$behind origin=$note"
+	# The noun agrees with the number. A journal line that reads `is 1 commits ahead` is the small
+	# carelessness that makes a reader distrust the number next to it, and both counts hit 1 on the
+	# first pass after any merge.
+	local ahead_noun=commits behind_noun=commits
+	[ "$ahead" != 1 ] || ahead_noun=commit
+	[ "$behind" != 1 ] || behind_noun=commit
+	if [ "$behind" -gt 0 ]; then
+		if [ "$ahead" -gt 0 ]; then
+			# Both at once: the tree is behind *and* holds work of its own. The remedy is spelled
+			# here as "not a fast-forward" because the one command a reader reaches for is
+			# `merge --ff-only`, and on a fork that command fails -- after which the tree looks
+			# unmoved and the reader has learned nothing. `SUPERVISOR-FORKED` says what to do instead.
+			log_event "SUPERVISOR-STALE origin/$FACTORY_BASE is $behind $behind_noun ahead; the loop is not running merged code, and a fast-forward is not available here -- read SUPERVISOR-FORKED"
+		else
+			log_event "SUPERVISOR-STALE origin/$FACTORY_BASE is $behind $behind_noun ahead; the loop is not running merged code -- bring it up: git -C $1 merge --ff-only origin/$FACTORY_BASE"
+		fi
+	fi
+	if [ "$ahead" -gt 0 ]; then
+		# No command on this line. A fork is a merge somebody has to decide, and the harness has
+		# already been asked once not to move the tree the timer is executing from (#249, "Not in
+		# scope"): saying `merge --ff-only` here would recommend the one thing that cannot work.
+		log_event "SUPERVISOR-FORKED $branch holds $ahead $ahead_noun origin/$FACTORY_BASE does not have -- the loop is running a fork, and no pull fixes that; a person has to decide what happens to those commits"
+	fi
+	return 0
+}
+
 # --------------------------------------------------------------------------- actions
 #
 # One place where anything that changes the world is printed or run, so --dry-run is a property

@@ -46,12 +46,43 @@ usage: factory.sh [--dry-run] [--max-ticks N] [--budget SECS] [--once] [--status
 --max-ticks N model ticks this pass may start (default FACTORY_MAX_TICKS=3).
 --budget S    stop opening new ticks after S seconds (default FACTORY_BUDGET=5400).
 --once        at most one tick; the same as --max-ticks 1.
---status      print the halt state and the ledger, then exit without reading GitHub.
+--status      print the halt state, where the code in this tree stands against origin/<base>, and
+              the ledger, then exit. Nothing is read from the queue and nothing is written to
+              GitHub. The one remote read is the `git fetch` of the base ref that makes the `code:`
+              line worth anything; add --dry-run to answer from the ref already on disk instead.
 
 A tick runs the `factory` agent in a per-unit worktree through
 `opencode run --auto --agent factory`. The instruction tells it to stop at the pull request and
 never to merge: merging is this script's job and it is the one step a tick is not trusted with.
 USAGE
+}
+
+# The `code:` line of --status: the same reading the pass puts in the journal, in the form a person
+# typing a question gets. It is the line that would have ended the 8 Nov investigation in two minutes
+# instead of an hour of reading a journal (#249), so the remedy travels on the line below it rather
+# than being something the reader has to remember the syntax of.
+#
+# usage: status_code_line <fetch:1|0>
+status_code_line() {
+	local line sha branch ahead behind dirty note
+	if ! line=$(factory_supervisor_code "$FACTORY_ROOT" "$1"); then
+		printf 'code:    UNKNOWN -- %s\n' "${line:-the reading returned no reason}"
+		return 0
+	fi
+	IFS=$'\t' read -r sha branch ahead behind dirty note <<EOF
+$line
+EOF
+	printf 'code:    %s on %s -- %s ahead, %s behind origin/%s, %s dirty path(s), ref %s\n' \
+		"$sha" "$branch" "$ahead" "$behind" "$FACTORY_BASE" "$dirty" "$note"
+	if [ "$behind" -gt 0 ] && [ "$ahead" -eq 0 ]; then
+		printf '         STALE: the loop is not running merged code. Bring it up with\n'
+		printf '             git -C %s merge --ff-only origin/%s\n' "$FACTORY_ROOT" "$FACTORY_BASE"
+	elif [ "$behind" -gt 0 ]; then
+		printf '         STALE and FORKED: %s holds %s commit(s) origin/%s does not have, so a\n' \
+			"$branch" "$ahead" "$FACTORY_BASE"
+		printf '         fast-forward cannot work. Decide what happens to those commits first.\n'
+	fi
+	return 0
 }
 
 while [ $# -gt 0 ]; do
@@ -76,6 +107,13 @@ while [ $# -gt 0 ]; do
 			printf 'halt:    no\n'
 		fi
 		printf 'repo:    %s\n' "$(git -C "$FACTORY_ROOT" remote get-url origin 2>/dev/null)"
+		# Before the ledger, because this is the line that answers "is the loop even current", and
+		# every ledger row below it is only readable by whoever already knows the answer.
+		if [ "$DRY_RUN" = "1" ]; then
+			status_code_line 0
+		else
+			status_code_line 1
+		fi
 		printf 'trees:   %s\n' "$FACTORY_TREES"
 		printf 'journal: %s\n' "$FACTORY_LOG/supervisor.log"
 		printf '\nledger:\n'
@@ -743,6 +781,22 @@ factory_body() {
 	# slide every column after it one place left.
 	rows=$(printf '%s\n' "$rows" | tail -n +2)
 	log_event "PASS units=$(printf '%s\n' "$rows" | grep -c . || true) dry=$DRY_RUN budget=${FACTORY_BUDGET}s root=$FACTORY_ROOT trees=$FACTORY_TREES"
+	# Where the code being executed right now stands against the trunk, on the same pass that says
+	# what it decided. See `factory_supervisor_journal` in common.sh: on 8 Nov this tree was 121
+	# commits behind `origin/main` and nothing in the journal, in `--status`, or in the unit said so --
+	# the only trace was a halt sentence that had been reworded on `main` hours earlier.
+	#
+	# `fetch` is 0 for a dry run and 1 for every real pass. That is the one place the pass departs
+	# from "a dry run writes nothing to git", and the reason is the number itself: without the fetch,
+	# `behind` is a reading of a ref nothing refreshes, so a dry run of a 121-commits-stale tree would
+	# print `behind=0` -- the exact false this issue is about, printed by the mode people reach for
+	# when they want to know what the loop would do. A dry run's line says `origin=cached` for that
+	# reason, and the `PASS` line above it carries `dry=1`.
+	if [ "$DRY_RUN" = "1" ]; then
+		factory_supervisor_journal "$FACTORY_ROOT" 0
+	else
+		factory_supervisor_journal "$FACTORY_ROOT" 1
+	fi
 
 	local workable='' unit key class detail branch issue ask rc_tick rc_conflict
 	while IFS=$'\037' read -r unit key class detail branch issue ask; do
