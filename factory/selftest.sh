@@ -3664,11 +3664,15 @@ claim_graphql
 # The shipped classifier, end to end, with the fixture's gh first on PATH. Nothing is stubbed between
 # the two: preflight, the jq programs, the claim channels and the emit line all run.
 #
+# One optional argument, the classifier to run: the shipped one by default, a planted copy when a
+# control has to show that a leg needs the line it credits. The copy needs `common.sh` beside it,
+# because `triage.sh` sources it by `BASH_SOURCE`, which is why the control below copies both.
+#
 # `FACTORY_OPENCODE` is pinned to the shipped default (`factory/common.sh:62`) rather than inherited,
 # so the runtime preflight finds is the fixture's in $claim_bin on every host. Left to the
 # environment it would name whatever the operator exports, and the section would be green or red
 # depending on a variable nobody in it is testing.
-claim_rows() {
+claim_rows() { # claim_rows [classifier]
 	: >"$claim_err"
 	PATH="$claim_bin:$PATH" \
 		FACTORY_DIR="$claim_dir" FACTORY_ROOT="$claim_repo" \
@@ -3678,7 +3682,7 @@ claim_rows() {
 		FACTORY_DELIVERED_WINDOW="$claim_window" CLAIM_FIXTURE="$claim_fix" \
 		CLAIM_MERGED_FAIL="${CLAIM_MERGED_FAIL:-}" CLAIM_GRAPHQL_FAIL="${CLAIM_GRAPHQL_FAIL:-}" \
 		CLAIM_MERGED_GARBAGE="${CLAIM_MERGED_GARBAGE:-}" \
-		"$HERE/triage.sh" 2>"$claim_err" | tr '\037' '\t' >"$claim_rows_file" || true
+		"${1:-$HERE/triage.sh}" 2>"$claim_err" | tr '\037' '\t' >"$claim_rows_file" || true
 	if [ -n "${CLAIM_DEBUG:-}" ]; then
 		printf 'CLAIM DEBUG triage rc-carrying stderr:\n' >&2
 		sed 's/^/    /' "$claim_err" >&2
@@ -3835,6 +3839,17 @@ claim_open() { # claim_open <json array of {number,title,body,claims,reviewDecis
 claim_reviews() { # claim_reviews <json array of review rows>
 	printf '%s' "${1:-[]}" >"$claim_fix/reviews.json"
 }
+# Who holds an OUTSTANDING review request -- `GET /pulls/N/requested_reviewers`, which is what decides
+# whether the arm that asks anybody fires again or the wait arm holds. No leg needed it until #272:
+# the arm's second half, "and nobody holds a request", is only visible from the side where somebody
+# already does.
+claim_reviewers() { # claim_reviewers [json] -> nobody by default
+	if [ -n "${1:-}" ]; then
+		printf '%s' "$1" >"$claim_fix/reviewers.json"
+	else
+		printf '%s' '{"users":[],"teams":[]}' >"$claim_fix/reviewers.json"
+	fi
+}
 claim_reset() {
 	CLAIM_MERGED_FAIL=''
 	CLAIM_GRAPHQL_FAIL=''
@@ -3843,6 +3858,7 @@ claim_reset() {
 	claim_merged '.'
 	claim_issues '.'
 	claim_reviews '[]'
+	claim_reviewers
 	claim_open '[]'
 }
 claim_open '[]'
@@ -4545,6 +4561,165 @@ ask_dry_starts_nothing() {
 ask_pr240 "$(ask_iso '@/tmp/pr240-review.md')"
 ask_dispatch >/dev/null
 claim_leg 'a review_unreadable row starts no tick and is still reported' ask_dry_starts_nothing
+claim_reset
+
+# ------------------------------------- a push that voids the approval it needed (#272, H-0096)
+#
+# GitHub does not delete a stale approval when a push lands after it. It keeps the row on
+# `/pulls/N/reviews` and moves its `state` to DISMISSED -- and `needs_reviewer`, the only class that
+# asks anybody anything, counted ROWS. Measured 10 Nov on #269: APPROVED with one row filed at head
+# `c149fe9`, then one conflict-resolution push to `ec74cf5` (a fast-forward, no force, and the only
+# move a CONFLICTING branch has here), and the next read answered REVIEW_REQUIRED with that same row
+# DISMISSED and `/requested_reviewers` empty. The supervisor's journal is the invoice: `POKED pr:269`
+# at 17:58:17Z, `CONFLICT-UNRESOLVED pr:269` at 18:39:18Z, then `WAIT pr:269 awaiting_review` at
+# 19:17:23Z and no POKED line after it. Every pass from the push onward read a voided verdict as a
+# review somebody still owed, so the gap a dismissal opens was not "until the next activation" -- no
+# activation ever visited it.
+#
+# One pull request 246 with no claim on it, and a review row whose state each leg chooses. The issue
+# set is narrowed for the reason `ask_pr240` gives three pages up: the live set spends the tick budget
+# and defers this row out of the table, which would make every leg below measure the cap.
+voided_open() { # voided_open <reviewDecision> -> one open PR, nothing merged for it
+	claim_reset
+	claim_issues '[.[] | select(.number == 232)]'
+	claim_open "$(jq -cn --arg d "${1:-}" \
+		'[{number:246,title:"A conflict-resolution push dismisses the approval",
+		  body:"no claim here",claims:[],reviewDecision:$d}]')"
+}
+voided_row() { # voided_row <state> -> hermesvicowa's row on the pre-push head, GitHub's own shape
+	jq -cn --arg s "$1" '[{id:4100,user:{login:"hermesvicowa"},state:$s,
+		submitted_at:"2026-11-10T18:23:50Z",body:"Approve. The fixture design is the interesting part."}]'
+}
+
+voided_open REVIEW_REQUIRED
+claim_reviews "$(voided_row DISMISSED)"
+claim_rows >/dev/null
+claim_leg 'a voided approval is re-asked, not waited on' claim_class_is 246 needs_reviewer
+claim_leg '…and the row says a push voided the verdict, not that nobody looked' \
+	claim_detail_has 246 'is DISMISSED -- a push voided the verdict'
+claim_leg '…naming how many rows were voided' claim_detail_has 246 'every one of its 1 review rows'
+claim_leg '…and still saying nobody holds a request' claim_detail_has 246 'nobody holds a request'
+
+# …while somebody already holds one. The arm asks nobody twice; a dismissal with a live request is the
+# wait it was, and a second request to the same reviewer is a 422 the supervisor has to talk about.
+voided_open REVIEW_REQUIRED
+claim_reviews "$(voided_row DISMISSED)"
+claim_reviewers '{"users":[{"login":"someoneelse"}],"teams":[]}'
+claim_rows >/dev/null
+claim_leg '…while a request already outstanding is left to be answered' claim_class_is 246 awaiting_review
+
+# The three polarities that keep the new arm narrow.
+voided_open APPROVED
+claim_reviews "$(voided_row APPROVED)"
+claim_rows >/dev/null
+claim_leg 'a standing approval is not re-asked' claim_class_is 246 awaiting_merge
+
+# A COMMENTED row records no verdict, so there is no verdict to void: re-asking over a comment would
+# send away a reviewer who has already answered. This leg is the cost of the narrow reading, written
+# down as a leg rather than as a comment, so the day somebody widens it this is the leg that moves.
+voided_open ''
+claim_reviews "$(voided_row COMMENTED)"
+claim_rows >/dev/null
+claim_leg 'a comment is a review that stands, so nobody is re-asked' claim_class_is 246 awaiting_review
+
+# And the state the arm had before: zero rows keeps its own sentence, because "nobody has ever looked"
+# and "the last verdict here was voided by a push" are different facts in a journal line.
+voided_open ''
+claim_rows >/dev/null
+claim_leg 'a pull request nobody has reviewed still re-asks' claim_class_is 246 needs_reviewer
+claim_leg '…in its own words, not the dismissal sentence' \
+	claim_detail_has 246 'no review and nobody asked since it opened'
+
+# Control, planted outside the repository: the shipped classifier with that one arm's input put back to
+# the row count, `common.sh` copied beside it so the source still resolves. Same fixture, same payload
+# as the first leg -- so a copy that ALSO answers needs_reviewer would mean the legs above are the
+# fixture agreeing with itself, and not the count.
+if ! mkdir -p -- "$claim_work/nolive" ||
+	! cp "$HERE/common.sh" "$claim_work/nolive/common.sh" ||
+	! sed 's/if \[ "$live_review"/if [ "$any_review"/' "$HERE/triage.sh" \
+		>"$claim_work/nolive/triage.sh" ||
+	! chmod +x "$claim_work/nolive/triage.sh"; then
+	fail=$((fail + 1))
+	printf '  FAIL  %-40s the planted copy could not be written\n' 'control: the copy is a copy'
+else
+	if grep -q 'if \[ "$live_review" = "0" \]' "$claim_work/nolive/triage.sh"; then
+		fail=$((fail + 1))
+		printf '  FAIL  %-40s the plant left the live count in place, so the\n' 'control: the copy is a copy'
+		printf '          leg above was never aimed at the count it credits.\n'
+	else
+		voided_open REVIEW_REQUIRED
+		claim_reviews "$(voided_row DISMISSED)"
+		# `sed > file` creates the copy at 0644, and a copy that cannot execute prints no row and fails
+		# every assertion beside it -- which is exactly the death that a `return 1` cannot tell apart
+		# from a verdict. So the row's existence is asked for before the class is, the same rule the
+		# two empty-filter steps in `make verify` share.
+		claim_rows "$claim_work/nolive/triage.sh" >/dev/null
+		if ! claim_has_row 246 2>/dev/null; then
+			fail=$((fail + 1))
+			printf '  FAIL  %-40s the planted copy printed no row for 246, so\n' 'control: the copy ran'
+			printf '          nothing was measured there. A copy that will not execute answers every\n'
+			printf '          question with the same silence.\n'
+		elif claim_class_is 246 awaiting_review 2>/dev/null; then
+			printf '        control: the same payload on a copy that counts rows answers\n'
+			printf '        awaiting_review -- the voided row is still a row to it -- so the ok above is\n'
+			printf '        the live-review count and not the fixture agreeing with itself.\n'
+		else
+			fail=$((fail + 1))
+			printf '  FAIL  %-40s the planted copy answers needs_reviewer too, so\n' 'control: the voided count'
+			printf '          the leg above does not need the count it credits.\n'
+		fi
+	fi
+fi
+
+# The prose, pinned the way the allocator's prose is (`alloc_docs_reference`, three pages on). This
+# rule lives in two markdown files, and a rule in a markdown file with no leg behind it is a sentence
+# somebody can delete with nothing going red. Two halves, because they are two different promises: the
+# tick re-reads the review state after the push and knows a row's stamp is not the dismissal's
+# (SKILL.md), and the guide says what a voided row still is and which count re-asks it (docs/factory.md).
+voided_docs_rule() { # voided_docs_rule [root] -> 0 when both documents state their half
+	local root=$HERE/.. skill guide
+	[ -z "${1:-}" ] || root=$1
+	skill=$root/.opencode/skills/factory/SKILL.md
+	guide=$root/docs/factory.md
+	[ -f "$skill" ] && [ -f "$guide" ] || return 2
+	grep -qF 'reviewDecision,reviews,mergeable,mergeStateStatus' "$skill" &&
+		grep -qF 'is when the review was submitted' "$skill" &&
+		grep -qF 'A DISMISSED row is still a row' "$guide" &&
+		grep -qF 'live_review' "$guide"
+}
+claim_leg 'both documents state their half of the dismissal' voided_docs_rule
+
+# Control, planted outside the repository: two copies, each losing one of the four things the leg
+# reads. If the leg still passes on either, it is checking that two paths were mentioned somewhere.
+voided_docs_no_read=$claim_work/docs-no-read
+voided_docs_no_row=$claim_work/docs-no-row
+if ! mkdir -p -- "$voided_docs_no_read/.opencode/skills/factory" "$voided_docs_no_read/docs" \
+	"$voided_docs_no_row/.opencode/skills/factory" "$voided_docs_no_row/docs" ||
+	! grep -vF 'reviewDecision,reviews,mergeable,mergeStateStatus' \
+		"$HERE/../.opencode/skills/factory/SKILL.md" \
+		>"$voided_docs_no_read/.opencode/skills/factory/SKILL.md" ||
+	! cp "$HERE/../docs/factory.md" "$voided_docs_no_read/docs/factory.md" ||
+	! cp "$HERE/../.opencode/skills/factory/SKILL.md" \
+		"$voided_docs_no_row/.opencode/skills/factory/SKILL.md" ||
+	! grep -vF 'A DISMISSED row is still a row' "$HERE/../docs/factory.md" \
+		>"$voided_docs_no_row/docs/factory.md"; then
+	fail=$((fail + 1))
+	printf '  FAIL  %-40s the control trees could not be written\n' 'control: both halves are read'
+elif grep -qF 'reviewDecision,reviews,mergeable,mergeStateStatus' \
+		"$voided_docs_no_read/.opencode/skills/factory/SKILL.md" ||
+	grep -qF 'A DISMISSED row is still a row' "$voided_docs_no_row/docs/factory.md"; then
+	fail=$((fail + 1))
+	printf '  FAIL  %-40s a plant left its sentence in place, so the leg\n' 'control: both halves are read'
+	printf '          above was never aimed at the line it names.\n'
+elif voided_docs_rule "$voided_docs_no_read" || voided_docs_rule "$voided_docs_no_row"; then
+	fail=$((fail + 1))
+	printf '  FAIL  %-40s it accepted documents missing a half, so the ok\n' 'control: both halves are read'
+	printf '          above pins two filenames and not the rule inside them.\n'
+else
+	printf '        control: each copy loses one half -- the re-read itself from the skill, the\n'
+	printf '        voided-row sentence from the guide -- and both are refused, so the ok above reads\n'
+	printf '        the four things the rule is made of rather than the paths it sits in.\n'
+fi
 claim_reset
 
 # --------------------------------------------------------------- the supervisor's arm

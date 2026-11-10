@@ -178,6 +178,60 @@ And an empty column on a review the classifier read as non-empty is a transport 
 review -- the tick is told to read the body itself, and told that if it is not there it stops with
 `needs-human` rather than writing the fix it guessed.
 
+### A push dismisses the approval it needed, and who re-asks
+
+`gh` gives no warning and the API call that succeeds gives none either: pushing to a pull request that
+already has a review voids the approvals on it, because this repository does not carry a stale approval
+across a new head. The row that recorded the approval stays exactly where it was, with its `state` moved
+to `DISMISSED`. Measured 10 Nov on #269 -- `reviewDecision=APPROVED`, one approval by `hermesvicowa`
+filed against head `c149fe9`; the tick merged `origin/main` to clear `mergeable=CONFLICTING` and pushed
+`c149fe9..ec74cf5`, a fast-forward with no force; the next read answered `REVIEW_REQUIRED` with the same
+row `DISMISSED` and `mergeStateStatus=BLOCKED`. It reads `UNKNOWN` while GitHub recomputes, which is why
+the instruction names the field to read rather than the word to expect. A conflicting branch has no
+other move here: squash and rebase merge are both disabled on this repository, force-push is denied to
+every agent, and the approval cannot be re-filed by hand either, because `gh pr review` is denied to a
+tick. So every conflict resolution pays a re-review, and the queue has to read that as a normal cost
+rather than as a stalled unit.
+
+Two things the row does not say, each of which has already fooled a reader:
+
+* `submittedAt` is the review's own timestamp, never the dismissal's. #269's dismissed row still carries
+  `2026-11-10T18:23:50Z`, the instant the approval was filed. A dismissal has no timestamp in any read
+  available to an agent, so any sentence about *when* it happened is an inference from the push -- and
+  reading the field as the dismissal time dates it twenty minutes before the push that caused it.
+* A DISMISSED row is still a row. `gh pr view --json reviews` returns it and
+  `GET /pulls/N/reviews` returns it, and that is what turned a re-ask into a silence.
+
+What the tick owes is in `.opencode/skills/factory/SKILL.md` Step 5: read `reviewDecision` and the rows
+back *after* the push and name the dismissal on the pull request, rather than letting GitHub's own
+`BLOCKED` be the first anybody hears of it.
+
+What the queue owes is the re-ask, and until `H-0096` it did not give one. `needs_reviewer` is the only
+class that asks anybody anything, and it fired on `any_review == 0` -- a row count. A dismissal leaves
+that count at one, so #269 fell to the wait arm and stayed there: the journal holds `POKED pr:269` at
+`17:58:17Z`, `CONFLICT-UNRESOLVED pr:269` at `18:39:18Z`, then `WAIT pr:269 awaiting_review` at
+`19:17:23Z` with no `POKED` after it. Every pass from the push onward read a voided verdict as a review
+somebody still owed. So the truthful description of the gap before the fix was not "until the next
+activation": no activation ever visited it.
+
+`triage.sh` now asks that arm for the reviews that still stand -- `live_review`, every row whose `state`
+is not `DISMISSED` -- and pokes when none does and nobody holds a request, with the detail saying the
+verdict was voided rather than absent. The two need telling apart in a journal line: one explains a pull
+request that read CLEAN an hour ago, the other a pull request nobody has opened yet. A `COMMENTED` row
+still counts as standing, because it records no verdict and so there is no verdict to void, and
+re-asking over a comment would send away a reviewer who has already answered. Legs and one control plant
+it in `factory/selftest.sh`, in both directions: the voided approval is re-asked and its detail names
+the voiding; a standing approval, a comment, and a dismissal with a request already outstanding are each
+left alone; a pull request with no rows at all keeps the sentence it always had; and a copy of
+`triage.sh` with the count put back to rows answers the old `awaiting_review` for the very same payload,
+which is what makes the first ok the arm rather than the fixture agreeing with itself.
+
+With the arm fixed, the sentence an operator needs about the gap is this: a dismissal is silent until the
+next activation, and the activation asks. `FACTORY_REVIEW_POKES` (1800 s) is the floor between asks for
+one pull request, so the worst expected wait is one interval past the pass that notices. That is still
+silence, and it is still not a stalled queue: nothing was parked, nothing is waiting on a person, and the
+row says what happened while it waits.
+
 ## Installing it
 
 Generate the units; do not copy them out of a README. `factory/install-timer.sh` asks the machine

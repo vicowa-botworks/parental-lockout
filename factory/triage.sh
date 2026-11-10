@@ -7,7 +7,7 @@
 #   kind    key       class                detail                         branch  issue  ask
 #   pr      206       merge_now            approved, clean, checks pass   …       216    -
 #   pr      215       conflict             CONFLICTING/DIRTY              …       213    -
-#   pr      214       needs_reviewer       no review, nobody asked        …       211    -
+#   pr      214       needs_reviewer       no live review, nobody asked   …       211    -
 #   pr      206       awaiting_review      answered, requested of …       …       216    -
 #   pr      240       address_review       review asked for changes …     …       240    <the ask>
 #   pr      240       review_unreadable    21 bytes of body, no ask       …       240    -
@@ -280,6 +280,19 @@ while IFS=$'\x1f' read -r number title branch draft decision mergeable merge_sta
 		ask_verdict=${ask_verdict%% *}
 	fi
 	any_review=$(printf '%s' "$reviews" | jq -r 'length' 2>/dev/null || printf '0')
+	# A DISMISSED row is not a verdict any more, and `/reviews` keeps the row. GitHub voids a stale
+	# approval when a push lands after it and leaves the row sitting there with its `state` moved, so
+	# what the arm at the bottom of this loop has to ask is not "does this pull request have a review
+	# row" but "does it have a verdict that still stands". Measured 10 Nov on #269: APPROVED with one
+	# row at head c149fe9, then one conflict-resolution push to ec74cf5 -- a fast-forward, no force,
+	# the only move a CONFLICTING branch has here -- and the same row read DISMISSED with
+	# reviewDecision back to REVIEW_REQUIRED and /requested_reviewers empty. Counted on rows, that is
+	# a pull request somebody still owes a verdict, so no arm visited it again: the supervisor's
+	# journal holds `19:17:23Z WAIT pr:269 awaiting_review` and no POKED line since `17:58:17Z`, nine
+	# minutes BEFORE the push. See H-0096 and docs/factory.md.
+	live_review=$(printf '%s' "$reviews" \
+		| jq -r '[.[] | select(((.state // "") | ascii_upcase) != "DISMISSED")] | length' 2>/dev/null \
+		|| printf '0')
 	requested=$(api_get "pulls/$number/requested_reviewers" '[.users[].login]|join(",")' '')
 	head_date=$(api_get "commits/$oid" '.commit.committer.date' '')
 
@@ -355,8 +368,22 @@ while IFS=$'\x1f' read -r number title branch draft decision mergeable merge_sta
 	# No decision at all. Measured 4 Nov: #212, #214 and #215 had zero rows in /reviews and zero
 	# entries in /requested_reviewers three days after opening. That is not a slow reviewer, it is
 	# an unaddressed PR, and the two look identical to anything that reads only reviewDecision.
-	if [ "$any_review" = "0" ] && [ -z "$requested" ]; then
-		rows+="$(emit pr "$number" needs_reviewer "no review and nobody asked since it opened ($updated)" "$branch" "$issue")"$'\n'
+	#
+	# `live_review`, not `any_review`, is what decides this arm, and the measured case for it is #269:
+	# an approval voided by a conflict-resolution push left one DISMISSED row behind, the count was
+	# non-zero, and the pull request fell to the wait arm below for good -- `needs_reviewer` is the only
+	# class that asks anybody, and it could not see a row it no longer believes. A COMMENTED row still
+	# counts as standing: it records no verdict, so there is no verdict to void, and re-asking on a
+	# comment would send a reviewer who has already answered away a second time. H-0096.
+	if [ "$live_review" = "0" ] && [ -z "$requested" ]; then
+		if [ "$any_review" = "0" ]; then
+			rows+="$(emit pr "$number" needs_reviewer "no review and nobody asked since it opened ($updated)" "$branch" "$issue")"$'\n'
+		else
+			# The two print apart on purpose. "Nobody has ever looked" and "the last verdict here was
+			# voided by a push" are different sentences in a journal line, and only the second explains
+			# a pull request that read CLEAN an hour ago.
+			rows+="$(emit pr "$number" needs_reviewer "every one of its $any_review review rows is DISMISSED -- a push voided the verdict -- and nobody holds a request ($updated)" "$branch" "$issue")"$'\n'
+		fi
 	elif [ "$checks" = "pending" ]; then
 		rows+="$(emit pr "$number" checks_pending "checks running; request outstanding with ${requested:-nobody}" "$branch" "$issue")"$'\n'
 	else
