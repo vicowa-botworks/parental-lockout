@@ -1659,9 +1659,31 @@ factory_tree_stop() {
 			return 0
 		fi
 	elif [ "$qrc" -eq 1 ]; then
-		# The verdict the halt reads and the verdict the action reads disagreed, and the action's is
-		# the later one. Clean is clean; say which arm was taken rather than falling through silently.
-		log_event "TREE-CLEAN $unit $tree was found dirty and is clean now; nothing was quarantined"
+		# Two histories reach this arm and they are not one sentence. `factory_tick` calls
+		# `factory_tree_stop` before EVERY tick and `factory_tree_quarantine` answers 1 for a tree with
+		# nothing to stash, so a freshly cut tree took the disagreement arm and journalled a rescue:
+		# six `TREE-CLEAN` lines in `factory/log/supervisor.log` on 10 Nov, each one directly after the
+		# `NEXT` that dispatched into a tree `factory_worktree` had just cut, against zero dirty
+		# verdicts and four real `TREE-QUARANTINED` events in the same file (#267). `$dirt`, read two
+		# lines above and already used by the success arm, is what separates them -- empty is a verdict
+		# that never said dirty, so there is no disagreement to report and the healthy path says
+		# nothing. It is not unsaid information either: the pass is already on the record for that tree
+		# in the `TICK-START` that follows and the `TREE-AFTER-TICK` after the tick.
+		#
+		# The disagreement the comment used to describe is real -- the halt's verdict and the action's
+		# are two reads and the action's is the later one -- so the arm keeps its marker, and
+		# `[$where] the verdict and the action disagree` in `factory/selftest.sh` plants one rather
+		# than hoping to catch one. Silence on the healthy path is only a fix while that leg is green;
+		# an arm deleted wholesale satisfies the absence just as well, which is why the absence is
+		# never asserted alone.
+		#
+		# The verdict's own words are quoted rather than paraphrased as "dirty" because a non-empty
+		# `$dirt` is not proof it found work: every rc=2 arm of `factory_tree_dirt` prints its reason,
+		# so an unreadable tree followed by a readable-clean one reaches this arm too, and that is a
+		# disagreement worth the same line but not the claim that work was ever there.
+		if [ -n "$dirt" ]; then
+			log_event "TREE-CLEAN $unit $tree the halt's verdict said $dirt and the action found it clean; nothing was quarantined"
+		fi
 		return 0
 	else
 		q="$qerr"
