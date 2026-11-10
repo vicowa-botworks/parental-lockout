@@ -1695,3 +1695,62 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved 
   the files as committed: `bash factory/selftest.sh` moved from `284 passed, 0 failed` to
   `286 passed, 0 failed`; `make check-shell` reported 28 scripts; the plant and its reversal are
   recorded above.
+
+## H-0073 · A mirror refusal keeps its reason, and a render that wrote nothing stops being a rescue
+
+- Question: `factory_tree_quarantine` renders the mirror inside a capture, as
+  `err=$(git stash show -p --binary --include-untracked "$sha" >"$tmp" 2>&1)`. That order points stderr
+  at the FILE -- the copy the arm deletes three lines later -- so `err` is always empty and the refusal
+  prints `… :: ` with nothing after the colon. H-0063 shipped it that way knowing: its entry and #250's
+  body both disclose the empty reason as "known and disclosed, not fixed here". Is the reason worth
+  recovering, and by which shape, without losing the payload or the emptiness guard?
+- Options: capture stderr into its own file and read it back with `factory_git_said`, as
+  `factory_tree_dirt` and `factory_tree_stop` already do | reorder the redirects so stderr reaches the
+  capture and stdout reaches the file | read the reason out of `$tmp` itself before the arm deletes it |
+  leave the code alone and pin the dangling `::` shape with a text scan over the shipped file | reorder
+  the redirects and split the conjoined guard into the two causes it conflates
+- Chose: reorder the redirects and split the conjoined guard into the two causes it conflates
+- Why: the merged stream is not only losing a sentence, it is capable of forging the rescue. Measured
+  10 Nov against the shipped function with a fixture repo and a `git` that answers `stash show -p` with
+  a sentence on stderr and exit 0 -- a read that succeeds and complains, exactly #232's shape: stdout
+  empty, so `$tmp` should be empty; stderr merged, so `$tmp` holds the warning; `[ ! -s "$tmp" ]`
+  therefore PASSES, the function returns 0, the tree is cleaned, and the journal advertises
+  `TREE-QUARANTINED … mirror=/…/repo-quarantine-….patch` for a file whose bytes are a complaint and not
+  a patch. The new leg says it in its own words: `it wrote a mirror anyway, so a refusal is not the
+  honest arm; a refusal changed the tree: 2 path(s) before, 0 after`. That is H-0063's hazard -- a
+  mirror that restores nothing -- arriving through the merge instead of through a binary, and the size
+  guard cannot see it because the bytes it counts are the wrong bytes. With the order reversed, stderr
+  goes to the command substitution's pipe where the printf can quote it and stdout goes to the file
+  where only the patch belongs; nothing else about the read changes, and a rendering that works still
+  writes the same bytes. Why the four alternatives lose. **An errfile of its own** is the option the
+  tie-break order names first (it is what the surrounding code already takes, twice), and it is the one
+  that lost: it buys a second scratch file whose removal has to be remembered on every exit of the arm,
+  and `quarantine-error.$$` leaked one file per pass for exactly that reason until H-0064 found it. The
+  reorder adds no file and leaves the arm shaped like the `git stash failed` arm two screens above,
+  which already captures with `err=$(git … 2>&1)`. **Reading the reason out of `$tmp`** works only when
+  git wrote something, and it cannot tell git's sentence from the first line of a half-written patch --
+  reason and payload share one file, which is the defect being fixed. **The text scan** pins the symptom
+  (`:: ` at end of line) and not the property; the leg that asks the journal for git's own words goes
+  red on the redirect order AND on a deleted printf, and the scan goes red on neither of the two.
+  **One conjoined guard** keeps reporting a refusal that exited 0 with no bytes using a sentence about
+  not being able to write, and the two causes need different repairs -- a git that refused, and a stash
+  that renders nothing. What lost, as measured: the reordered form rests on a redirect rule (`2>&1`
+  binds whatever stdout points at at that moment) that reads like a typo to the next person, so the
+  comment says so out loud and `git refuses to render` is the leg that reddens the day it is tidied
+  back; the empty-render sentence no longer prints the patch path, because the arm deletes that file and
+  a path to nothing is not diagnosis (the box is named by the successful arm's line); and
+  `factory_git_said` keeps only the FIRST line of the refusal, so when the arm unhooks, `factory_tree_unstash`'s
+  sentence -- where the work actually is -- is still dropped from the journal. That last one predates
+  this commit and is written here because the measurement walked into it.
+- Checkpoint: 36da88346e342af5edd14cd0230398ca85b8ab26
+- Effect: `factory/common.sh` -- the render arm is two arms: `rendering stash <sha9> failed :: <git's
+  own line>` and `stash <sha9> rendered an empty mirror :: git exited 0 and wrote no bytes[; it said:
+  …]`, with `why=""` added to the function's locals. `factory/selftest.sh` -- `expect_quarantine` gains
+  a seventh argument, WHY, asserted in the HALT arm as substrings the `TREE-QUARANTINE-REFUSED` line has
+  to carry (commas split, not spaces: the sentences carry spaces); `no mirror, so no clean` now names
+  `cannot be created`, which it did not use to; new helper `q_arm` plants the dirt, installs one poisoned
+  subcommand through `shim_install`, runs the expectation and puts `PATH` back; three legs run in both
+  trees -- `git refuses to render`, `the render comes back empty`, `an inert shim still quarantines`.
+  Measured, in order: new legs against the UNFIXED `common.sh` -> `290 passed, 4 failed`, the render
+  legs failing one for a refusal line that names no cause and one for the forged mirror above; after the
+  fix -> `292 passed, 0 failed`; `make verify` ends `verify: OK`.
