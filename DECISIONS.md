@@ -2972,7 +2972,214 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   `make verify` exit 0, last line `verify: OK`; the nine-attack loop above -> six unchanged tallies
   and three new catches.
 
-## D-0058 · A POST refusal keeps the frame its sentence is about, taken while the browser that rendered it is still open
+## D-0058 · The #297 attacks become a suite in the tree, and the suite carries the holes it cannot close as rows rather than closing them
+
+- Question: `#297` says nothing attacks `pages.py --self-test`: three of the nine attacks on its
+  refusal contract printed green, and the attacks live in prose in `D-0057`. What shape does the
+  runner take -- and what does it do about the attacks the *current* guard does not see, which are
+  most of the ones that probe the guard itself rather than the driver?
+- Options: `copy-in-depth`: sandbox `testing/capture/*.py` plus `internal/web/templates/*.tmpl`
+  (13 files, 599 KB), re-run the baseline before trusting any row, and assert the copy holds what
+  the driver reads | `symlink-the-root`: box holds copies of the `.py` files and symlinks `internal/`
+  at the real tree, so the box is cheap and can never go stale as the driver's reads widen |
+  `shallow-copy`: sandbox only `pages.py` and `cdp.py`, the two files the rows patch |
+  `fix-the-guard-first`: strengthen `pages.py`'s verdict (a third canary, a per-rule probe) before
+  writing the runner, so the suite is green on arrival | `holes-as-rows`: write the runner against
+  the guard as it stands and carry every attack it does not see as a `DOCUMENTED_HOLES` row whose
+  class is named and whose disappearance is as loud as a new hole appearing
+- Chose: `copy-in-depth`: sandbox `testing/capture/*.py` plus `internal/web/templates/*.tmpl`
+  (13 files, 599 KB), re-run the baseline before trusting any row, and assert the copy holds what
+  the driver reads
+- Second choice: `holes-as-rows`, taken alongside the box decision because both were forced by the
+  same fact -- the guard as it stands does not see most of the attacks that probe the guard. It is
+  recorded as its own choice because it is the half with a cost, argued under `What lost:`.
+- Why: `symlink-the-root` and `shallow-copy` both trade away the one thing this suite exists to
+  provide. Measured, not reasoned: a box with `pages.py` alone comes back `ModuleNotFoundError: No
+  module named 'cdp'`, and a box with `pages.py` and `cdp.py` comes back the same for `manifest` --
+  and `attack-self-test.py`'s docstring records that exact shape of accident, where 42 rows reported
+  `CAUGHT` because every patched run died on a missing import before printing anything. A symlinked
+  `internal/` keeps the baseline green but makes the box unstatable: the guard's whole claim is
+  "nothing written outside a temp box", and the assertion that proves it is a set difference over the
+  box's own file list, which a symlink silently widens to the repository. So the box is a copy, its
+  contents are named (`capture_modules()` globs `testing/capture/*.py` rather than listing three
+  names, so a new sibling module joins the box on the day it appears), and the baseline is re-run
+  and required green before a single row is believed -- with a printed diagnosis naming the two
+  directories the box holds, so the next time the driver starts reading something new the run says
+  what to add instead of reporting 41 phantom catches. The 3.4 s the 41 rows now cost every `make
+  verify` is the same trade the Makefile already documents for the mutation attack suite at 2.5 s --
+  against `D-0057`'s 0.06 s for the self-test and ~3m9s for the target -- on the same grounds:
+  #124's eviction hazard is cheaper than a gate whose evidence nobody can reproduce.
+- What lost: `fix-the-guard-first` lost, and losing it is the point of the row set. Strengthening
+  the verdict first buys a green suite and throws away the measurement: writing the rows against the
+  guard as it stands is what produced the five classes below, and a suite written after a fix would
+  have listed none of them. Two prices were paid for that and both are still on the desk. One: the
+  holes are not closed, so `make verify` now runs a suite that prints `9 holes` and exits 0, which
+  reads worse than it is -- the run's contract is that a hole is a finding and an *unexpected* hole
+  is a failure, so the list cannot rot in either direction, and that both directions work is driven
+  in `Re-checks:` rather than claimed. Two: three of the five classes are one small edit from closed
+  and were left open on purpose -- the third canary is four lines of `pages.py`, the byte-for-byte
+  frame comparison is one clause of `a_refused_run_says_where_its_frames_are`. Closing them here
+  would have changed a verdict #297 did not ask to change and would have removed the rows that prove
+  the runner can see a hole at all; they are filed as issues instead, so the queue owns them and the
+  rows go `HOLE CLOSED` -- a failure naming the class -- on the day somebody else closes them.
+- Checkpoint: 4537b9d1b8528fc6c1ff78216530e367f5be42bb
+- Effect: `scripts/attack-capture-self-test.py`, new -- 41 rows (26 expected catches, 9 holes, 6
+  honest edits that must stay green), each row an exact-once anchor assertion against a copy of the
+  tree, plus `shape_problems()` (the static joins between the row list, the class map and the hole
+  list) and `wiring_problems()` (both `make verify` steps, read from the recipe and not the prose).
+  `Makefile`: the `==> capture refusal attack suite` step beside the `==> capture refusal contract`
+  step at former line 117, the two empty-filter steps folded into one loop over both attack suites,
+  and the comment above them rewritten to say what is now cross-witnessed. `docs/issues-from-d-0058.md`,
+  new: the five findings as issuable work, each with its title, its `gh issue create` invocation, its
+  body, and the row in the suite that will go `HOLE CLOSED` when it is closed -- committed rather than
+  filed, because #297 says do not open issues and a claim that something was filed is exactly the kind
+  of claim this log has been wrong about twice (`Effect:` fields describing writes the server never
+  received). Nothing under `testing/capture/` is touched: the guard is attacked, not changed, and
+  `EXPECTED_RULES` is still 76. The nine rows `D-0057` left as prose are rows 1-9 here and all nine
+  come back `CAUGHT`, so they are regression rows now instead of a recollection.
+- What this found (each row re-measured on every `make verify`, each filed as its own issue): a
+  hollowed rule body is invisible to the count -- all three refusal rules emptied came back green,
+  which is #297's title read literally and the class #125 tracks from the other end;
+  `if counts != [1, 0]` is the only sentence proving the rule helper is not hollow and nothing
+  polices *it*; `if bad:`, the reach comparison and its `return 1` are one edit above anything a rule
+  compares; a rule that throws is recorded as a passing rule, which is invisible until the exact
+  moment it matters; and a kept frame's bytes are never compared to the bytes the browser returned,
+  so writing an empty PNG at the announced path keeps the transcript and the directory in perfect
+  agreement about a frame with no picture in it. The last three are findings about the guard, not
+  about the driver: no committed behaviour is wrong today, and none of them was closed here because
+  closing them changes a verdict and #297 asked for the runner.
+- What lost, second entry, and the hazard this file already carries: `wiring_problems()` asserts
+  this suite is called from TWO steps and that each survives, so deleting one makes the other refuse
+  -- the `manifest.py` #144 trick, which works only because the two calls are independent. It is
+  written against `verify_recipe()` rather than the file, because a sentence in the comment above the
+  recipe names this script and must not be able to satisfy the assertion the step exists to make
+  (driven: a Makefile whose two steps are deleted but whose prose remains still refuses). The
+  mutation attack suite beside it has no such pin, and neither does `==> capture refusal contract`;
+  that gap is older than this entry and is not narrowed here.
+- Re-checks, each run after the sentence it certifies was written:
+  `python3 scripts/attack-capture-self-test.py` -> `VERDICT: 41 attacks, 0 problem(s), 5 hole
+  class(es), 9 hole row(s)`, exit 0, 3.4 s; `python3 testing/capture/pages.py --self-test` -> `76
+  refusal rules hold` (untouched); nine self-attacks on broken copies of the runner itself, each
+  producing the branch it claims -- a renamed row name -> `HARNESS ... malformed` exit 2, an anchor
+  that matches nothing -> `INVALID`, an honest edit turned red -> `OVER-STRICT`, an unseen attack
+  expected as a catch -> `NEW HOLE`, a patched guard that now refuses a listed hole -> `HOLE CLOSED`,
+  a box without the templates -> `HARNESS ... does not pass its own self-test (caught)` exit 2,
+  `EXPECTED_ROWS` off by one -> a problem, a wrapped `tree_state()` -> `this suite modified the tree
+  it was checking`, a stray file planted in the box -> `wrote into the tree it was copied into` exit
+  2; the filter contract -> `zzzznomatch` exit 1 and `""` exit 1, both saying `no row matched`, and
+  `announcement` selecting 4 rows and printing the `SELECTED RUN -- not a gate` banner.
+
+## D-0059 · The merge orders the log by id because the shipped gate refuses the order git handed back, and the file that carried both behaviours was the one that merged without a word
+
+- Question: `#299` reads `CONFLICTING` / `DIRTY` against `origin/main` `4901264` — read back
+  before anything was touched (`gh pr view 299 --json headRefName` first, because that is the read
+  that answers "is this a pull request" and `--json number` does not, #2027): `reviewDecision`
+  `APPROVED`, `headRefOid` `06b7c29`, five checks `COMPLETED`/`SUCCESS`, `reviewRequests` `[]`, two
+  commits here against three on `main`, `git ls-remote origin refs/heads/issue-296` answering
+  `06b7c29` so the branch is pushed. One file conflicted: `DECISIONS.md`, both parents byte-identical
+  through line 2910 and each appending one entry at 2911 — `main` `D-0057` (#298, issue #251), this
+  branch `D-0058` (#296). The file that actually carries both behaviours, `testing/capture/pages.py`,
+  auto-merged without a word: `main` added 48 non-blank lines of assertions inside
+  `a_refused_run_says_where_its_frames_are` and this branch rewrote the disposal those assertions
+  read, so `H-0096`'s silent half is not incidental to this collision, it is the subject of it. What
+  is the deliverable — the splice that clears the marker, or the splice plus evidence that neither
+  side's checks were retired inside the auto-merge?
+- Options: delete the three marker lines and keep both blocks in the order git produced | splice the two parent BLOBS by line range into id order and commit that | splice in id order, then count both sides' added and deleted lines against the merged tree and attack one check from EACH side on the merged tree | rebase this branch onto `origin/main` so no merge commit exists | resolve `DECISIONS.md` with `--ours` and re-append `main`'s entry afterwards
+- Chose: splice in id order, then count both sides' added and deleted lines against the merged tree and attack one check from EACH side on the merged tree
+- Why: the order is settled by the shipped gate, not by taste. Over the bytes git handed back,
+  `python3 scripts/check-decisions.py` answers `DECISIONS.md:3022: D-0057 is out of order (D-0058
+  came before it); the log is a history and a history that jumps around cannot be bisected`, exit 1;
+  the same lines cut from the two parent blobs in id order answer `171 entries across 2 log(s)`,
+  exit 0. So option one does not produce a mergeable tree at all, and it is the same refusal `H-0107`
+  and `H-0114` were settled with. Option four is refused for the reason `H-0106` gives: the branch is
+  on `origin` (`git ls-remote` above), so a rewrite needs a force-push, which is denied to a tick and
+  barred by `AGENTS.md`, while a merge is undone by `git revert -m 1` — tie-break 5. Option five
+  deletes merged history: `main`'s 62 non-blank log lines are the only record of what #298 measured,
+  and a deleted entry is not repaired by anything the gate can see. Tie-breaks 1 and 2 have nothing
+  to bite on — no `require` line is at stake (#856) and no config key decodes toward or away from a
+  lockout (#873, #872). Option two versus three is tie-break 3, refuse to proceed when the input that
+  decides is missing: the auto-merged `pages.py` is exactly that input, and a green suite is equally
+  consistent with "both halves alive" and "one half retired by the other's rewrite" (#1048's shape,
+  arrived at by a merge instead of an edit). Tie-break 6 was consulted first and names `H-0096`,
+  `H-0100`, `H-0107`: re-measure on the merged tree, never trust the automatic half.
+- What lost: the log now interleaves sides — `main`'s `D-0057` sits *below* this branch's `D-0058`
+  neighbours in merge order but above it in id order, so reading the tail of the file top-to-bottom
+  no longer reads chronologically, and that is the price of a bisection-ordered log over two open
+  siblings. `EXPECTED_RULES` is 77 on this tree, which kills the number `D-0057`'s tie-break was
+  written to protect (stay at 76, to avoid exactly this append-vs-append collision); it lost because
+  #296 adds a rule and a rule is coverage, which is the cost `D-0058`'s `What lost:` already named.
+  Two claims in `D-0058`'s `What lost:` did not survive being read, and this merge is where it
+  surfaces: it says `origin/issue-251` (#298) "edits `pages.py`'s `_FakeSession` — adding a
+  `screenshot()` that returns bytes, independently of this branch — and the same README section".
+  Measured against `git diff 66c9162 origin/main`: `#298` is two files, +112 lines,
+  `testing/capture/README.md` does not appear in it at all, and the diff contains zero occurrences of
+  `_FakeSession` or `def screenshot` — its whole contribution is one hunk inside
+  `a_refused_run_says_where_its_frames_are`. The conflict it forecast did arrive, but from both sides
+  appending at line 2911, not from either fake. `D-0058` is left exactly as written (#1180: a
+  silently corrected decision log is indistinguishable from one that was always right); this entry is
+  the dated correction and the pull-request body carries the same sentence. And the composition
+  itself is still unpinned: the battery below was run by hand from `/tmp` and nothing in the tree
+  attacks a merge, so the next bad splice is found by whoever remembers to re-run it — `#124`'s
+  eviction hazard, open at this end in `D-0057`'s words too.
+- Checkpoint: bd9889a82c36bca378337fc32a84a756362dec51
+- Effect: the merge of `origin/main` (`4901264`) into `issue-296`. `DECISIONS.md` is the whole of the
+  hand-resolution, cut by `sed` line range out of `git show HEAD:DECISIONS.md` and
+  `git show origin/main:DECISIONS.md` — never out of the conflicted file, so no hunk can be dropped by
+  a hand edit — common `1..2910`, `main`'s `2911..2973` (`D-0057`), one blank separator, ours
+  `2911..3019` (`D-0058`); 3083 lines, markers gone, ids ascending `D-0011`…`D-0059`.
+  `testing/capture/pages.py` is `git`'s automatic merge, not one edited line.
+  **Nothing vanished, counted both directions** (`/tmp/opencode/p299-merged-lines.py`, kept outside
+  the repository; run against the merged tree before this entry existed, which only adds lines):
+  non-blank lines added since the base `66c9162` and ABSENT from the merged tree — `DECISIONS.md`
+  ours 106 added / 0 absent, `main` 62 / 0; `pages.py` ours 267 / 0, `main` 48 / 0. The deletion side
+  needs the second test because a merge that reorders also shows deletions: what the merged tree lacks
+  against `main` (`DECISIONS.md` 0, `pages.py` 65) is multiset-equal to what this branch itself
+  deleted against the base (0 and 65 — the equality printed `True` in both files), and what it lacks
+  against ours is 0 and 0 against `main`'s 0 and 0. Unexplained in either direction: zero.
+  **Both sides attacked on the merged tree** (`/tmp/opencode/p299/attack299.py`, one throwaway copy
+  per attack, never the gated tree (#1807), every anchor asserted to occur exactly once, baseline
+  green first): baseline `capture self-test: 77 refusal rules hold`, exit 0. A1, `main`'s symptom —
+  the announcement counts `{0}` while the drawer holds two → `1 of 77 rules failed`, exit 1, naming
+  its own sentence `the refusal announces 0 frame(s) and …/pages-refused holds 2: ['audit@1024.png',
+  'audit@360.png']`. A2, A1 plus `main`'s comparison hollowed (`if int(said.group(1)) !=
+  len(frames):` → `if False:`) → `77 refusal rules hold`: that clause is the *only* witness for the
+  lying count and the auto-merge left it alive, which is the half a green suite cannot say. B1, the
+  cross-side plant — `cdp.refused_frame`'s `capture_refused(cap, op.join(keep, frame))` → `pass`, i.e.
+  the refusing page is never photographed by the disposal #296 introduced — → `7 of 77 rules failed`,
+  and the failing set spans both halves: `main`'s new pointer clause fires at both viewports
+  (`nothing at the refusal points at the kept frame of /audit at 360 px`, `… at 1024 px`) while this
+  branch's fires four times over (`lock/page: a SystemExit refusal kept [], want ['lock@360.png']`)
+  plus the sentence-order rule twice. C1, ours — `lock.py`'s kept frame drops its `@360` →
+  `1 of 77 rules failed` on both exception shapes (`kept ['lock.png'], want ['lock@360.png']`).
+  **Gates read against this tree before the commit:** `python3 testing/capture/pages.py --self-test` →
+  `77 refusal rules hold`; `python3 testing/capture/manifest.py --self-test` → `44 rules hold`
+  (`manifest.py` is untouched by the merge); `python3 scripts/check-decisions.py` →
+  `171 entries across 2 log(s)` on the spliced log, exit 0. `make verify` is NOT quoted here, for the
+  reason `D-0058` gives: an `Effect:` field written before the gate runs is a prophecy (#1180), so the
+  gate's own line and exit status are in the pull-request body. **What this does not take:** no
+  behaviour changes on either side — no rule was edited, added or dropped by this commit, no `@360`
+  name, note or drawer moved, and nothing was renumbered; no leg pins the splice (above); and
+  `scripts/mutations/*.json` has no surface here, because all 847 anchors name `.go` or `.tmpl` files
+  and this merge touches one `.md` and one `.py` — so `scripts/check-mutations.py` was not run, and
+  `#1807`'s overlap rule was never engaged.
+
+11 Nov, renumbered by `D-0061`: every bare `D-0058` above is this branch's POST-refusal entry,
+which that merge numbers `D-0060` because `main` took `D-0058` for #297's attack suite first. The
+quoted gate output -- `DECISIONS.md:3022: D-0057 is out of order (D-0058 came before it)` -- is
+left exactly as printed, because it is a measurement of the bytes git handed back and not a
+citation. What moved is one entry's place in the log: `D-0060` now sits below this entry, because
+ids have to ascend, so the log's order is now `57, 58, 59, 60` where the work landed
+`57, 58(ours), 59, 58(theirs)`.
+
+## D-0060 · A POST refusal keeps the frame its sentence is about, taken while the browser that rendered it is still open
+
+Id reassigned 11 Nov by `D-0061`. This entry was written as `D-0058` on branch `issue-296`, and
+`main` took `D-0058` for #297's attack suite while this branch was in flight, so the log held two
+of them and the shipped gate refused the file. The number in the heading is the only thing here
+that changed; the text is the one #296 wrote. Two citations cannot follow it: `f25e692` (the
+checkpoint, "pre-D-0058") and `06b7c29` (`Decision: D-0058`) still name the old number, because
+force-pushing an in-flight branch is denied to a tick and a rewritten citation is worse than a
+stale one. `D-0061` records why the renumber falls on this side and not on `main`'s.
 
 - Question: #220 ended the keeping at `pages.py`. `lock.py` and `testlock.py` went on calling
   `discard_stage()` on their refusal paths, so the two drivers whose artifact is ONE page — and the
@@ -3081,97 +3288,3 @@ Three consequences, all deliberate, and the third is no longer a prediction:
      reason and checkpoint`. The full `make verify` over the tree carrying this entry is quoted with
      its exit status in the pull-request body rather than here, because an `Effect:` field written
      before the gate runs is a prophecy (#1180).
-
-## D-0059 · The merge orders the log by id because the shipped gate refuses the order git handed back, and the file that carried both behaviours was the one that merged without a word
-
-- Question: `#299` reads `CONFLICTING` / `DIRTY` against `origin/main` `4901264` — read back
-  before anything was touched (`gh pr view 299 --json headRefName` first, because that is the read
-  that answers "is this a pull request" and `--json number` does not, #2027): `reviewDecision`
-  `APPROVED`, `headRefOid` `06b7c29`, five checks `COMPLETED`/`SUCCESS`, `reviewRequests` `[]`, two
-  commits here against three on `main`, `git ls-remote origin refs/heads/issue-296` answering
-  `06b7c29` so the branch is pushed. One file conflicted: `DECISIONS.md`, both parents byte-identical
-  through line 2910 and each appending one entry at 2911 — `main` `D-0057` (#298, issue #251), this
-  branch `D-0058` (#296). The file that actually carries both behaviours, `testing/capture/pages.py`,
-  auto-merged without a word: `main` added 48 non-blank lines of assertions inside
-  `a_refused_run_says_where_its_frames_are` and this branch rewrote the disposal those assertions
-  read, so `H-0096`'s silent half is not incidental to this collision, it is the subject of it. What
-  is the deliverable — the splice that clears the marker, or the splice plus evidence that neither
-  side's checks were retired inside the auto-merge?
-- Options: delete the three marker lines and keep both blocks in the order git produced | splice the two parent BLOBS by line range into id order and commit that | splice in id order, then count both sides' added and deleted lines against the merged tree and attack one check from EACH side on the merged tree | rebase this branch onto `origin/main` so no merge commit exists | resolve `DECISIONS.md` with `--ours` and re-append `main`'s entry afterwards
-- Chose: splice in id order, then count both sides' added and deleted lines against the merged tree and attack one check from EACH side on the merged tree
-- Why: the order is settled by the shipped gate, not by taste. Over the bytes git handed back,
-  `python3 scripts/check-decisions.py` answers `DECISIONS.md:3022: D-0057 is out of order (D-0058
-  came before it); the log is a history and a history that jumps around cannot be bisected`, exit 1;
-  the same lines cut from the two parent blobs in id order answer `171 entries across 2 log(s)`,
-  exit 0. So option one does not produce a mergeable tree at all, and it is the same refusal `H-0107`
-  and `H-0114` were settled with. Option four is refused for the reason `H-0106` gives: the branch is
-  on `origin` (`git ls-remote` above), so a rewrite needs a force-push, which is denied to a tick and
-  barred by `AGENTS.md`, while a merge is undone by `git revert -m 1` — tie-break 5. Option five
-  deletes merged history: `main`'s 62 non-blank log lines are the only record of what #298 measured,
-  and a deleted entry is not repaired by anything the gate can see. Tie-breaks 1 and 2 have nothing
-  to bite on — no `require` line is at stake (#856) and no config key decodes toward or away from a
-  lockout (#873, #872). Option two versus three is tie-break 3, refuse to proceed when the input that
-  decides is missing: the auto-merged `pages.py` is exactly that input, and a green suite is equally
-  consistent with "both halves alive" and "one half retired by the other's rewrite" (#1048's shape,
-  arrived at by a merge instead of an edit). Tie-break 6 was consulted first and names `H-0096`,
-  `H-0100`, `H-0107`: re-measure on the merged tree, never trust the automatic half.
-- What lost: the log now interleaves sides — `main`'s `D-0057` sits *below* this branch's `D-0058`
-  neighbours in merge order but above it in id order, so reading the tail of the file top-to-bottom
-  no longer reads chronologically, and that is the price of a bisection-ordered log over two open
-  siblings. `EXPECTED_RULES` is 77 on this tree, which kills the number `D-0057`'s tie-break was
-  written to protect (stay at 76, to avoid exactly this append-vs-append collision); it lost because
-  #296 adds a rule and a rule is coverage, which is the cost `D-0058`'s `What lost:` already named.
-  Two claims in `D-0058`'s `What lost:` did not survive being read, and this merge is where it
-  surfaces: it says `origin/issue-251` (#298) "edits `pages.py`'s `_FakeSession` — adding a
-  `screenshot()` that returns bytes, independently of this branch — and the same README section".
-  Measured against `git diff 66c9162 origin/main`: `#298` is two files, +112 lines,
-  `testing/capture/README.md` does not appear in it at all, and the diff contains zero occurrences of
-  `_FakeSession` or `def screenshot` — its whole contribution is one hunk inside
-  `a_refused_run_says_where_its_frames_are`. The conflict it forecast did arrive, but from both sides
-  appending at line 2911, not from either fake. `D-0058` is left exactly as written (#1180: a
-  silently corrected decision log is indistinguishable from one that was always right); this entry is
-  the dated correction and the pull-request body carries the same sentence. And the composition
-  itself is still unpinned: the battery below was run by hand from `/tmp` and nothing in the tree
-  attacks a merge, so the next bad splice is found by whoever remembers to re-run it — `#124`'s
-  eviction hazard, open at this end in `D-0057`'s words too.
-- Checkpoint: bd9889a82c36bca378337fc32a84a756362dec51
-- Effect: the merge of `origin/main` (`4901264`) into `issue-296`. `DECISIONS.md` is the whole of the
-  hand-resolution, cut by `sed` line range out of `git show HEAD:DECISIONS.md` and
-  `git show origin/main:DECISIONS.md` — never out of the conflicted file, so no hunk can be dropped by
-  a hand edit — common `1..2910`, `main`'s `2911..2973` (`D-0057`), one blank separator, ours
-  `2911..3019` (`D-0058`); 3083 lines, markers gone, ids ascending `D-0011`…`D-0059`.
-  `testing/capture/pages.py` is `git`'s automatic merge, not one edited line.
-  **Nothing vanished, counted both directions** (`/tmp/opencode/p299-merged-lines.py`, kept outside
-  the repository; run against the merged tree before this entry existed, which only adds lines):
-  non-blank lines added since the base `66c9162` and ABSENT from the merged tree — `DECISIONS.md`
-  ours 106 added / 0 absent, `main` 62 / 0; `pages.py` ours 267 / 0, `main` 48 / 0. The deletion side
-  needs the second test because a merge that reorders also shows deletions: what the merged tree lacks
-  against `main` (`DECISIONS.md` 0, `pages.py` 65) is multiset-equal to what this branch itself
-  deleted against the base (0 and 65 — the equality printed `True` in both files), and what it lacks
-  against ours is 0 and 0 against `main`'s 0 and 0. Unexplained in either direction: zero.
-  **Both sides attacked on the merged tree** (`/tmp/opencode/p299/attack299.py`, one throwaway copy
-  per attack, never the gated tree (#1807), every anchor asserted to occur exactly once, baseline
-  green first): baseline `capture self-test: 77 refusal rules hold`, exit 0. A1, `main`'s symptom —
-  the announcement counts `{0}` while the drawer holds two → `1 of 77 rules failed`, exit 1, naming
-  its own sentence `the refusal announces 0 frame(s) and …/pages-refused holds 2: ['audit@1024.png',
-  'audit@360.png']`. A2, A1 plus `main`'s comparison hollowed (`if int(said.group(1)) !=
-  len(frames):` → `if False:`) → `77 refusal rules hold`: that clause is the *only* witness for the
-  lying count and the auto-merge left it alive, which is the half a green suite cannot say. B1, the
-  cross-side plant — `cdp.refused_frame`'s `capture_refused(cap, op.join(keep, frame))` → `pass`, i.e.
-  the refusing page is never photographed by the disposal #296 introduced — → `7 of 77 rules failed`,
-  and the failing set spans both halves: `main`'s new pointer clause fires at both viewports
-  (`nothing at the refusal points at the kept frame of /audit at 360 px`, `… at 1024 px`) while this
-  branch's fires four times over (`lock/page: a SystemExit refusal kept [], want ['lock@360.png']`)
-  plus the sentence-order rule twice. C1, ours — `lock.py`'s kept frame drops its `@360` →
-  `1 of 77 rules failed` on both exception shapes (`kept ['lock.png'], want ['lock@360.png']`).
-  **Gates read against this tree before the commit:** `python3 testing/capture/pages.py --self-test` →
-  `77 refusal rules hold`; `python3 testing/capture/manifest.py --self-test` → `44 rules hold`
-  (`manifest.py` is untouched by the merge); `python3 scripts/check-decisions.py` →
-  `171 entries across 2 log(s)` on the spliced log, exit 0. `make verify` is NOT quoted here, for the
-  reason `D-0058` gives: an `Effect:` field written before the gate runs is a prophecy (#1180), so the
-  gate's own line and exit status are in the pull-request body. **What this does not take:** no
-  behaviour changes on either side — no rule was edited, added or dropped by this commit, no `@360`
-  name, note or drawer moved, and nothing was renumbered; no leg pins the splice (above); and
-  `scripts/mutations/*.json` has no surface here, because all 847 anchors name `.go` or `.tmpl` files
-  and this merge touches one `.md` and one `.py` — so `scripts/check-mutations.py` was not run, and
-  `#1807`'s overlap rule was never engaged.
