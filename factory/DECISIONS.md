@@ -3759,3 +3759,93 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved 
   arm and the ahead-of-the-clock arm with their controls, the one-line-three-readers equality leg,
   `ageless_halt_prints` with its three controls, and an assertion in `proc_halt_freezes` that the
   second activation's line dates a marker that leg aged by hand), `factory/DECISIONS.md`
+- Correction: measured at `98fa4be` on 10 Nov, cost (6) above is wrong in its first half and
+  understated in its second. It says `factory/selftest.sh` "already asserts both verbs write the
+  marker"; neither leg it cites touches a marker -- `the journal line is not the tick's` and
+  `the conflict pass journaled the tick's verb` are `tail -n 1` reads of the JOURNAL (:411-412 at that
+  head), and both hold when no marker is written at all. The marker is read from the TICK call alone
+  (:375-378) and what the CONFLICT call writes is deleted unread two lines below it (:387), so the
+  artifact #237's item 1 is about was read by nothing; what is pinned is the tick's clause (:409) and
+  its one-line shape (:408). Measured by re-planting the ticket's own bug -- a verb-split `printf`
+  replacing the one at `factory/common.sh:1354`, leaving `to resume` on the tick's sentence only, and
+  driving both verbs so that the two markers differ exactly as the issue's `:339` and `:490` did --
+  the suite printed `416 passed, 0 failed`. Pinned by H-0115, in this branch's next commit.
+  `docs/factory.md:912-920`, the paragraph whose subject is "Both call sites", states that the probe
+  asserts "that `factory/HALT` exists with the resume step", and nothing there says the half of it
+  covering the conflict path was a claim about one `printf` rather than a read of the marker.
+## H-0115 · #237's item 1 was delivered and not pinned: the conflict pass's halt marker was deleted unread, so re-planting the ticket's bug printed 416 passed, 0 failed
+
+- Question: #237 filed two defects. Its item 2 is this branch's H-0113. Its item 1 -- the conflict-path
+  halt naming its tree but not its resume, while the tick halt carried one -- is delivered on `main`:
+  H-0044 folded both writers into the single `printf` at `factory/common.sh:1354`, whose sentence ends
+  ``then `rm $FACTORY_HALT` to resume`` for both verbs. What is asked here is whether delivered means
+  held, because the coverage is one read of one of the two markers and the correction above records
+  that the other is deleted unread. So: does this branch close #237, and if the pin is owed, is it owed
+  on the artifact each path leaves in `factory/HALT` or on the source text that writes it?
+- Options: read the marker the CONFLICT call leaves and require from it the resume clause, the one-line
+  shape and byte-equality with the tick's, inside `expect_halt` so every planted tree state asks it |
+  pin the clause alone in the conflict's marker and let the rest of the sentence be whatever a second
+  writer wants | pin the shipped text instead, a scan requiring `factory/common.sh` to hold one
+  `printf` carrying `to resume` | narrow `docs/factory.md:912-920` to what the probe really asserts and
+  file the pin as its own issue | leave it where H-0113 left it, disclosed in prose
+- Chose: read the marker the CONFLICT call leaves and require from it the resume clause, the one-line
+  shape and byte-equality with the tick's, inside `expect_halt` so every planted tree state asks it
+- Why: the mutation answers before any preference does. The ticket's bug re-planted -- the tick's
+  sentence keeps `, then \`rm $FACTORY_HALT\` to resume` and the conflict's ends at the finding, and
+  driving both verbs shows the two markers differing exactly as the issue's `:339` and `:490` did,
+  `tick rc=4 conflict rc=2` -- leaves the suite at `416 passed, 0 failed` in 17.2s. With the assertions
+  below in place that same mutant is `381 passed, 35 failed`, every failure naming the new class and
+  none of them anything else. With the shipped code back and the assertions kept, `416 passed, 0 failed`
+  again, 17.197s against 17.211s, so the pin costs nothing measurable. Three more plants, because this
+  file's own rule is that a presence check has to prove it can say absent and one plant is the arm that
+  motivated the commit rather than the arms: the conflict pass writing NO marker at all is caught 35
+  times by `left no HALT file`, and writing one that splits in two is caught 35 times by
+  `is 2 lines, want one`, each at `381 passed, 35 failed` with 0 failures of any other kind. The clause
+  alone loses because the divergence #237 names is one shared word away -- a second writer that kept
+  `rm factory/HALT` and changed the action for the same dirt passes a clause-only check -- which is why
+  the whole sentence is compared, and why the line count is asked separately: everything that reads the
+  marker with `tail -n 1` reads its LAST line, so a sentence that survives comparison while splitting
+  in two still loses the resume step for the reader. Scanning `factory/common.sh` for the text instead
+  proves the file says `to resume` today and says nothing about the sentence a running halt actually
+  leaves in the file the operator opens, and it reinstates a second copy of the sentence to keep in
+  step -- the thing H-0044 deleted. Narrowing the document is the cheapest green and the most expensive
+  verdict, because it certifies the hole and the property the document claims is five assertion lines
+  and two reads away. Leaving it disclosed is what H-0113 did, and #237's item 1 asks that the two halt
+  writers "cannot differ in what the operator is left holding": after H-0113 that was one `printf` plus
+  a comment arguing it could not drift, which is the arrangement that had already drifted once.
+  Tie-break 6 settled the shape before anything here did -- `expect_halt` already reads the artifact it
+  claims for the tick (`h1`, `hl` at :375-378), so reading the second marker is the shape the
+  surrounding code takes. Tie-break 4 kept it to one file plus the log, tie-break 5 keeps it reversible
+  as one commit, and tie-break 3 is why the assertion reads the marker rather than the source: a check
+  that cannot fail when the artifact is wrong is the check that let the bug through.
+- What this costs, stated rather than glossed. (1) Equality pins agreement, not correctness: a change
+  that drops the clause from BOTH sentences passes the comparison and is caught only by the clause arm,
+  which asks for `rm $FACTORY_HALT` and still not for the words `to resume` -- inherited from the tick's
+  own arm at :409 and deliberately not widened here, so the two paths are held to the same predicate
+  rather than to a stricter one than the shipped side carries. (2) The tally does not move, 416 before
+  and 416 after, because the assertions live inside `expect_halt`; what changed is that the 35 HALT legs
+  carry four more reasons each, so a reviewer comparing two tallies sees nothing and this entry, not
+  the number, is the record. (3) The cheapest way to silence a future equality failure is to make two
+  sentences identical that ought to differ, so a conflict pass that legitimately wants its own wording
+  in the marker now has to want it on purpose and record it; that is the intent, and it is still a cost
+  handed to whoever writes that change. (4) The PROCEED-side `[ -z "$h2" ]` can only fire on a
+  divergence in the direction of an unearned marker, since with one shared `printf` the tick's arm
+  already catches a marker written for a clean tree; kept for the class at the cost of one line that
+  cannot fail on its own today. (5) The legs drive `factory_tree_halt` directly, as they did: which verb
+  a shipped call site passes is still pinned by the text scan `halt_call_sites_in`, so nothing here
+  catches a call site that halts with the wrong verb. (6) No shipped script changes, so #237's item 1
+  stays delivered by H-0044 and this commit improves nothing an operator reads -- if H-0044 were ever
+  reverted, this turns that revert red rather than fixing it. (7) Each plant rewrote
+  `factory/common.sh` in place for the length of one run and was restored by `cp` from a backup taken
+  before the first (`sha256` compared before and after, `git diff --quiet -- factory/common.sh` clean
+  after every one), so plants of this kind must never run beside `make verify` or a commit in the same
+  tree -- the same rule `scripts/check-mutations.py` runs under.
+- Checkpoint: f5a69fddd804e80d313361dc94da81b32c80f5b5
+- Effect: `factory/selftest.sh` -- `expect_halt` reads the marker the CONFLICT call leaves (`h2`, `hl2`
+  at :393-394), requires on the PROCEED side that it is absent (:406) and on the HALT side that it
+  exists, carries the resume clause, is one line, and equals the tick's (:427-430); the comment arguing
+  that the second read was unnecessary is replaced by the measurement showing it was.
+  `factory/DECISIONS.md` -- this entry and the dated correction inside H-0113. Measured on this tree
+  before the commit: `bash factory/selftest.sh` -> `416 passed, 0 failed (fixture root
+  /tmp/plock-factoryselftest-MoukpT on tmpfs, git 2.53.0)`, and `make verify`'s last line is quoted in
+  the pull request rather than promised here.

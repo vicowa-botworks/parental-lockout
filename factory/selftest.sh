@@ -360,7 +360,7 @@ FACTORY_HALT=$FACTORY_DIR/HALT
 #   not just the return code.
 expect_halt() {
 	local label=$1 tree=$2 want=$3 sub=${4:-}
-	local c1=0 c2=0 h1="" hl=0 j1="" j2="" before=0 after=0 bad="" want_how drc=0
+	local c1=0 c2=0 h1="" h2="" hl=0 hl2=0 j1="" j2="" before=0 after=0 bad="" want_how drc=0
 
 	factory_tree_dirt "$tree" >/dev/null || drc=$?
 	case "$drc" in
@@ -379,10 +379,20 @@ expect_halt() {
 	if [ -s "$FACTORY_LOG/supervisor.log" ]; then j1=$(tail -n 1 "$FACTORY_LOG/supervisor.log"); fi
 	rm -f -- "$FACTORY_HALT"
 	factory_tree_halt CONFLICT-HALTED selftest "$tree" >"$work/guard.out" 2>&1 || c2=$?
-	# The halt file's sentence is read from the tick's call only. It is one `printf` in the guard, so
-	# the two paths cannot disagree about it; what differs per path is the exit code and the journal
-	# verb, and both are asserted below. Reading the same string twice would buy a leg that can only
-	# fail twice.
+	# #237 item 1, read off the artifact rather than off the printf that writes it. What used to be
+	# argued here is that one `printf` in the guard means the two paths cannot disagree -- a claim
+	# about the source, of a function the file does not otherwise hold still, while #237 was filed
+	# against this exact hazard: two writers whose sentences differed, and the conflict path's the one
+	# that named the tree and no resume step. H-0044 made it one printf and nothing pinned that it
+	# stayed one, while the marker THIS call wrote was deleted unread two lines below. Measured on
+	# this branch: the verb-split printf -- the ticket's own bug, re-planted in `factory/common.sh`
+	# beside :1354 -- left every leg green until the four assertions below. What differs per path is
+	# the exit code and the journal verb, both asserted below. The sentence the operator is left
+	# holding is not one of them, so it is compared rather than assumed.
+	if [ -e "$FACTORY_HALT" ]; then
+		h2=$(tr '\n' ' ' <"$FACTORY_HALT")
+		hl2=$(wc -l <"$FACTORY_HALT" | tr -d '[:space:]')
+	fi
 	if [ -s "$FACTORY_LOG/supervisor.log" ]; then j2=$(tail -n 1 "$FACTORY_LOG/supervisor.log"); fi
 	rm -f -- "$FACTORY_HALT"
 	if [ -f "$FACTORY_LOG/supervisor.log" ]; then
@@ -393,6 +403,7 @@ expect_halt() {
 		[ "$c1" = 0 ] || bad="the tick was stopped (exit $c1)"
 		[ "$c2" = 0 ] || bad="${bad:+$bad; }the conflict pass was stopped (exit $c2)"
 		[ -z "$h1" ] || bad="${bad:+$bad; }a HALT file was written, so every other unit is stopped too"
+		[ -z "$h2" ] || bad="${bad:+$bad; }the conflict pass wrote a HALT file for a tree with no work in it, stopping every other unit for nothing"
 		[ "$((after - before))" = 0 ] || bad="${bad:+$bad; }it journaled $((after - before)) line(s) for a unit it let through"
 		want=PROCEED
 	else
@@ -408,6 +419,15 @@ expect_halt() {
 		[ "$hl" = 1 ] || bad="${bad:+$bad; }the HALT file is $hl lines, want one: the resume step and\n          the reason are read as the last line, so a split sentence loses one of them"
 		case "$h1" in *"rm $FACTORY_HALT"*) : ;; *) bad="${bad:+$bad; }the sentence names no resume step" ;; esac
 		case "$h1" in *"$want_how"*) : ;; *) bad="${bad:+$bad; }the sentence promises the wrong action for a $drc" ;; esac
+		# #237 item 1 asks for the conflict path's marker to carry what the tick's carries. The
+		# clause alone would still pass a second writer that shared `rm factory/HALT` and differed
+		# in everything else -- the same drift with one word in common -- so the whole sentence is
+		# compared, and its one-line shape asked of it: the resume step is read as the LAST line,
+		# so a marker that split in two loses it for the reader that reaches for `tail -n 1`.
+		[ -n "$h2" ] || bad="${bad:+$bad; }the conflict pass halted the queue and left no HALT file, so nobody is told which tree it stopped for or what to do"
+		case "$h2" in *"rm $FACTORY_HALT"*) : ;; *) bad="${bad:+$bad; }the conflict path's sentence names no resume step (#237 item 1): ${h2:-NONE}" ;; esac
+		[ "$hl2" = 1 ] || bad="${bad:+$bad; }the conflict path's HALT file is $hl2 lines, want one"
+		[ "$h2" = "$h1" ] || bad="${bad:+$bad; }the two halt paths left two different sentences -- tick: ${h1:-NONE} -- conflict: ${h2:-NONE}"
 		case "$j1" in *TICK-HALTED*"$tree"*) : ;; *) bad="${bad:+$bad; }the journal line is not the tick's" ;; esac
 		case "$j2" in *CONFLICT-HALTED*) : ;; *) bad="${bad:+$bad; }the conflict pass journaled the tick's verb" ;; esac
 		[ "$((after - before))" = 2 ] || bad="${bad:+$bad; }it journaled $((after - before)) lines, want one per path"
