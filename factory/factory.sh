@@ -1158,9 +1158,21 @@ factory_body() {
 	done <<<"$rows"
 
 	# Oldest `first-seen` wins, so a stream of new arrivals cannot starve an old unit, and ties are
-	# broken by the lowest number because they are always tied on the first pass: every unit is
-	# stamped in the same pass, so the age test alone lets the row order decide -- and `gh pr list`
-	# answers newest first, which had this pass working the newest thing in the queue.
+	# broken by the lowest number. The age key is sorted DESCENDING, because the field counts UP from
+	# the stamp: the oldest unit carries the LARGEST number, and `factory_age` answers 999999999 for a
+	# unit with no stamp at all -- "never", which its own comment in common.sh calls "ready". Sorting
+	# it ascending, as this line did until H-0135, put the YOUNGEST row first and the never-seen row
+	# last, so both sentences were false of the code beside them.
+	#
+	# What hid it is the sentence this comment used to carry -- "every unit is stamped in the same
+	# pass, so the age test alone lets the row order decide". The stamps are `date +%…%SZ`: equal to
+	# the second, not to the pass. The stamping loop is a `while read` over the rows with a worktree
+	# lookup and two `gh` calls between the stamps, so a pass that crossed a second boundary really
+	# did have an age to sort by, and sorted it the wrong way round. Measured on run 43105189339,
+	# where unit 901 was one second younger than 900 and was dispatched before it; on this machine the
+	# gap is 6-7 ms and the same fixture is green. `gh pr list` answering newest first is the reason
+	# the number tie-break exists, and it still decides -- the ages of one pass are equal more often
+	# than not, which is not the same as always.
 	workable=$(printf '%s' "$workable" | sed -e '/^[[:space:]]*$/d')
 	local ranked class2 key2 detail2 branch2 issue2 ask2 unit2 age2 rank2 row2
 	ranked=''
@@ -1171,7 +1183,7 @@ factory_body() {
 		# first-row-first.
 		age2=$(factory_age "$unit2:$(factory_slug "$key2")" first-seen)
 		rank2=$(factory_class_rank "$class2")
-		# The ask travels with the row and is not a sort key: `sort -k1,1n -k2,2n -k3,3n` reads the
+		# The ask travels with the row and is not a sort key: `sort -k1,1n -k2,2nr -k3,3n` reads the
 		# first three fields only, and the field is eighth so nothing a reviewer typed can move a unit
 		# up or down the queue by changing a byte count. It is the last field on purpose -- if it ever
 		# carries a delimiter the flattening in common.sh missed, it splices into nothing.

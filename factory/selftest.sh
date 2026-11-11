@@ -3498,6 +3498,71 @@ proc_next_activation_runs() {
 }
 proc_leg 'the next activation still works' 'exits 0, both units ticked, streak cleared to 0' proc_next_activation_runs
 
+# ------------------------------------------------- which of the two units the pass reaches first (#307)
+#
+# `Oldest first-seen wins, so a stream of new arrivals cannot starve an old unit` (factory/factory.sh)
+# and `huge when there is no timestamp, so "never" means "ready"` (`factory_age`, factory/common.sh) are
+# two sentences about one thing: the DIRECTION of the `sort` key that carries the age. The key was
+# `-k2,2n`, ascending, and an age counts UP from the stamp -- so the row stamped most recently went
+# first and a never-seen row went last. Neither sentence was true of the code beside it, and nothing
+# here had ever asked, because the fixture stamps both units inside one second and the two ages tie.
+#
+# How it surfaced: run 43105189339, 11 Nov. That run's stamping loop crossed a `date` boundary -- 900
+# stamped, then a worktree lookup and two `gh` shims, then 901 a second later -- and the pass
+# dispatched the younger unit first: `TICK-START unclaimed:901` at journal line 8 against
+# `TREE-QUARANTINED unclaimed:900` at line 12, so `…then starts a tick for unit B` went red while the
+# same fixture stayed green here, where the measured inter-stamp gap is 6-7 ms (n=7, 1794434485.667659604
+# to .674833877 and six more). Holding 1.2s between the two stamps reproduces it on demand -- 519 passed,
+# 2 failed, and the second failure is `control: the guard off, and B is never reached`, which is the
+# same verdict wearing a different label: B reached first means the guard-off fixture never gets to
+# prove what it was written to prove. A leg whose answer is a race with the clock is not a leg, so the
+# fix is the direction of the key and these two legs hold it without a sleep anywhere.
+#
+# Two fixtures, one per direction of a planted gap, because a leg that only ever sees the old unit
+# first cannot tell "oldest first" from "row order". The second is this file's usual control shape:
+# exchange the two stamps and the winner has to exchange with them. An ascending key cannot satisfy
+# both -- it puts the younger row first in each, so it is red on the first and green on the second,
+# which is also how the pair says the LEDGER decided and not the order triage happened to emit.
+#
+# The stamps are planted in the ledger directly, the way an operator repairs one. `factory_ledger_path`
+# makes `<FACTORY_LEDGER>/<unit>:<key>.first-seen`, and the ranking loop's `unit` is the row's KIND
+# column -- triage.sh:799 emits `emit issue "$number" unclaimed` -- so the two files are `issue:900`
+# and `issue:901`. The journal and the quarantine counter key the same unit as `unclaimed:900`; both
+# names are real and they are two different ledgers, which is worth knowing the first time a leg goes
+# looking for a stamp where the journal line says it should be.
+
+proc_first_tick_is() { # <unit that must be ticked first> <what was planted, for the failure text>
+	local want=$1 story=$2 first
+	first=$(awk 'index($0, "TICK-START ") { print; exit }' "$proc_journal")
+	case $first in
+	*"TICK-START $want "*) return 0 ;;
+	esac
+	printf '            the first tick of the pass was not %s. First TICK-START:\n' "$want" >&2
+	printf '              %s\n' "${first:-the pass started no tick at all}" >&2
+	printf '            %s\n' "$story" >&2
+	printf '            every TICK-START the pass wrote, in order:\n' >&2
+	awk 'index($0, "TICK-START ") { print "              " $0 }' "$proc_journal" >&2
+	return 1
+}
+
+proc_new order-older-first
+proc_plant
+printf '2026-11-09T00:00:00Z\n' >"$proc_stash/issue:900.first-seen"
+printf '2026-11-11T00:00:00Z\n' >"$proc_stash/issue:901.first-seen"
+proc_run order-older-first
+proc_leg 'the older first-seen is ticked first' '900 stamped two days before 901 -> 900 first' \
+	proc_first_tick_is unclaimed:900 \
+	'Planted: issue:900 at 2026-11-09T00:00:00Z, issue:901 at 2026-11-11T00:00:00Z.'
+
+proc_new order-newer-first
+proc_plant
+printf '2026-11-11T00:00:00Z\n' >"$proc_stash/issue:900.first-seen"
+printf '2026-11-09T00:00:00Z\n' >"$proc_stash/issue:901.first-seen"
+proc_run order-newer-first
+proc_leg 'control: exchanged stamps, exchanged winner' '901 is now the older arrival -> 901 first' \
+	proc_first_tick_is unclaimed:901 \
+	'Planted: issue:900 at 2026-11-11T00:00:00Z, issue:901 at 2026-11-09T00:00:00Z.'
+
 # The healthy unit's own sentence, asserted (#267). A note used to sit here: it printed what the journal
 # said of unit B and pinned nothing, on the stated grounds that a leg on the wording would be a leg that
 # refuses the fix. The fix has landed, so the wording is now the thing under test and both halves get
