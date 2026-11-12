@@ -36,3 +36,24 @@
     that `H-0140` retired out of five files, so there is no successor line to re-point them at -- which
     is the case a checker has to survive and a rewrite cannot. The full table is in `H-0144` and in the
     two dated bullets it appended, entry by entry, with the cause named per entry.
+- This branch's third merge on 12 Nov (`H-0147`) hit a conflict this file has not recorded before: not
+  the log's append anchor but `factory/next-decision-id.sh` itself, because `H-0146` (this branch) and
+  `H-0134`/`H-0137` (`main`) both rewrote what the allocator prints after the union read. Resolved as
+  both verdicts on the one two-maxima read, with the log spliced in id order and nothing renumbered;
+  all seven of the suite's plants against that script still fire, which is the proof the merge writes
+  into its entry. Nothing about the resolution is queued -- it is delivered with the merge.
+  - One finding is left for a separate unit and is named here rather than widened into that merge: no
+    leg pins the two stderr markers COEXISTING on one fixture. The attribution legs grep
+    `^next-decision-id: PENDING ` and the reach legs grep `REFRESH`, each against its own fixture, so
+    an edit that let one note suppress the other would leave every leg today green -- and `H-0147`'s
+    tree is the first where both can fire in one run. A control that plants one marker killing the
+    other belongs in `factory/selftest.sh`, and a behaviour change buried inside a conflict resolution
+    is unreadable in review, which is the reason `H-0145` gives for the same refusal. No issue covers
+    it: `#318` is the citation checker, a different unit and a different file.
+  - The census `#318`'s row grows again, same read as `H-0144`'s nested bullet and attributed per
+    parent: 297 citations across the 191 entries in both logs, 56 no longer landing on the line their
+    own parent had -- 39 uniquely re-pointable, 14 whose text now occurs 4, 8, 13 or 465 times, 3 on a
+    parent line that is blank in the merged file. The six entries this merge brings contribute 12 of
+    the 56, and two of those are `H-0146`'s pointers qualified "at `131b180`", which the throwaway
+    instrument charged as drift: reading a commit qualifier is a rule a shipped checker has to get
+    right and a `/tmp` script does not. The full table is in `H-0147`.
