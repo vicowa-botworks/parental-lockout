@@ -10857,6 +10857,94 @@ decision_ids() {
 		'drop the coverage arm and the same tree reads clear, so the leg above is the arm'
 	git -C "$blind_root/main" config remote.origin.fetch \
 		'+refs/heads/*:refs/remotes/origin/*' || return 0
+	# The rest of the shapes the coverage arm decides (#309). What the leg above has always pinned is
+	# "is there a star anywhere in the line", which is not a question about the fetch: the
+	# pull-request-heads line a person adds on purpose has TWO stars in it and brings back no branch, and
+	# the instruction both markers print -- `git fetch --prune origin` -- obeys that very refspec.
+	# Re-measured at `3044b80` before the rule was tightened: `D-0002` at rc 0 beside a confident
+	# `REFRESH … 0s old` while `refs/heads/issue-sib` on origin already carried `D-0002`, and the fetch
+	# the marker recommends moved nothing. Every row below was then measured against git's own
+	# unrefspec'd fetch in the same clone -- the id before the fetch and the id after it -- so these
+	# verdicts are pinned against what git learns, not against this parser's opinion of a string.
+	#
+	# <line>… -> the fetch refspec the next leg is decided by. `--unset-all` exits 5 when there is no
+	# value to remove, which is the state the fixture starts in, so its status is not this helper's.
+	alloc_refspec() {
+		git -C "$blind_root/main" config --unset-all remote.origin.fetch 2>/dev/null || true
+		local r
+		for r in "$@"; do
+			git -C "$blind_root/main" config --add remote.origin.fetch "$r" || return 1
+		done
+	}
+	# The ticket's repro. The number stays the best the read has, and the marker names the refspec.
+	alloc_refspec '+refs/pull/*/head:refs/remotes/origin/pr/*' || return 0
+	alloc_blind_leg 'a refs/pull refspec is refused as blind' "$blind_root/unit" DECISIONS.md \
+		D D-0002 'fetches only' 'last refreshed' - \
+		'two stars are not a wildcard over refs/heads, and the fetch the marker prints moves nothing here'
+	alloc_verdict_control 'a refs/pull refspec is refused as blind' "$alloc_work/ctrl-any-source" \
+		's|rs_src=..|rs_src=1|' \
+		"$blind_root/unit" DECISIONS.md D D-0002 silent \
+		'credit any source and this clone reads clean again, so the ok above is the source test'
+	# The mirror form, which H-0137 left in its residual list as a hypothetical FALSE blind, on the
+	# reasoning that "its local refs/heads union is complete". Both halves of that are wrong in a working
+	# tree, measured here: the refspec maps a branch onto the checked-out branch and git refuses the
+	# WHOLE fetch -- `fatal: refusing to fetch into branch 'refs/heads/main' checked out at …`, rc 128,
+	# and the sibling is not fetched either -- while the bare repository where `+refs/*:refs/*` does work
+	# reports no `--show-toplevel`, so the allocator exits 2 on it before it reads any refspec. It is
+	# blind, and the row is here because the decision entry contradicts the one before it.
+	alloc_refspec '+refs/*:refs/*' || return 0
+	alloc_blind_leg 'a mirror refspec is refused as blind' "$blind_root/unit" DECISIONS.md \
+		D D-0002 'fetches only' 'last refreshed' - \
+		'git refuses the whole fetch into the checked-out branch, so nothing here ever moves'
+	# The destination is the other half of the rule, and no other leg here would notice it being deleted:
+	# a wide source into a namespace the union does not read still learns nothing about a branch.
+	alloc_refspec '+refs/heads/*:refs/pull/*' || return 0
+	alloc_blind_leg 'a refs/remotes destination is required' "$blind_root/unit" DECISIONS.md \
+		D D-0002 'fetches only' 'last refreshed' - \
+		'a wide source that lands outside refs/remotes is still blind to a pushed branch'
+	alloc_verdict_control 'a refs/remotes destination is required' "$alloc_work/ctrl-any-destination" \
+		"s|rs_dst='refs/remotes/'|rs_dst=''|" \
+		"$blind_root/unit" DECISIONS.md D D-0002 silent \
+		'credit any destination and this clone reads clean again, so the ok above is that test'
+	# The one row that pins a verdict this rule gets WRONG, kept in the suite because the decision
+	# accepts it: a wildcard destination deeper inside refs/heads does fetch the sibling -- measured, the
+	# union moves from D-0002 to D-0003 on the fetch -- and is called blind anyway, because crediting it
+	# means knowing which names are checked out in which worktree to dodge the refusal the row above
+	# measured. One `git fetch` per entry commit (H-0134, 0.53-0.679s), and no wrong id.
+	alloc_refspec '+refs/heads/*:refs/heads/other/*' || return 0
+	alloc_blind_leg 'a heads-subdir destination is blind by choice' "$blind_root/unit" DECISIONS.md \
+		D D-0002 'fetches only' 'last refreshed' - \
+		'the accepted false blind: it does fetch, and the cost is one fetch, never a duplicate id'
+	# And the shapes that must stay CLEAN, because a verdict that fires on a healthy tree is noise -- the
+	# same reason the arms print REFRESH rather than REFRESH-BLIND on a current read. `refs/*` into the
+	# remote-tracking namespace is wide and works.
+	alloc_refspec '+refs/*:refs/remotes/origin/*' || return 0
+	alloc_clear_leg 'a refs/* remote-tracking refspec is clear' "$blind_root/unit" DECISIONS.md \
+		D D-0002 - \
+		'wide, and it lands where the union reads: the source test accepts refs/* as well as refs/heads/*'
+	# What the shape actually looks like in the wild: the healthy wildcard with a PR-heads line ADDED.
+	# Measured in that clone, `git fetch --prune origin` moves `issue-sib -> origin/issue-sib`, so ANY one
+	# qualifying line is enough. Requiring every line to qualify would call this blind, and a marker that
+	# cries wolf on the configuration that works is a marker that gets ignored.
+	alloc_refspec '+refs/heads/*:refs/remotes/origin/*' \
+		'+refs/pull/*/head:refs/remotes/origin/pr/*' || return 0
+	alloc_clear_leg 'a healthy line plus a PR-heads line is clear' "$blind_root/unit" DECISIONS.md \
+		D D-0002 - \
+		'one qualifying line fetches every branch, which is how this shape really arrives'
+	alloc_verdict_control 'a healthy line plus a PR-heads line is clear' \
+		"$alloc_work/ctrl-all-lines-must-qualify" 's|covered=1|covered=|' \
+		"$blind_root/unit" DECISIONS.md D D-0002 loud \
+		'a rule that needs every line to qualify reads this working clone blind'
+	# The activation inside `factory.sh` makes the same verdict on the same refspec. It is pinned against
+	# this one by `refsh_leg_refspec_agrees`, in the activation's own section, because the two are
+	# deliberately separate copies: the suite runs the allocator out of planted copies of its file, and a
+	# shared sourced helper would be missing from every one of them.
+	#
+	# The restore goes through the helper rather than a bare `git config`: the key is multi-valued by the
+	# leg above, and `git config remote.origin.fetch <one value>` refuses to overwrite a multi-valued key
+	# (exit 2) -- measured, and it took the four clock legs after this line with it in silence, because
+	# every fixture write in this section is allowed to `|| return 0`.
+	alloc_refspec '+refs/heads/*:refs/remotes/origin/*' || return 0
 
 	# The clock: nothing wrong with the clone, the refs are just old. This is the shape #303 was -- a
 	# sibling wrote and pushed an entry in a window nobody in this tree had looked at since.

@@ -289,26 +289,79 @@ blind_now=$(date -u +%s)
 # Can `refs/remotes` here learn that a sibling exists at all? A single-branch clone's refspec names one
 # branch, so every fetch this repository makes -- however recent -- updates the trunk and nothing else,
 # and a sibling's ids are on the branch it pushed (H-0071, measured: `git fetch --prune origin main`
-# leaves the allocator on its stale answer and still prints a line with `->` in it). The `*` test reads
-# the whole refspec, not its prefix, matching `factory_refresh_origin`: the wildcard form
-# `+refs/heads/*:refs/remotes/origin/*` starts with a star, and a test that asked only about the front
-# of the line would call the healthy shape blind. An absent or unreadable refspec is not called blind
-# here either, for the same reason -- the arms that report a real shape (no origin, no remote refs, a
-# stale clock) name what they found, and this one would only be guessing.
+# leaves the allocator on its stale answer and still prints a line with `->` in it).
+#
+# The question is about the SOURCE of the fetch refspec, and "does it contain a star" is not an answer
+# to it. `+refs/pull/*/head:refs/remotes/origin/pr/*` -- what a person adds when they want pull-request
+# heads locally -- carries two stars and cannot bring one branch back (#309, re-measured here at
+# `3044b80`: the allocator answered `D-0002`, the id a sibling had already pushed, beside a confident
+# `REFRESH … 0s old`, and `git fetch --prune origin` -- the instruction both markers print -- obeys the
+# very refspec it is meant to widen and moved nothing). So a line counts only when its source is a
+# wildcard wide enough to match a branch nobody has named yet, `refs/heads/*` or `refs/*`, AND its
+# destination lands under `refs/remotes/`: that is the one namespace the union above reads which a
+# fetch may write in a working tree. The destination half is measured, not deduced --
+# `+refs/*:refs/*`, the mirror form, maps a branch onto the checked-out branch and git refuses the
+# WHOLE fetch (`fatal: refusing to fetch into branch 'refs/heads/main' checked out at …`; nothing
+# moves, not even the sibling), and the bare mirror where that refspec does work is a repository this
+# command will not answer for at all (`rev-parse --show-toplevel` fails there, exit 2). A destination
+# elsewhere fetches into refs the union never reads -- `refs/pull/*`, or none at all, which git rejects
+# outright (`fatal: invalid refspec 'refs/heads/*'`), and a destination under `refs/remotes/` with no
+# wildcard of its own is rejected the same way (`+refs/heads/*:refs/remotes/origin`: exit 128, nothing
+# fetched). The one shape this rules blind that a fetch would in fact serve is a destination under
+# `refs/heads/` deeper than the branch itself -- `+refs/heads/*:refs/heads/other/*`, measured: the
+# fetch moves the sibling). It is accepted blind because a rule that credited it would have to know
+# which names are checked out in which worktree to avoid the refusal above, and the cost of the false
+# blind is one `git fetch` per entry commit (H-0134, 0.53-0.679s) against no wrong id.
+#
+# Any ONE qualifying line is enough, because that is how the shape arrives in practice: the healthy
+# wildcard with a second line added for PR heads. Measured on that clone, the fetch moves
+# `issue-sib -> origin/issue-sib` and the answer is the correct `D-0003`; requiring every line to
+# qualify would call it blind, and a verdict that fires on a healthy tree is noise -- the same reason
+# the arms report `REFRESH` rather than `REFRESH-BLIND` on a current read.
+#
+# An absent or unreadable refspec is still not called blind: the arms that report a real shape (no
+# origin, no remote refs, a stale clock) name what they found, and this one would only be guessing.
+#
+# The same verdict is written a second time inside `factory_refresh_origin`, because that one is a
+# journal line and this one is what a tick numbers its entry by. It is duplicated rather than shared on
+# purpose -- the selftest runs the allocator out of a copied file (`alloc_plant`), so a sourced helper
+# would be missing in every control copy and the arm-deletion controls would pass vacuously -- and
+# `refsh_refspec_agrees` runs one table of shapes through both sites and refuses a disagreement.
 blind_coverage() {
-	local rs n
+	local rs n line src dst covered='' rs_src
+	local rs_dst='refs/remotes/' rs_star='*'
 	if ! git -C "$root" remote get-url origin >/dev/null 2>&1; then
 		blind='this checkout has no origin remote, so refs/remotes here holds nothing any other machine has ever pushed'
 		return 1
 	fi
 	rs=$(git -C "$root" config --get-all remote.origin.fetch 2>/dev/null) || rs=''
-	case $rs in
-	'' | *\**) : ;;
-	*)
-		blind="this clone fetches only '$rs', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
-		return 1
-		;;
-	esac
+	if [ -n "$rs" ]; then
+		while IFS= read -r line; do
+			[ -n "$line" ] || continue
+			line=${line#+}
+			src=${line%%:*}
+			dst=${line#*:}
+			# A line with no colon asks git for FETCH_HEAD alone, which writes nothing the union reads.
+			[ "$dst" != "$line" ] || continue
+			# The source has to be a wildcard wide enough to match a branch nobody has named yet.
+			rs_src=''
+			case $src in
+			'refs/heads/*' | 'refs/*') rs_src=1 ;;
+			esac
+			[ -n "$rs_src" ] || continue
+			# And the destination has to be a subtree wildcard under `refs/remotes/` -- the one
+			# namespace the union reads that a fetch may write in a working tree.
+			case $dst in
+			"$rs_dst"*"$rs_star") covered=1 ;;
+			esac
+		done <<EOF
+$rs
+EOF
+		if [ -z "$covered" ]; then
+			blind="this clone fetches only '$(printf %s "$rs" | tr '\n' ' ')', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+			return 1
+		fi
+	fi
 	n=$(git -C "$root" for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null |
 		grep -c . || true)
 	if [ "${n:-0}" -eq 0 ]; then

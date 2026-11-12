@@ -957,6 +957,8 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
 # Prints one journal line either way. Returns 0 whatever the fetch did.
 factory_refresh_origin() {
 	local tree=${1:-$FACTORY_ROOT} rc=0 started elapsed before changed age refspec why
+	local line src dst covered='' rs_src
+	local rs_dst='refs/remotes/' rs_star='*'
 	# The log directory is created before the fetch is aimed at it. `log_event` calls `factory_paths`
 	# on every line, so the pass has always made it by the time anything is logged -- but this function
 	# writes its own file first, and a redirect to a directory that is not there yet fails as status 1
@@ -1009,17 +1011,47 @@ factory_refresh_origin() {
 	# The one shape where a successful fetch still cannot see a sibling, said out loud instead of
 	# leaving `REFRESH … 0 moved` to be read as "nothing new anywhere". A single-branch clone's refspec
 	# names one branch, so `refs/remotes` here can never learn the branch another machine pushed --
-	# the exact window H-0071 measured, and it is widened by an operator, not by this script. The test
-	# is a literal `*` anywhere in the refspec: the whole line is matched, so a pattern that merely
-	# *starts* with a star would call the wildcard form blind, which is the bug the control for this
-	# leg plants.
-	refspec=$(git -C "$tree" config --get remote.origin.fetch 2>/dev/null) || refspec=''
-	case "$refspec" in
-	'' | *\**) : ;;
-	*)
-		log_event "REFRESH-BLIND $tree fetches only '$refspec', so refs/remotes here cannot learn a branch another clone pushed; widen it with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071)"
-		;;
-	esac
+	# the exact window H-0071 measured, and it is widened by an operator, not by this script.
+	#
+	# The verdict is the allocator's, line by line on the SOURCE side (#309), and it is deliberately the
+	# same test rather than a shared function: `next-decision-id.sh` is run out of copied files by the
+	# suite's controls, so a sourced helper would be absent in every copy and the arm-deletion controls
+	# would pass vacuously. What keeps the two from drifting is `refsh_refspec_agrees`, which runs one
+	# table of shapes through both and refuses a disagreement. "A star anywhere in the line" -- what sat
+	# here until #309 -- is not that test: `+refs/pull/*/head:refs/remotes/origin/pr/*` has two stars,
+	# fetches no branch at all, and made the allocator answer beside a duplicate id with this very
+	# activation logging a clean `REFRESH`. A line counts when its source is `refs/heads/*` or `refs/*`
+	# and its destination is a wildcard under `refs/remotes/`; the mirror form `+refs/*:refs/*` is
+	# refused because in a working tree git refuses the whole fetch (`refusing to fetch into branch
+	# 'refs/heads/main' checked out at …`, measured -- nothing moves), and any one qualifying line is
+	# enough, because the healthy wildcard with a PR-heads line added still learns every branch.
+	refspec=$(git -C "$tree" config --get-all remote.origin.fetch 2>/dev/null) || refspec=''
+	if [ -n "$refspec" ]; then
+		while IFS= read -r line; do
+			[ -n "$line" ] || continue
+			line=${line#+}
+			src=${line%%:*}
+			dst=${line#*:}
+			# A line with no colon asks git for FETCH_HEAD alone, which writes nothing the allocator
+			# reads.
+			[ "$dst" != "$line" ] || continue
+			# The source has to be a wildcard wide enough to match a branch nobody has named yet.
+			rs_src=''
+			case $src in
+			'refs/heads/*' | 'refs/*') rs_src=1 ;;
+			esac
+			[ -n "$rs_src" ] || continue
+			# And the destination a subtree wildcard under `refs/remotes/`.
+			case $dst in
+			"$rs_dst"*"$rs_star") covered=1 ;;
+			esac
+		done <<EOF
+$refspec
+EOF
+		if [ -z "$covered" ]; then
+			log_event "REFRESH-BLIND $tree fetches only '$(printf %s "$refspec" | tr '\n' ' ')', so refs/remotes here cannot learn a branch another clone pushed; widen it with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071, #309)"
+		fi
+	fi
 	return 0
 }
 
