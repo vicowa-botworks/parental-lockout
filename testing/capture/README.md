@@ -645,14 +645,35 @@ python3 testing/capture/manifest.py record --dir docs/screenshots/360 \
   --fixture-env testing/capture/runs/pages-noprof/fixture.env \
   --fixture-env testing/capture/runs/lock/fixture.env \
   --fixture-env testing/capture/runs/testlock/fixture.env \
+  --capture-receipt testing/capture/runs/pages/capture.jsonl \
+  --capture-receipt testing/capture/runs/pages-noprof/capture.jsonl \
+  --capture-receipt testing/capture/runs/lock/capture.jsonl \
+  --capture-receipt testing/capture/runs/testlock/capture.jsonl \
   --shot audit --shot dashboard --shot users --shot profiles --shot profiles-refused \
   --shot settings --shot users-no-profiles --shot lock --shot testlock
-       # last, after every frame in the set is re-taken, and *named*: see the note below
+       # last, after every frame in the set is re-taken, and *named*: see the two notes below
 ```
 
 `pages.py` records itself and knows what it photographed, so the flags above are for the set as a
 whole: they are what keeps `lock.png` and `testlock.png` — whose drivers write no manifest — stamped
 from the runs that took them instead of keeping October's block on the strength of unchanged bytes.
+
+**`--shot` names a frame; only `--capture-receipt` dates it (#302).** Each driver appends the frames it
+published to `runs/<fixture>/capture.jsonl` as its bytes land — file name, digest, UTC time, and the
+commit the run was standing in — and `record` copies a matching line into that row's `taken` block.
+Without the match a frame is refused *precisely when* the date it is about to carry is newer than the
+newest commit touching its own pixels, because that value describes the page and not the photograph,
+and `check`'s `recorded == current` arm can never see the difference: the rev it compares is the one
+`record` wrote. The committed set is the specimen — `7e65d3b` named all nine frames eighteen seconds
+after `2088043` moved four templates and the stylesheet, committed no PNG of its own, and `check`
+answered *9 photographs current*. A frame the run did not name is still carried with its old rev, and a
+carry that inherits a rev newer than the frame's own pixels is said out loud at every record until the
+set is re-taken, because a re-take cannot repair it: byte-identical pixels produce
+no commit touching the PNG, so the frame can never honestly catch up to its page. The transcript is
+deliberately in `runs/` and not in the manifest — an attestation the recorder could write at leisure is
+worth nothing, because the recorder is the party the guard exists for — so what this is, exactly, is a
+bar on the ordinary path: the mint used to cost a forgotten flag, and now costs writing a line by hand
+in a gitignored directory and getting its digest right.
 
 **Build first, and mean it.** The fixtures test that `$PLOCK_BIN` exists (`fixture.sh`), not that it
 is newer than the sources compiled into it, and the templates are `go:embed`
@@ -728,8 +749,13 @@ would have compared is the one the record wrote. `lock.py` and `testlock.py` wri
 revs are hand-typed from wherever whoever noticed was standing — the recipe below is what tells them what
 to type, and a commit eighteen seconds old is not evidence about a frame taken four hours and twenty-one minutes earlier. Closing it
 takes a re-take, not an edit: `./lock.py` and `./testlock.py`, then
-`record --fixture-env runs/lock/fixture.env --fixture-env runs/testlock/fixture.env --shot lock
---shot testlock`.
+`record --fixture-env runs/lock/fixture.env --fixture-env runs/testlock/fixture.env
+--capture-receipt runs/lock/capture.jsonl --capture-receipt runs/testlock/capture.jsonl --shot lock
+--shot testlock`. The two receipts are not decoration (#302): these frames' pixels were last committed
+at `3bcbfdd`, an ancestor of the rev they are dated at, so a claimed frame in that shape is exactly the
+one `record` now refuses to date on `--shot` alone -- and re-taking these two moves no pixel (measured
+on #302: nine frames re-taken, byte-identical, no commit touching a PNG), which is why the run's own
+transcript is the only thing that can say it looked at the page.
 
 The `*-setup.sh` on each line is not ceremony. #207 made a fixture single-use for the sign-in,
 because the sign-in appends the one row whose count the artifact's height is: re-running the driver

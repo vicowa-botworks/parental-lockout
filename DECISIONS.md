@@ -3775,3 +3775,84 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   `make verify` over the tree carrying this entry is quoted with its exit status in the pull-request
   body rather than here, because an `Effect:` field written before the gate runs is a prophecy
   (#1180).
+
+## D-0069 · A claimed frame is dated by the run that published its pixels, because `record` writes the very rev `check` compares and `--shot` was the whole of the evidence
+
+- Question: D-0055 and D-0056 refuse a frame *nobody* claimed. A frame somebody did claim is still
+  dated at `newest_commit(page sources)`, and `check`'s drift arm opens `if recorded == current:
+  continue` on a value `record` wrote in the same command -- so the mint is not merely invisible to
+  that arm, it is the arm's precondition. Measured 12 Nov on `origin/main` at `72dc045`, over a
+  throwaway repository built from this tree (`/tmp/opencode/p302/probe.py`, `P302_MODE=pre`, 6/6):
+  after one commit that touches the shared stylesheet and no photograph, `record --shot <all nine>`
+  re-dates nine of nine rows at the new rev, `git status` shows the PNGs clean, no browser ran, and
+  `check` then answers *9 photographs current* at rc 0. `7e65d3b` is the same event in this
+  repository's own history. `--shot` cannot close it, and D-0055 said so at the time: the flag "says
+  whether a run took a frame and nothing about when it took it" (`DECISIONS.md:2824`). Nor can the
+  frame's own history: re-taking nine frames whose rendering did not change moves no pixel, produces
+  no commit touching a PNG, and so leaves `newest_commit(png)` where it was while the page moved on --
+  measured the same afternoon, the nine frames back byte-identical. What input turns the date into an
+  observation, and which command refuses when that input is missing?
+- Options: accept `--shot` and add a `check` arm that re-asks the comparison after the fact | key the
+  demand on the absence of a `taken` block and have `record` write one whenever `--shot` names the
+  frame | refuse on the comparison -- a claimed frame whose own pixels were last committed before its
+  page -- and accept only the publishing run's own transcript (`runs/<fixture>/capture.jsonl`, written
+  by `cdp.publish` as the bytes land) | date the row at the frame's OWN
+  newest commit instead of the page's | escalate
+- Chose: refuse on the comparison -- a claimed frame whose own pixels were last committed before its
+  page -- and accept only the publishing run's own transcript (`runs/<fixture>/capture.jsonl`, written
+  by `cdp.publish` as the bytes land)
+- Why: the third option is the only one whose evidence survives the re-take. Absence is the easy key
+  and it is the wrong one: D-0056 measured that keying an arm on the absence rather than the
+  comparison reddens 23 of 44 rules, because every frame of a capture that has not been committed yet
+  has no pixel-history to be behind (`fixture.sh` says *Commit last*) -- the demand has to fire
+  exactly when there IS a pixel commit and it is older. `check` re-asking the same comparison buys
+  nothing, because the file would still carry a rev nobody measured: the finding is that the date was
+  never an observation, and a second reader of the same number is the same number. `record` writing
+  the attestation itself is self-attestation -- the recorder is the party the guard exists for, which
+  is why the transcript lives in `runs/`, written by the driver process at the instant it copies bytes
+  and naming the digest of those bytes and the commit it was standing in. The head comparison is what
+  closes the half D-0055 left open: "`--shot lock` typed three commits after `lock.py` ran" mints the
+  current rev for a run that stood at an older one, and only the run knows where it stood; a receipt
+  whose `head` is not at or after the page's newest commit is refused, and a receipt that names no
+  commit is refused rather than read as no evidence. Digest equality is what makes it about *these*
+  bytes, which is #294's substitution seen from the other side. Dating the row at the photograph's own
+  commit was rejected because it is true and useless: the row's job is to say what the frame was
+  rendered FROM, and after a page change with no visual change it would name a commit before the page
+  change and read as drift on a frame that is current. Escalation is not owed: nothing here adds a
+  dependency, changes security or tamper-resistance semantics, publishes, or deletes.
+  The limits are stated rather than found later. This is a bar, not a lock: `runs/` is gitignored, so
+  hand-writing a line is possible, and the guard's real claim is that the mint used to cost a
+  forgotten flag and now costs writing a transcript by hand with a correct digest. A run that names no
+  fixture publishes unattestable frames and says so on stderr rather than failing, because the
+  alternative is a capture that cannot run at all. And nothing in this repairs the nine rows already
+  committed: `check` is deliberately silent about a carried rev newer than the frame's pixels --
+  a refusal there reddens a partial re-take over frames it never touched -- so it is *said*, in the
+  record's notes and in `summary()`'s green sentence, until the set is photographed again.
+- Checkpoint: 6a23a50
+- Effect: `testing/capture/cdp.py` -- the receipt block (`RECEIPT`, `run_stamp`, `head_commit`,
+  `receipt_path`, `target_id`, `write_receipt`), written before the copy so a run that dies between
+  the two has attested nothing it did not publish, and `Session.publish(fixture=None)`, which names
+  the fixture it is evidence about or warns that the frames it lands cannot be certified.
+  `testing/capture/pages.py` -- `capture_receipts()` beside `fixture_envs()` and `takes=` on the
+  `record_fn` call; the three `publish()` call sites (`pages.py` per fixture, `lock.py`,
+  `testlock.py`) name their fixture. `testing/capture/manifest.py` -- `SCHEMA_ATTESTED`
+  (`capture-manifest/3`, promised only when every row carries `taken`, `all` not `any` as with /2),
+  `read_receipt`, `attestation_for`, `attestation_problems`, `commit_exists`, `pixels_older_than_the_page`,
+  `pixel_history`, `--capture-receipt`, the mint refused where the value is written, `carried_from`
+  travelling with its block, and the inherited mint said in the notes and in `summary()`.
+  `testing/capture/README.md` -- the re-record recipe gains the four `--capture-receipt` flags, the
+  lock/testlock re-take gains its two, and both notes say why `--shot` alone no longer buys a date.
+  Read-backs, each run against the code it describes: `python3 testing/capture/manifest.py
+  --self-test` -> `51 rules hold` (was 44; six new rules: the mint refused with both revs named and
+  nothing written and `check` still naming the frame, the attested re-take accepted with byte-identical
+  pixels, a no-history frame accepted bare, a stale-head and a no-head and a wrong-digest and a
+  wrong-fixture receipt all refused, a committed `taken` held to the bytes and the commit it names
+  under every schema with only /3 promising one per row, and the carried mint said without being
+  refused); `python3 testing/capture/pages.py --self-test` -> `80 refusal rules hold` (was 78; the
+  publish step's transcript driven through the real `cdp.Session.publish` -- digest of the landed
+  bytes, the fixture's own directory, append-not-rewrite, the no-fixture warning, and the publish that
+  dies when the receipt cannot be written leaving the frame unstaged-and-unlanded -- and the three
+  call sites plus the hand-over at the manifest step); the same probe against this branch -> `17/17
+  assertions hold`, including the two orderings that must stay legal (a page and its re-take in one
+  commit, a frame the checkout has never seen) and `check` green over an attested set; `make verify`
+  before and after -> `verify: OK`.

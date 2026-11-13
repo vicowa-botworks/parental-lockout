@@ -870,6 +870,31 @@ def fixture_envs(pages):
     return paths
 
 
+def capture_receipts(pages):
+    """`runs/<fixture>/capture.jsonl` for each fixture the given pages belong to (#302).
+
+    The sibling of `fixture_envs`, and the thing that makes `--shot` more than a word. The env says
+    what a frame was taken UNDER; the receipt says that a run took it, which bytes it wrote, and
+    which commit it was standing in when it did -- the three things `record` needs before it dates
+    a frame whose own pixels are older than its page, because a date it invents there is one
+    `check` can never question (`if recorded == current: continue`).
+
+    `cdp.publish` writes the file, one line per frame, before the bytes land. Only files that
+    EXIST are returned, for the reason `fixture_envs` gives: a run that published nothing has
+    nothing to hand over, and naming a path to nothing would trade an honest refusal for an
+    invented receipt.
+    """
+    seen, paths = set(), []
+    for spec in pages:
+        if spec.fixture in seen:
+            continue
+        seen.add(spec.fixture)
+        path = op.join(cdp.RUNS, spec.fixture, cdp.RECEIPT)
+        if op.exists(path):
+            paths.append(path)
+    return paths
+
+
 def _refused_frame(cap, keep, out, spec, width, exc, notes):
     """One refusal's evidence: the sentence, the frames measured so far, and a frame of this page.
 
@@ -1048,7 +1073,10 @@ def main(shoot_fn=None, record_fn=None):
                       "nothing certifies them, which is where a refused page belongs.",
                       file=sys.stderr, flush=True)
             return 1
-        cap.session.publish()
+        # `fixture=` is what makes this run's frames certifiable: `publish` appends them to
+        # `runs/<fixture>/capture.jsonl`, and that receipt is the only input that lets
+        # `manifest.py record` date a frame whose pixels are older than its page (#302).
+        cap.session.publish(fixture=mode)
     for width, pages, untested in refused:
         # Unreachable while anything was refused, and it has to stay that way: this is the success
         # sentence, and it would print a full count over a page that was never tested.
@@ -1070,7 +1098,8 @@ def main(shoot_fn=None, record_fn=None):
     # `shot` is this run's own list, not the directory's: the frames it photographed are the frames
     # whose conditions are true today, and a frame whose bytes happened not to move is still a frame
     # taken under today's fixture (#211).
-    record_fn(out, envs=fixture_envs(selected), shot=[spec.artifact for spec in selected])
+    record_fn(out, envs=fixture_envs(selected), shot=[spec.artifact for spec in selected],
+              takes=capture_receipts(selected))
     print(f"-> {op.join(out, capture_manifest.MANIFEST)}", flush=True)
     print(f"-> {out}", flush=True)
     return 0
@@ -1132,9 +1161,18 @@ def main(shoot_fn=None, record_fn=None):
 # page a second time -- two `refusals (1):` blocks, one frame, and the note ending on the diagnostic.
 # That rule drives the same two drivers with the operator's stderr dying once, after the note has
 # landed, and reads back the count, the note's shape and the sentence the operator is still owed.
+# Plus two from #302 for the run's own transcript: the frame somebody NAMED was still dated by the page
+# it depicts and not by its pixels (`7e65d3b`: nine frames named eighteen seconds after a page commit
+# landed, no pixel moved, no browser ran, and `check` answered *9 photographs current* because the rev
+# it compares is the one `record` wrote). One rule reads the three `publish(fixture=...)` call sites --
+# `pages.py` and the two POST drivers, which write no manifest and so have no other way to be dated;
+# the other drives the real `cdp.Session.publish` and reads `runs/<fixture>/capture.jsonl` back, for
+# the digest of the bytes that landed, the directory that names the fixture, the append-only shape, the
+# honest warning when no fixture is named, and the ordering that writes the transcript BEFORE the
+# picture so a run that dies between the two has attested nothing it did not publish.
 # The two canaries are registered like every other rule and deliberately not counted: they exist to
 # prove the helper is not hollow.
-EXPECTED_RULES = 78
+EXPECTED_RULES = 80
 
 
 class _FakeSession:
@@ -1152,8 +1190,16 @@ class _FakeSession:
         self.closed = False
         self.die_once = die_once
 
-    def publish(self):
+    def publish(self, fixture=None):
+        """Logged as two entries: the publish, and which fixture's receipt the real one would write.
+
+        The second entry is what lets a rule ask whether the driver named its fixture (#302) without
+        pretending this fake writes a transcript -- the real `cdp.Session.publish` is driven for real
+        by `the_publish_leaves_a_receipt_the_recorder_can_check`, because a stub that accepted
+        `fixture=` and dropped it would make a rule about the kwarg true for the wrong reason.
+        """
         self.log.append("publish")
+        self.log.append(("publish-fixture", fixture))
 
     def screenshot(self):
         """Bytes, so `cdp.capture_refused` has something to write on the refusal path.
@@ -1345,7 +1391,12 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
                     # A recorder that refuses the kwarg would be a TypeError on the success path, which is
                     # loud; the silent failure is the other direction -- main dropping `envs=` -- and that
                     # is what the self-test rule about this call site reads the source for.
-                    rc = main(stub, lambda out, envs=(), shot=(): log.append("record"))
+                    rc = main(stub, lambda out, envs=(), shot=(), takes=(): (
+                        log.append("record"),
+                        # #302: which transcripts the driver actually handed the recorder. A lambda
+                        # that dropped `takes` would be a TypeError -- loud. The quiet direction is
+                        # main stopping to pass it, and this entry is how a rule sees that.
+                        log.append(("record-takes", list(takes)))))
             except SystemExit as exc:
                 rc = f"raised:{exc.code}"
             finally:
@@ -4279,8 +4330,14 @@ def self_test():
     # #211's two: the conditions a frame was taken under only reach the manifest if this driver hands
     # over the files that state them, and both ways of losing that are silent.
 
-    def the_driver_hands_over_the_envs_of_the_fixtures_it_photographed(problems):
-        """Per-fixture, in page order, existing files only -- the three properties #211 needs."""
+    def the_driver_hands_over_the_envs_and_receipts_of_the_fixtures_it_photographed(problems):
+        """Per-fixture, in page order, existing files only -- the three properties #211 needs.
+
+        `capture_receipts` is #302's sibling of the same projection, tested in the same box for the
+        same reasons: a run that publishes frames and hands over no transcript leaves the recorder
+        unable to date any frame whose pixels are older than its page, and a run that handed over a
+        path to a fixture that never ran would be offering a receipt nobody wrote.
+        """
         box = tempfile.mkdtemp(prefix="capture-envs-")
         saved = cdp.RUNS
         try:
@@ -4294,11 +4351,17 @@ def self_test():
                 problems.append("fixture_envs invented a path for a fixture that never ran its "
                                 "setup script -- the recorder would then state conditions nobody "
                                 "declared, which is #211's whole objection")
+            if capture_receipts(both) != []:
+                problems.append("capture_receipts invented a transcript for a fixture that never "
+                                "published anything, and `manifest.py record` refuses a receipt it "
+                                "cannot read rather than skipping it (#302)")
             for fixture in ("pages-noprof", "pages"):
                 d = op.join(box, fixture)
                 os.makedirs(d, exist_ok=True)
                 with open(op.join(d, "fixture.env"), "w", encoding="utf-8") as fh:
                     fh.write("PLOCK_CAPTURE_STAMP=2026-03-18T21:34:05\n")
+                with open(op.join(d, cdp.RECEIPT), "w", encoding="utf-8") as fh:
+                    fh.write('{"png": "docs/screenshots/360/profiles.png"}\n')
             got = fixture_envs(both)
             # One path per fixture even though `pages` appears twice in the run, and the fixture that
             # photographed the first page comes first.
@@ -4308,12 +4371,21 @@ def self_test():
             if len(set(got)) != len(got):
                 problems.append("the same fixture env was handed over twice, and manifest.record "
                                 "refuses that on purpose")
+            takes = capture_receipts(both)
+            if [op.basename(op.dirname(x)) for x in takes] != ["pages", "pages-noprof"]:
+                problems.append(f"capture_receipts returned {takes}; want one receipt per fixture, in "
+                                f"the order the pages were selected -- the recorder matches a frame "
+                                f"against the receipt of the fixture that photographed it")
+            if any(op.basename(x) != cdp.RECEIPT for x in takes):
+                problems.append("capture_receipts handed over something that is not the run's "
+                                "transcript, so `read_receipt` would refuse the record for a path "
+                                "that was never a receipt")
         finally:
             cdp.RUNS = saved
             shutil.rmtree(box, ignore_errors=True)
 
-    rule("the driver hands the recorder the envs of the fixtures it photographed",
-         the_driver_hands_over_the_envs_of_the_fixtures_it_photographed)
+    rule("the driver hands the recorder the envs and the receipts of the fixtures it photographed",
+         the_driver_hands_over_the_envs_and_receipts_of_the_fixtures_it_photographed)
 
     def the_conditions_are_handed_over_at_the_manifest_step(problems):
         """The kwarg is one line long and no other rule here would notice it being deleted.
@@ -4328,6 +4400,11 @@ def self_test():
         if "record_fn(out, envs=fixture_envs(" not in body:
             problems.append("main no longer passes fixture_envs(...) to record_fn, so the manifest "
                             "records no conditions for the frames this driver took")
+        if "takes=capture_receipts(" not in body:
+            problems.append("main no longer passes capture_receipts(...) to record_fn, so this "
+                            "driver's own run cannot certify the frames it published: `record` has "
+                            "nothing to check a re-dated `sources_rev` against and must refuse them "
+                            "instead (#302)")
         if "shot=[spec.artifact for spec in selected]" not in body:
             problems.append("main no longer passes shot=..., so a frame this run re-took under moved "
                             "conditions keeps the conditions in the file instead of the ones it was "
@@ -4337,6 +4414,198 @@ def self_test():
 
     rule("the conditions are handed over at the manifest step",
          the_conditions_are_handed_over_at_the_manifest_step)
+
+    # #302's two. The pair is one mechanism seen from each end: this driver has to name the fixture
+    # its run belongs to, and the publish step has to leave a transcript a recorder can check. Neither
+    # is visible from the other end, and both are silent when lost -- the manifest keeps being written,
+    # the green sentence keeps being printed, and the dates in it stop being evidence about anything.
+
+    def the_run_names_the_fixture_its_frames_belong_to(problems):
+        """Three call sites, all of them one word long, none of them visible to a behavioural rule.
+
+        `publish(fixture=...)` is what makes a run certifiable: the receipt it writes is the only
+        input that lets `manifest.py record` date a frame whose own pixels are older than its page
+        (#302, `7e65d3b`: nine frames named eighteen seconds after a page commit landed, no pixel
+        moved, `check` answering *9 photographs current*). Drop the word and the run prints a warning
+        and publishes nine frames no recorder will certify -- which is the honest degradation, but it
+        is also a quiet one, and every rule above this one passes with it. The two POST drivers are
+        here too because neither writes a manifest: their frames have no other way to be dated at all.
+        """
+        body = inspect.getsource(main)
+        if "publish(fixture=mode)" not in body:
+            problems.append("main no longer names the fixture to publish(), so this driver writes no "
+                            "runs/<fixture>/capture.jsonl and `manifest.py record` must refuse every "
+                            "frame it photographs (#302)")
+        for name in ("lock", "testlock"):
+            with open(op.join(cdp.HERE, name + ".py"), encoding="utf-8") as fh:
+                src = fh.read()
+            if "publish(fixture=FIXTURE)" not in src:
+                problems.append(f"{name}.py publishes without naming FIXTURE. It writes no manifest "
+                                f"of its own, so the frame it photographs would carry no receipt and "
+                                f"could only be dated on someone's word (#302)")
+        # And the other half of the same word: a run that wrote a transcript has to hand it to the
+        # recorder, or the recorder refuses the frames it just took. Driven through `main`, because
+        # `inspect` can only prove the argument is typed, not that it arrives.
+        with _refusal_box() as (box, out):
+            d = op.join(box, "pages")
+            os.makedirs(d, exist_ok=True)
+            with open(op.join(d, cdp.RECEIPT), "w", encoding="utf-8") as fh:
+                fh.write('{"png": "docs/screenshots/360/profiles.png"}\n')
+            rec = []
+            _run_main(box=box, out=out, sink=rec)
+            want = ("record-takes", [op.join(d, cdp.RECEIPT)])
+            if want not in rec:
+                problems.append(f"the manifest step was reached without the fixture's transcript: it "
+                                f"got {[e for e in rec if isinstance(e, tuple) and e[0] == 'record-takes']}, "
+                                f"want {[want]} -- the run published frames it cannot certify, so "
+                                f"`record` refuses them (#302)")
+
+    rule("the run names the fixture its frames belong to and hands its transcript to the recorder",
+         the_run_names_the_fixture_its_frames_belong_to)
+
+    def the_publish_leaves_a_receipt_the_recorder_can_check(problems):
+        """The producer, driven for real: one line per published frame, the digest of the bytes that
+        landed, written BEFORE they land.
+
+        `manifest.py record` reads this file as the only evidence that a frame whose pixels predate
+        its page was photographed after the page moved. Four properties, each one a way the guard
+        turns back into a word:
+
+          * the line's digest is of the bytes that go to the destination -- a digest of anything else
+            is #294's substituted frame seen from the receipt side;
+          * it lands in `runs/<fixture>/`, the directory that names the fixture, because that is the
+            only handle `read_fixture_env` has and a receipt attributed to the wrong fixture is #211;
+          * it is appended, never rewritten -- a run that could rewrite an older line could date any
+            frame in the directory;
+          * it is written before the copy, so a run that dies between the two has attested nothing it
+            did not publish, and the frames stay staged rather than half-published.
+        """
+        import contextlib
+        import io
+
+        def session():
+            """A Session with no socket: `publish` asks it for nothing but the receipt.
+
+            Built past `__init__` on purpose. The constructor opens the CDP conversation -- three
+            `Page.enable`-class calls over a real socket -- and `publish` touches none of it, so a
+            stub WS would be a second thing to keep honest about a connection this path never uses.
+            `_ws.path` is the one field read, for the DevTools target id in the line.
+            """
+            sess = cdp.Session.__new__(cdp.Session)
+            sess._ws = type("_NoSocket", (), {"path": "/devtools/page/SELFTESTTARGET"})()
+            sess._mid = 0
+            sess.width = cdp.WIDTH
+            return sess
+
+        with _refusal_box() as (box, out):
+            os.makedirs(out, exist_ok=True)
+
+            def staged(name, data):
+                """A frame in the run's own stage directory. `publish` removes that directory when
+                its last copy lands, so every frame below has to ask for it back."""
+                path = op.join(box, "_stage-selftest", name)
+                os.makedirs(op.dirname(path), exist_ok=True)
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                return path
+
+            body = b"the frame this pretend run took, digest and all"
+            stage = staged("profiles.png", body)
+            dest = op.join(out, "profiles.png")
+            cdp._PENDING[:] = [(stage, dest)]
+            receipt = op.join(box, "pages", cdp.RECEIPT)
+            if op.exists(receipt):
+                problems.append("the box starts with a receipt in it, so nothing below proves one "
+                                "was written by this run")
+            session().publish(fixture="pages")
+            if not op.exists(dest):
+                problems.append("publish(fixture=...) stopped copying the staged frame to its "
+                                "target, which is the whole job")
+            if not op.exists(receipt):
+                problems.append(f"publish(fixture='pages') wrote no {receipt}: the recorder has "
+                                f"nothing to check a re-dated `sources_rev` against (#302)")
+                return
+            lines = [json.loads(x) for x in open(receipt, encoding="utf-8") if x.strip()]
+            if len(lines) != 1:
+                problems.append(f"the receipt holds {len(lines)} lines for one published frame")
+                return
+            row = lines[0]
+            if not row.get("png", "").endswith("profiles.png"):
+                problems.append(f"the receipt names {row.get('png')!r}, not the frame it published")
+            if row.get("sha256") != capture_manifest.sha256(dest):
+                problems.append("the receipt's digest is not the digest of the file that landed, so "
+                                "it certifies a photograph that is not the one being committed")
+            if row.get("fixture") != "pages":
+                problems.append(f"the line says fixture {row.get('fixture')!r}; the directory says "
+                                f"'pages', and the two disagreeing is #211 again")
+            if not row.get("at"):
+                problems.append("the line states no time, so a reader cannot ask when this run ran")
+            if not row.get("browser"):
+                problems.append("the line names no DevTools target, so nothing ties it to a browser "
+                                "that was actually attached")
+            if not row.get("pid"):
+                problems.append("the line names no process, so two runs of one fixture are "
+                                "indistinguishable")
+            head = cdp.head_commit()
+            if head and row.get("head") != head:
+                problems.append(f"the line's head is {row.get('head')!r}, the checkout is at {head!r}: "
+                                f"a receipt cannot claim a commit the run was not standing in")
+            if not head and row.get("head"):
+                problems.append("the line names a commit while git could not be read -- an empty "
+                                "answer must stay empty, because `attestation_for` refuses a line "
+                                "with no head and that refusal is the point")
+            # Appended, not rewritten: a second frame from a later run joins the file, and the first
+            # line survives byte for byte.
+            first = open(receipt, encoding="utf-8").read()
+            stage2 = staged("users.png", b"a second frame")
+            cdp._PENDING[:] = [(stage2, op.join(out, "users.png"))]
+            session().publish(fixture="pages")
+            after = open(receipt, encoding="utf-8").read()
+            if not after.startswith(first):
+                problems.append("the second publish rewrote the first run's lines, so any frame in "
+                                "the directory can be re-dated by whoever writes last (#302)")
+            if len([x for x in after.splitlines() if x.strip()]) != 2:
+                problems.append("the receipt did not grow by one line")
+            # No fixture named: no receipt, and the run says so out loud rather than publishing
+            # frames that will be refused three steps later with no pointer back to this run.
+            stage3 = staged("audit.png", b"a frame from a run that forgot to say whose it was")
+            cdp._PENDING[:] = [(stage3, op.join(out, "audit.png"))]
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                session().publish()
+            if len([x for x in open(receipt, encoding="utf-8") if x.strip()]) != 2:
+                problems.append("a run that named no fixture still wrote a receipt, so the file "
+                                "certifies frames whose fixture nobody stated")
+            if cdp.RECEIPT not in said.getvalue():
+                problems.append(f"the run published a frame it could not certify and never said so; "
+                                f"the operator learns three commands later: {said.getvalue()[:120]!r}")
+            # And the ordering, destructively: a receipt that cannot be written stops the publish.
+            saved_writer = cdp.write_receipt
+
+            def exploding(*a, **kw):
+                raise OSError("the runs directory is on a dying disk")
+
+            stage4 = staged("settings.png", b"a frame that must not land unattested")
+            dest4 = op.join(out, "settings.png")
+            cdp._PENDING[:] = [(stage4, dest4)]
+            cdp.write_receipt = exploding
+            try:
+                session().publish(fixture="pages")
+                problems.append("publish swallowed a receipt that failed to be written and published "
+                                "the frame anyway, which is evidence for bytes no transcript names")
+            except OSError:
+                pass
+            finally:
+                cdp.write_receipt = saved_writer
+            if op.exists(dest4):
+                problems.append("the frame landed although its receipt could not be written: the "
+                                "ordering is receipt first, bytes second (#302)")
+            if not cdp._PENDING:
+                problems.append("the publish queue was cleared by a publish that published nothing, "
+                                "so the frames are gone and nobody knows it")
+
+    rule("the publish step leaves the receipt the recorder will ask for",
+         the_publish_leaves_a_receipt_the_recorder_can_check)
 
     def the_scripts_condition_reaches_the_browser(problems):
         """What the fixture declares has to be what the browser is told, not a comment about it.

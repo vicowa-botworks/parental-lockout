@@ -197,8 +197,10 @@ def capture(cap, name):
     cap.require_running()
     s.write_png(name)
     # Every check above has passed, and only now do the bytes land: a refusal earlier in this
-    # function leaves the target exactly as it was, staged frames and all.
-    s.publish()
+    # function leaves the target exactly as it was, staged frames and all. `FIXTURE` is named so
+    # the run leaves a receipt behind it (`runs/testlock/capture.jsonl`) -- this driver writes no
+    # manifest, so without one its frame could only be dated on someone's word (#302).
+    s.publish(fixture=FIXTURE)
     print(f"viewport {cdp.WIDTH} px  page={want}", flush=True)
     print(f"  scrollWidth={g['scroll']} innerWidth={g['inner']} height={g['height']}",
           flush=True)

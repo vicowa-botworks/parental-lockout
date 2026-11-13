@@ -4,7 +4,7 @@
 ``--self-test`` is the only gate that can see ``testing/capture/*.py`` at all. The mutants target
 ``.go`` and ``.tmpl``, nothing imports ``pages.py``, and shellcheck does not read Python -- which is
 how a refusal helper that raised from inside its own caller's ``except`` handler shipped past every
-check this repository has, stopping the capture loop after 1 page of 5 while still exiting 1. So 78
+check this repository has, stopping the capture loop after 1 page of 5 while still exiting 1. So 80
 rules stand between the capture drivers and that history, and every one of those rules is itself
 code that can be hollowed. #297 is the claim that nothing had tried: measured 11 Nov on
 ``origin/main`` at ``66c9162``, nine attacks were run by hand against the refusal contract and
@@ -25,7 +25,7 @@ appears and when a listed hole stops being one.
 What a sandbox has to hold, measured rather than guessed. ``testing/capture/*.py`` alone is not a
 baseline: the census rule reads ``cdp.HERE/../../internal/web/templates``, so a box holding only the
 capture tree fails one rule on ``No such file or directory: '<box>/internal/web/templates'`` and the
-suite would then be measuring 78 rules against a baseline the guard could never meet -- every row a
+suite would then be measuring 80 rules against a baseline the guard could never meet -- every row a
 false catch. So the box is ``testing/capture/*.py`` **plus** ``internal/web/templates/*.tmpl`` (72 KB,
 no git, no browser, no fixture), and the baseline is re-run before every row would be trusted.
 
@@ -39,7 +39,8 @@ The two single-frame drivers have no self-test of their own, but they have been 
 --self-test`` since #296 -- ``single_shot`` and its two siblings call the driver's real ``main()`` with
 the browser faked and the keep machinery real -- so a row that patches ``lock.py`` or ``testlock.py``
 is now a row about code this guard can see, and #304 adds five. The version of this paragraph written
-on 11 Nov said the opposite, and pre-dates those rules. ``manifest.py --self-test`` (44 rules) has the
+on 11 Nov said the opposite, and pre-dates those rules. ``manifest.py --self-test`` (51 rules since
+#302) has the
 same hole #297 describes and gets its own row set.
 
 Cost: about four seconds, against 0.08 s for the self-test it attacks and ~3m9s for ``make verify``,
@@ -63,7 +64,7 @@ TEMPLATES = op.join(ROOT, "internal", "web", "templates")
 PYTHON = sys.executable or "python3"
 
 # The two sentences `self_test_verdict` ends with, and the third it ends with when a `return`
-# truncated the run. `green` is the only one that means "the guard believes 78 rules hold"; a run
+# truncated the run. `green` is the only one that means "the guard believes 80 rules hold"; a run
 # that exits 0 without printing it has reported nothing, which is its own state (`silent`) and not a
 # variant of green -- the whole content of #118.
 GREEN_SUMMARY = re.compile(r"^capture self-test: \d+ refusal rules hold\b")
@@ -87,7 +88,7 @@ CAUGHT, HOLE, GREEN = "caught", "hole", "green"
 #      The canary pair proves `rule()` is not hollow; nothing proves a *rule* is not.
 #   2. A check cannot police its own deletion -- the same floor `attack-self-test.py` documents for
 #      `mutate.py`'s `if bad:`. It shows up twice here, at the verdict and at the canary.
-#   3-5. What the 78 rules do not look at: a crash that never happens, and the bytes of the frame
+#   3-5. What the 80 rules do not look at: a crash that never happens, and the bytes of the frame
 #      a refusal keeps.
 # ---------------------------------------------------------------------------------------------
 DOCUMENTED_HOLES = {
@@ -122,7 +123,7 @@ DOCUMENTED_HOLES = {
         "each crashed rule named; arm emptied, the same crash prints `76 refusal rules hold`, exit 0, "
         "and `boom` appears in the transcript zero times. Those transcripts quote the count the suite "
         "had when the row was written -- the number is the suite's own, it moves with every rule any "
-        "branch adds, and it reads 78 today. What closes it is a third canary: one "
+        "branch adds, and it reads 80 today. What closes it is a third canary: one "
         "registered like the other two, deliberately raising, asserting its own "
         "`f\"{why}: {type(exc).__name__}\"` sentence arrives. Not done here, because that is a change "
         "to the guard and #297 asked for the runner; filed as its own issue.",
@@ -253,7 +254,7 @@ ROWS = [
     (CAUGHT, "pages.py", "the refusal branch is switched off, so a refused run publishes and prints a fit count",
      "        if any(pages or untested for _, pages, untested in refused):", "        if False:"),
     (CAUGHT, "pages.py", "the success path stops publishing",
-     "    cap.session.publish()", "    pass  # publish is skipped"),
+     "    cap.session.publish(fixture=mode)", "    pass  # publish is skipped"),
 
     # ---- #304: one disposal per refusal, whichever handler reaches it, on both single-frame drivers.
     #      These are the first rows in this file that patch a driver rather than `cdp.py`/`pages.py`,
@@ -281,7 +282,26 @@ ROWS = [
      "        disposal.refuse(None, cdp.refusal_reason(exc))",
      "        cdp.refuse_single_shot(None, FIXTURE, out, name, frame, cdp.refusal_reason(exc))"),
 
-    # ---- the plumbing that makes 78 rules mean 78 rules ----
+    # ---- #302: the run's own transcript, the only input that can date a frame whose pixels predate
+    #      its page. Four files, one word each, none of them visible to the recorder that will ask for
+    #      the result three commands later: `record` can prove a receipt disagrees with the bytes, but
+    #      nothing downstream can tell that the run stopped writing one. ----
+    (CAUGHT, "pages.py", "the driver stops naming the fixture, so it publishes frames it cannot certify",
+     "    cap.session.publish(fixture=mode)", "    cap.session.publish()"),
+    (CAUGHT, "lock.py", "the POST driver publishes without naming FIXTURE",
+     "    s.publish(fixture=FIXTURE)", "    s.publish()"),
+    (CAUGHT, "testlock.py", "the second POST driver publishes without naming FIXTURE",
+     "    s.publish(fixture=FIXTURE)", "    s.publish()"),
+    (CAUGHT, "cdp.py", "publish stops writing the transcript at all",
+     "        if fixture:", "        if False:"),
+    (CAUGHT, "cdp.py", "the receipt's digest is not the digest of the bytes that landed",
+     '                "sha256": hashlib.sha256(data).hexdigest(),',
+     '                "sha256": "0" * 64,'),
+    (CAUGHT, "cdp.py", "a later run rewrites the receipt instead of appending to it",
+     '    with open(path, "a", encoding="utf-8") as fh:',
+     '    with open(path, "w", encoding="utf-8") as fh:'),
+
+    # ---- the plumbing that makes 80 rules mean 80 rules ----
     (CAUGHT, "pages.py", "the rule helper records zero problems for every rule",
      "        (ran_to if ran_to is not None else ran).append((why, len(problems)))",
      "        (ran_to if ran_to is not None else ran).append((why, 0))"),
@@ -309,7 +329,7 @@ ROWS = [
      '              "(a `return` inside self_test() skips every rule below it)", file=sys.stderr)\n'
      "        return 0"),
 
-    # ---- the class #297's title is about: a hollowed rule keeps the count at 78 ----
+    # ---- the class #297's title is about: a hollowed rule keeps the count at 80 ----
     (HOLE, "pages.py", "one refusal rule's body is emptied -- where its frames are",
      "    def a_refused_run_says_where_its_frames_are(problems):",
      "    def a_refused_run_says_where_its_frames_are(problems):\n        return"),
@@ -358,7 +378,7 @@ ROWS = [
 # The suite's own count pin, on the pattern of `mutate.py`'s three and `attack-self-test.py`'s one.
 # A row deleted from ROWS makes the tally smaller and every remaining row still reports its expected
 # verdict, so the run prints a confident "40 attacks, 0 problems" over a guard that lost a test.
-EXPECTED_ROWS = 47
+EXPECTED_ROWS = 53
 
 
 def shape_problems():

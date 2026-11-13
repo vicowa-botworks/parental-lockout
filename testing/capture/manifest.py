@@ -43,9 +43,10 @@ fixed. /1 therefore stays *readable* (a filed document does not become a finding
 grew a field) while /2 promises a block per entry and `check` holds every entry to it.
 
 `schema` describes the file, not the program that wrote it: the value is /2 only when **every**
-entry carries a block. The nine committed artifacts come from three drivers and only `pages.py`
-records, so a re-take of one page cannot say what `lock.png` was taken under; that directory stays
-/1, keeps the blocks it really has, and `check` says how many of the frames state their conditions.
+entry carries a block, and /3 (#302) only when every entry carries a `taken` block as well. The nine
+committed artifacts come from three drivers and only `pages.py` records, so a re-take of one page
+cannot say what `lock.png` was taken under; that directory stays /1, keeps the blocks it really has,
+and `check` says how many of the frames state their conditions.
 An absent condition is never filled in with a default -- `scripts: "off"` recorded because the driver
 disables scripts today would be #211 repeated one layer down. The two POST artifacts are the case study
 in doing it twice: their value was inferred first from commit dates and then from nine reproduced
@@ -63,10 +64,33 @@ Two things the check refuses that a "compare the dates" design would miss:
     minutes ago, so the working tree is asked as well. That is what makes `make verify` refuse
     while you are still holding the edit, instead of after it has merged.
 
+A third thing, which is #302 and which no amount of reading history can supply: `sources_rev` is the
+newest commit touching the frame's PAGE, so a frame whose own pixels were committed earlier is dated
+at something its bytes predate, and `check`'s `recorded == current` arm asks nothing about that -- the
+value it compares is the one `record` wrote. `7e65d3b` is the specimen: nine frames named eighteen
+seconds after a page commit landed, no pixel moved, no browser ran, and `check` answered *9 photographs
+current*. `--shot` cannot close it either, because it says a frame was taken and nothing about when its
+bytes were committed relative to the page (D-0055 said so at the time). So the run that publishes frames
+now says so: `cdp.publish(fixture=...)` appends one line per frame to `runs/<fixture>/capture.jsonl`,
+naming the file, the digest of the bytes as they landed, the UTC time, and the commit the run was
+standing in. `record --capture-receipt` reads those lines and copies the match into a `taken` block on
+the row it certifies; a claimed frame whose pixels are older than its page and no receipt covers is
+refused, and `check` holds a committed `taken` to the bytes and the commit it names. A directory where
+every row is attested is `capture-manifest/3`, and a frame the run did not name keeps the rev it had --
+`carried_from` beside it, plus a note when that inherited rev is newer than the frame's own pixels,
+because `7e65d3b` proved the inheritance is the normal case, and a re-take cannot repair it: the
+byte-identical re-take measured on #302 produced no commit touching a PNG. The transcript lives in
+`runs/`, uncommitted and written by the recorder's own sibling: a receipt `record` would have to be
+told about is a receipt that could have been written after the fact, and the guard is a bar on the
+ordinary path, not a lock.
+
 Run it two ways:
 
     python3 testing/capture/manifest.py record --dir docs/screenshots/360 \\
         --fixture-env testing/capture/runs/pages/fixture.env          # after a capture
+    python3 testing/capture/manifest.py record --dir docs/screenshots/360 \\
+        --fixture-env testing/capture/runs/pages/fixture.env \\
+        --shot profiles --capture-receipt testing/capture/runs/pages/capture.jsonl
     python3 testing/capture/manifest.py check                               # in `make verify`
     python3 testing/capture/manifest.py --self-test                         # the contract
 
@@ -86,7 +110,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MANIFEST = "manifest.json"
-# Two schemas, because the difference between them is a fact a reader can use.
+# Three schemas, because the difference between each pair is a fact a reader can use.
 #
 # `capture-manifest/1` says which page a PNG depicts and what it was rendered from. That is what
 # #144 needed and it is still true of every entry written before #211 -- and it is also exactly how
@@ -95,9 +119,24 @@ MANIFEST = "manifest.json"
 # a host clock, from a census of whatever machine ran the driver (#207). So /1 stays *readable* -- a
 # committed manifest does not become a finding because the tool grew a field -- while /2 adds a
 # `capture` block per entry and `check` then requires one.
+#
+# `capture-manifest/3` adds the field #302 is about: a `taken` block per entry, copied by `record`
+# from the receipt the driver wrote when it published those bytes. It is the difference between "the
+# page was at commit X when this row was written" and "a run looked at the page at commit X and wrote
+# these pixels" -- the first is what `sources_rev` has always said, and it is the sentence a bare
+# `record --shot <every frame>` could mint for nine frames that had not moved (#294's residual,
+# `7e65d3b`, and M1 on #302). The number means what /2 means: EVERY entry promises it, which is why
+# it is a third document rather than a third field -- a set re-taken through one fixture attests the
+# frames that fixture published and nothing about the two POST frames nobody re-took, and holding
+# that directory to the promise is #144's trap again. Same `all`-not-`any` reasoning as the schema
+# choice in `record`.
 SCHEMA = "capture-manifest/2"
 SCHEMA_PLAIN = "capture-manifest/1"
-SCHEMAS_READABLE = (SCHEMA, SCHEMA_PLAIN)
+SCHEMA_ATTESTED = "capture-manifest/3"
+SCHEMAS_READABLE = (SCHEMA_ATTESTED, SCHEMA, SCHEMA_PLAIN)
+# The driver's own list of what it published, written by `cdp.publish` before the bytes land. Named
+# the way `fixture.env` is: by the fixture's run directory, beside it, in the gitignored `runs/`.
+RECEIPT = "capture.jsonl"
 ARTIFACT_WIDTH = 360
 
 # The fixture.env keys that state a CONDITION on the frame, and the field each one takes in a manifest
@@ -406,7 +445,197 @@ def pngs_in(directory):
     return sorted(f for f in os.listdir(directory) if f.endswith(".png"))
 
 
-def record(directory, head=None, run=git, now=None, envs=(), shot=()):
+def _is_sha(value, length):
+    return isinstance(value, str) and len(value) == length and all(c in "0123456789abcdef"
+                                                                   for c in value.lower())
+
+
+def read_receipt(path):
+    """One fixture's published frames, as `(fixture name, [row, ...])` (#302).
+
+    Written by `cdp.publish` at the moment bytes land, and appended to, never rewritten: a run adds
+    its own lines and cannot date anyone else's. The fixture is the run directory's name, exactly as
+    `read_fixture_env` takes it, and each line repeats it so a receipt copied out of place says which
+    fixture it came from rather than being read as whatever directory now holds it.
+
+    A line this function cannot read is a REFUSAL, not a skipped line. A receipt with a hole in it is
+    the empty answer that reads as "nothing was published here", which is the mistake this file calls
+    out about `newest_commit` and about shallow clones: an empty result means the question went
+    unanswered, and answering with it is how a guard goes green on a parse error.
+    """
+    directory, name = os.path.split(os.path.normpath(path))
+    parent = os.path.basename(directory)
+    if name != RECEIPT or not parent:
+        raise SystemExit(
+            f"{path} is not a capture receipt. Name the file a driver wrote -- "
+            f"<repo>/testing/capture/runs/<fixture>/{RECEIPT} -- because the directory's name is the "
+            f"only thing on the path that says which fixture published these frames.")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except OSError as exc:
+        raise SystemExit(f"{path} cannot be read: {exc}. Run {parent}.py to produce it, or name the "
+                         f"fixture whose frames you mean to certify.")
+    rows = []
+    for n, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError as exc:
+            raise SystemExit(f"{path}:{n} is not a receipt line ({exc}). A receipt that cannot be "
+                             f"read is not evidence, and skipping the line would turn a broken "
+                             f"transcript into a silent one.")
+        if not isinstance(row, dict):
+            raise SystemExit(f"{path}:{n} is a JSON value, not a receipt row.")
+        png = str(row.get("png", ""))
+        if not png:
+            raise SystemExit(f"{path}:{n} names no PNG, so it says nothing was published rather "
+                             f"than naming what was.")
+        if not _is_sha(row.get("sha256"), 64):
+            raise SystemExit(f"{path}:{n} ({os.path.basename(png)}) has no 64-hex sha256, so its "
+                             f"line cannot be matched against the bytes it claims to describe -- a "
+                             f"digest with a typo in it is a lie with a plausible shape (#213).")
+        if row.get("head") and not _is_sha(row["head"], 40):
+            raise SystemExit(f"{path}:{n} names head {str(row['head'])[:20]!r}, which is not a "
+                             f"commit id. An unparseable head cannot be compared against a page.")
+        row["fixture"] = row.get("fixture") or parent
+        rows.append(row)
+    return parent, rows
+
+
+def attestation_for(png, digest, current, receipts, fixture=None, run=git):
+    """The receipt line that certifies THESE bytes at THIS commit, or the sentence saying none does.
+
+    Returns `(row, None)` when a run published them and was standing at or after `current` -- the
+    page's newest commit -- and `(None, why)` otherwise. Three separate refusals, because they are
+    three different mistakes and the operator has to be able to tell them apart:
+
+      * no line names the frame at all -- the frame was not published by any run handed over;
+      * a line names it with a different digest -- these bytes came from somewhere else, which is
+        #294's substituted frame seen from the receipt side;
+      * a line matches the bytes but its head is not at or after `current` -- a real run, an old
+        one: it photographed the page as it was, and the page has moved since. That is the exact
+        case D-0055 left open ("`record --shot lock` typed three commits after `lock.py` ran mints
+        the current rev"), and the head comparison is what closes it: an old run cannot certify a
+        newer page, however recently the flag was typed.
+    """
+    why = []
+    for name, rows in receipts:
+        for row in rows:
+            png_name = os.path.basename(str(row.get("png", "")))
+            if png_name != png:
+                continue
+            head = str(row.get("head") or "")
+            if row.get("sha256") != digest:
+                why.append(f"{name}'s receipt for {png} carries "
+                           f"{str(row.get('sha256'))[:12]}..., which is not the digest of the file on "
+                           f"disk -- those bytes were not published by that run")
+                continue
+            if fixture and row.get("fixture") and row["fixture"] != fixture:
+                why.append(f"{png}'s receipt came from fixture {row['fixture']!r} while the driver "
+                           f"photographs it from {fixture!r}: the frame was certified by a run of "
+                           f"another fixture, which is the wrong conditions and the wrong date at "
+                           f"once (#211)")
+                continue
+            if not head:
+                why.append(f"{png}'s receipt from {name} names no commit, so it cannot say what "
+                           f"the page looked like when the run took the frame")
+                continue
+            if not is_ancestor(current, head, run=run):
+                why.append(f"{name}'s run stood at {head[:9]}..., which is not at or after the "
+                           f"page's newest commit {current[:9]}...: that run photographed an older "
+                           f"page, so it cannot certify this one")
+                continue
+            return row, None
+    return None, ("; ".join(why) if why else
+                  f"none of the receipts handed over names {png} at all")
+
+
+def attestation_problems(name, entry, recorded, digest, run=git):
+    """What a committed `taken` block has to answer true, as a list of sentences (#302).
+
+    A row that carries an attestation is held to it whatever schema the file declares: the block is a
+    claim, and a claim made in a /2 manifest is not a weaker claim than the same claim in a /3 one.
+    What the schema decides is the other question -- whether the *absence* of one is a problem -- and
+    that promise is what /3 buys.
+    """
+    taken = entry.get("taken")
+    if taken is None:
+        return []
+    out = []
+    if not isinstance(taken, dict):
+        return [f"{name} carries a `taken` block that is not an object ({taken!r}), so nothing in it "
+                f"can be checked and the row reads as attested when it is not (#302)"]
+    head, want = str(taken.get("head") or ""), taken.get("sha256")
+    at = str(taken.get("at") or "")
+    if not _is_sha(want, 64):
+        out.append(f"{name}'s attestation names a sha256 that is not a digest "
+                   f"({str(want)[:20]!r}), so it cannot be matched against the photograph it "
+                   f"certifies (#302)")
+    elif want != digest:
+        out.append(f"{name} is attested against {str(want)[:12]}... and the file on disk is "
+                   f"{digest[:12]}...: the run that wrote those bytes did not write these, so the "
+                   f"attestation belongs to a different photograph (#302)")
+    if not _is_sha(head, 40):
+        out.append(f"{name}'s attestation names head {head[:20]!r}, which is not a commit id, so "
+                   f"nothing can say the run that took the frame saw the page it is dated at (#302)")
+    elif not commit_exists(head, run=run):
+        out.append(f"{name}'s attestation names commit {head[:12]}..., which this checkout cannot "
+                   f"see. Nothing can be said about a date it cannot read, so the row certifies "
+                   f"nothing (#302)")
+    elif recorded and not is_ancestor(recorded, head, run=run):
+        out.append(f"{name} is dated at {recorded[:12]}... -- the page's newest commit -- while the "
+                   f"run that attests it stood at {head[:12]}..., which is older: a photograph taken "
+                   f"before the page moved cannot be evidence about the page after it moved (#302)")
+    if not at:
+        out.append(f"{name}'s attestation says no time, so a reader cannot ask when the run that "
+                   f"took it ran (#302)")
+    return out
+
+
+def commit_exists(rev, run=git):
+    """Is `rev` a commit this checkout can see? Asked so that a `no` is an answer, not a refusal.
+
+    `git()` turns a non-zero exit into a refusal, which is right everywhere except here: "no such
+    commit" is the finding, in the same way `is_ancestor` refuses `merge-base --is-ancestor` for
+    answering a question with an exit code.
+    """
+    try:
+        run(["rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"])
+        return True
+    except SystemExit:
+        return False
+
+
+def pixels_older_than_the_page(current, pixels, run=git):
+    """Is the photograph's own newest commit strictly behind the page's? That is a mint's shape.
+
+    An empty `pixels` is NOT an answer to that: a frame this run photographed and nobody has
+    committed yet has no history to be behind, and refusing it is refusing `make capture` (#144's
+    trap -- D-0056 measured 23 of the 44 self-test rules going red when this arm was keyed on the
+    absence instead of the comparison). Equal revs are not older either: that is the atomic case,
+    a page and its re-take in one commit.
+    """
+    return bool(pixels) and not is_ancestor(current, pixels, run=run)
+
+
+def pixel_history(directory, name, run=git):
+    """The newest commit touching the photograph itself -- the frame's own date, not its page's.
+
+    `""` for a directory outside this repository as well as for a frame with no history: git refuses
+    a pathspec outside its worktree, and a refusal that escapes here would be a traceback where the
+    honest answer is "this checkout has nothing to say about these pixels".
+    """
+    path = os.path.join(directory, name)
+    rel = os.path.relpath(path, ROOT)
+    if rel.startswith(os.pardir + os.sep) or rel == os.pardir:
+        return ""
+    return newest_commit([rel], run=run)
+
+
+def record(directory, head=None, run=git, now=None, envs=(), shot=(), takes=()):
     """Write the manifest for the PNGs sitting in `directory`, then return it.
 
     Called by `pages.py` on the path that has already published its staged files. It is not
@@ -443,8 +672,30 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
     does NOT buy is silence about the frames: both #294 refusals below fire from `shot` and the
     manifest being read, and the bare command's honesty is a property of the set it is pointed at,
     not of the flags it was given.
+
+    `takes` names the receipts of the runs that published these frames (#302) -- one
+    `runs/<fixture>/capture.jsonl` per fixture, written by `cdp.publish` as the bytes landed. It is
+    what `sources_rev` has never been able to say on its own. A frame is dated at the newest commit
+    touching its PAGE, so a frame whose own pixels were last committed earlier is dated at something
+    its bytes predate, and the only input that says "a run looked at the page at that commit and
+    wrote these pixels" is the run itself. Without it three measurements are one finding: `7e65d3b`
+    named all nine frames eighteen seconds after a page commit landed, moved no pixel, launched no
+    browser, and `check` answered *9 photographs current* -- because the value it would compare is
+    the one this function wrote, and `if recorded == current: continue` asks history nothing. So a
+    frame this run CLAIMS (`shot`) and whose pixels are older than its page has to be attested:
+    a receipt line naming the frame, carrying the digest of the bytes on disk, and standing at a
+    commit at or after the page's newest one. `--shot` alone no longer buys a date.
+
+    What that deliberately does not do is demand a receipt where history has nothing to say. A frame
+    with no committed pixels yet -- every frame of a `make capture` that has not been committed, the
+    ordering `fixture.sh` calls "Commit last" -- has nothing to be older than; a page move and its
+    re-take in one commit are the same commit; and a carried frame keeps the rev and the attestation
+    it already had rather than being asked to re-prove them. Keying the demand on the comparison and
+    not on the absence is the same discipline D-0056 states for arm B, and it fails the same way if
+    it is forgotten: #144's trap, a workflow that does the right thing made red.
     """
     shot = set(shot)
+    receipts = [read_receipt(path) for path in takes]
     fixtures = {}
     for path in envs:
         name, conditions = read_fixture_env(path)
@@ -473,6 +724,8 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
     notes = []
     replaced = []
     unclaimed = []
+    unattested = []
+    inherited = []
     for name in pngs_in(directory):
         artifact = name[:-len(".png")]
         page = declared.get(artifact)
@@ -485,6 +738,11 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
         digest = sha256(os.path.join(directory, name))
         before = prior.get(name)
         current = newest_commit(sources, run=run)
+        # The frame's own date, asked once and used three times below: by arm B, by the mint demand,
+        # and by the note that keeps a carried `carried_from` honest. `""` means this checkout has
+        # never seen these pixels, which is the shape of a capture that has not been committed yet
+        # and never a finding (see `pixels_older_than_the_page`).
+        pixels = pixel_history(directory, name, run=run)
         # "Unchanged" is a byte comparison with the entry the manifest already carries, not a guess
         # from timestamps: the only thing that makes re-attribution safe is knowing these exact pixels
         # were certified before.
@@ -532,8 +790,7 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
         # so this clause is the same mint one step earlier: a frame nobody has ever recorded, from
         # pixels older than its page.
         if before is None and artifact not in shot and current:
-            pixels = newest_commit([os.path.relpath(os.path.join(directory, name), ROOT)], run=run)
-            if pixels and not is_ancestor(current, pixels, run=run):
+            if pixels_older_than_the_page(current, pixels, run=run):
                 unclaimed.append(f"{name} (its pixels were last committed at {pixels[:9]}..., "
                                  f"its page at {current[:9]}...)")
         # `sources_rev` names the commit these pixels were rendered from, so it belongs to the frame
@@ -547,14 +804,32 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
         # is the only spelling under which the field still means what its name says after a partial
         # re-capture -- the property D-0023, D-0028 and D-0030 each lost a sentence to.
         #
-        # `shot` is the way out for the honest case, and it is the flag the recipe already passes: a
-        # frame re-taken under moved conditions can come back byte-identical (`settings.png` does,
-        # D-0028), and only the driver's word says so. A carried frame whose page really has moved is
-        # refused by the drift arm with the carried rev in the sentence, which is the evidence, not a
+        # `shot` used to be the way out for the honest case, and the sentence above said so until
+        # #302 measured what that bought: a word typed at a keyboard. A frame re-taken under moved
+        # conditions can come back byte-identical (`settings.png` does, D-0028) and only the run knows
+        # it looked at the page -- so the run's receipt is the way out now, and `--shot` on its own
+        # buys conditions but not a date. A carried frame whose page really has moved is still refused
+        # by the drift arm with the carried rev in the sentence, which is the evidence, not a
         # cover-up. Nothing here can make a stale frame look current; the worst this does is refuse a
-        # frame that was re-taken and not declared, and the message names the flag.
+        # frame that was re-taken by a run whose transcript was not handed over, and the message names
+        # the file to hand over.
         if unchanged and artifact not in shot and before.get("sources_rev"):
             entry = {"sources_rev": before["sources_rev"]}
+            if before.get("taken"):
+                # The attestation travels with the rev it certifies. Splitting the pair -- carrying
+                # the date and dropping the proof, or the other way round -- would leave a row that
+                # claims more than the file can show, and `check` would read the survivor as a
+                # contradiction of the row's own bytes.
+                entry["taken"] = before["taken"]
+            elif pixels_older_than_the_page(before["sources_rev"], pixels, run=run):
+                # #302's third requirement, said rather than refused: this carry is inheriting a date
+                # no run attests to, and the field's own promise -- "so a reader can ask that commit
+                # what the frame was rendered from" -- is false of it. Refusing here would make a
+                # partial re-take of one fixture red over the frames it left alone, which is the
+                # `all`-not-`any` trap this file already names for the schema; so it is said, on every
+                # record, until somebody re-takes the set and the sentence goes away by itself.
+                inherited.append(f"{name} (dated {before['sources_rev'][:9]}..., its pixels "
+                                 f"{pixels[:9]}...)")
             if prior_doc.get("head"):
                 # Which manifest these pixels were certified at, so a reader can ask that commit what
                 # the frame was rendered from. Omitted rather than null when the file has no `head`:
@@ -564,6 +839,22 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
                 entry["carried_from"] = prior_doc["head"]
         else:
             entry = {"sources_rev": current}
+            # The mint, refused where the value is written rather than committed. `shot` says this run
+            # took the frame; only the receipt says when the bytes were committed relative to the page,
+            # and a claim this function cannot check is one it must not write (#302, D-0055's residual:
+            # "`--shot` says whether a run took a frame and nothing about when it took it").
+            if artifact in shot and pixels_older_than_the_page(current, pixels, run=run):
+                row, why = attestation_for(name, digest, current, receipts,
+                                           fixture=binding.get(artifact), run=run)
+                if row is None:
+                    unattested.append(f"{name} (page at {current[:9]}..., its own pixels last "
+                                      f"committed at {pixels[:9]}...; {why})")
+                else:
+                    entry["taken"] = {k: row[k] for k in ("at", "head", "sha256", "fixture")
+                                      if row.get(k)}
+                    for extra in ("browser", "pid"):
+                        if row.get(extra):
+                            entry["taken"][extra] = row[extra]
         entry = {
             "page": page if page is not None
             else ("/" if artifact == "dashboard" else "/" + artifact),
@@ -637,13 +928,13 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
                 f"nothing (#207).")
         entries.append(entry)
 
-    # One message, both halves. The set is the finding: a run that left three frames unclaimed has
+    # One message, three halves. The set is the finding: a run that left three frames unclaimed has
     # three frames to re-take, and a refusal that reports one of them sends the operator through the
     # loop three times. Raised before the notes are printed and before anything is written -- the
     # manifest on disk stays the one from before this run, which is what keeps `check`'s findings
-    # about these frames alive over a refused record. Both refusals fire whatever the caller was
-    # given: they are about a frame nobody claims, and no `--fixture-env` describes one.
-    if replaced or unclaimed:
+    # about these frames alive over a refused record. All three fire whatever the caller was given:
+    # they are about what a run did, and no `--fixture-env` describes that either.
+    if replaced or unclaimed or unattested:
         parts = []
         if replaced:
             parts.append(
@@ -671,8 +962,38 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
                 f"--fixture-env runs/lock/fixture.env`, and the same for `testlock`), or record them "
                 f"in the commit that photographs them -- a frame with no history yet is honestly dated "
                 f"at this commit, and a frame whose pixels are this old is not.")
+        if unattested:
+            parts.append(
+                f"{len(unattested)} frame(s) in {directory} were named with `--shot`, are about to be "
+                f"dated at the newest commit touching their PAGE, and their own pixels were last "
+                f"committed before that commit: {'; '.join(unattested)}. The page's date is not the "
+                f"photograph's date, and this command has no way to know a run looked at the page at "
+                f"that commit -- `--shot` says a frame was taken, never when its bytes were committed "
+                f"relative to the page (#294's residual, #302's measurement: `7e65d3b` named all nine "
+                f"frames eighteen seconds after a page commit landed, moved no pixel, launched no "
+                f"browser, and `check` answered `9 photographs current`, because the rev it would "
+                f"compare is the one this command writes). Hand over the receipt of the run that "
+                f"published them -- `--capture-receipt runs/<fixture>/{RECEIPT}`, one per fixture, the "
+                f"file `cdp.publish` writes as the bytes land -- or photograph the set again "
+                f"(`pages-setup.sh` then `pages.py --out docs/screenshots/360 --overwrite`, and the "
+                f"same for the fixtures you re-took), which is the only thing that makes the date "
+                f"true. What you may also do, and what costs nothing, is leave the row alone: a frame "
+                f"this run did not name keeps the rev it was certified at and `check` says so, which "
+                f"is a smaller claim than a minted one.")
         parts.append("Nothing was written.")
         raise SystemExit("\n".join(parts))
+
+    if inherited:
+        notes.append(
+            f"{len(inherited)} frame(s) carry a `sources_rev` newer than the newest commit touching "
+            f"their own pixels, with nothing in the manifest saying a run took them: "
+            f"{'; '.join(inherited)}. The carry is honest about the bytes -- these pixels are the ones "
+            f"the file certified -- and it is inheriting a date that was minted, not measured (#302): "
+            f"`carried_from` promises a reader can ask that commit what the frame was rendered from, "
+            f"and for these rows it walks to a date the photograph predates. Nothing here can repair "
+            f"it by re-dating: the byte-identical re-take measured on #302 shows what a re-take that "
+            f"moves no pixel produces, which is no commit touching the PNG at all. Re-take the set and "
+            f"record it naming every frame with its `--capture-receipt`, and these notes stop.")
 
     for note in notes:
         print(f"note: {note}", file=sys.stderr)
@@ -698,7 +1019,16 @@ def record(directory, head=None, run=git, now=None, envs=(), shot=()):
     # blocks it really has, and `check` reports the ratio -- "7 of them state ...", which is a sentence
     # an operator reads -- instead of a refusal that sends them to run a fixture they did not touch.
     complete = bool(entries) and all("capture" in e for e in entries)
-    doc = {"schema": SCHEMA if complete else SCHEMA_PLAIN, "viewport": ARTIFACT_WIDTH,
+    # The same `all`-not-`any` reasoning, one field later: a directory re-taken through one fixture
+    # attests the frames that fixture published and knows nothing about the two POST frames, and a /3
+    # chosen on `any` would have `check` refuse the rows nobody re-took. The two promises are also
+    # ranked, so a set that has conditions for everyone and attestations for some stays /2 -- the
+    # weaker of the two promises it still keeps, rather than a downgrade that deletes a claim the file
+    # is entitled to make (`check`'s conditions arm keys on /2 and /3 both).
+    attested = bool(entries) and all("taken" in e for e in entries)
+    schema = (SCHEMA_ATTESTED if complete and attested
+              else SCHEMA if complete else SCHEMA_PLAIN)
+    doc = {"schema": schema, "viewport": ARTIFACT_WIDTH,
            # Through the same seam as everything else that asks git a question: a record path
            # that reached for the real git could not be driven, and an undrivable path is one
            # the self-test cannot promise anything about.
@@ -808,9 +1138,9 @@ def check(directory, run=git, pages=None):
         # them `continue`s, because an entry that says nothing about its conditions is a problem even
         # when its template turns out to be current -- that is the whole finding.
         cap = e.get("capture")
-        if doc.get("schema") == SCHEMA and not cap:
-            problems.append(f"{name} is recorded under {SCHEMA} with no `capture` block, so the "
-                            f"manifest answers \"which page is this\" and not \"under what "
+        if doc.get("schema") in (SCHEMA, SCHEMA_ATTESTED) and not cap:
+            problems.append(f"{name} is recorded under {doc.get('schema')} with no `capture` block, "
+                            f"so the manifest answers \"which page is this\" and not \"under what "
                             f"conditions\": it can be read as current by a reader with no way to know "
                             f"the frame was taken with page scripts running, on a host clock, from a "
                             f"census of the capturing machine. That is #207, and re-record it from "
@@ -863,6 +1193,20 @@ def check(directory, run=git, pages=None):
                                     f"are the driver's, so this manifest describes a reading of the "
                                     f"page that the fixture no longer builds -- re-take the frame "
                                     f"rather than editing this entry to match")
+
+        # What the row claims about WHO TOOK THESE BYTES (#302). In the same place as the #211 arm and
+        # for the same reason: before the source claims and before any of them `continue`s, because a
+        # row whose attestation is broken is a finding even when its template turns out to be current.
+        # Note this runs on the row's own claim, not on the file's schema: an attestation is a claim,
+        # and a claim written into a /2 manifest is not a weaker claim than the same one in a /3. What
+        # /3 adds is the promise that there IS one on every row, checked after the loop.
+        problems.extend(attestation_problems(name, e, e.get("sources_rev"), got, run=run))
+        if doc.get("schema") == SCHEMA_ATTESTED and not e.get("taken"):
+            problems.append(f"{name} is recorded under {SCHEMA_ATTESTED} with no `taken` block: the "
+                            f"manifest promises every frame was published by a run that says so, and "
+                            f"this row has nothing behind its `sources_rev`. Either re-take it and "
+                            f"record it naming its receipt, or the set is not /3 -- record it at /2 "
+                            f"and let the green sentence say which rows carry (#302)")
 
         sources = e.get("sources") or sources_for(name[:-len(".png")], e.get("page"))
         missing = [s for s in sources if not os.path.exists(os.path.join(ROOT, s))]
@@ -961,6 +1305,15 @@ def build_parser():
                          "taken under those conditions even when its bytes did not move. Drivers "
                          "pass it themselves; use it when recording a frame a driver did not record "
                          "(lock.py and testlock.py write no manifest).")
+    ap.add_argument("--capture-receipt", action="append", default=[], metavar="PATH",
+                    dest="receipts",
+                    help="a fixture's runs/<fixture>/" + RECEIPT + ", repeatable: one per fixture "
+                         "whose frames this run published. The driver writes it as its bytes land, "
+                         "naming every frame it published, the digest of each, and the commit the run "
+                         "was standing in -- which is the only evidence that a `sources_rev` newer "
+                         "than a frame's own pixels describes a photograph and not just a page "
+                         "(#302). Omit it and a frame whose pixels are older than its page cannot be "
+                         "re-dated: `record` refuses it and says so.")
     ap.add_argument("--self-test", action="store_true")
     return ap
 
@@ -984,11 +1337,31 @@ def summary(doc):
     if not stated:
         line += (f" -- {SCHEMA_PLAIN} recorded before conditions were kept, so nothing here says "
                  f"what any frame was taken under (#211)")
+    attested = [e for e in entries if e.get("taken")]
+    if attested:
+        line += (f", {len(attested)} of them stating the run that published the bytes and the commit "
+                 f"it was standing in")
     if carried:
         from_rev = ", ".join(sorted({str(e["carried_from"])[:9] for e in carried}))
         line += (f"; {len(carried)} of them are carried -- their `sources_rev` is the one certified in "
                  f"{from_rev}, not this run's, because this run did not re-take them -- so this line "
                  f"says nothing about those frames beyond their own history")
+    # The clause #302 exists to make the reader see: a row whose `sources_rev` was written by the
+    # record that wrote this file, with no run's receipt behind it, is a date of the PAGE and not of
+    # the photograph. `carried_from` is what separates a carried rev from a minted one, so this needs
+    # no git -- and it is said on the green path, where the operator is actually reading, rather than
+    # refused, because refusing here would make the atomic case (a page move and its re-take in one
+    # commit, recorded bare, exactly as the notes tell you to) red over a date that happens to be
+    # true. What the note costs is the comfort of a bare green sentence.
+    minted = [e for e in entries
+              if e.get("sources_rev") and not e.get("carried_from") and not e.get("taken")]
+    if minted:
+        line += (f"; {len(minted)} of them ({', '.join(str(e.get('png')) for e in minted)}) are dated "
+                 f"at a commit this file's own record wrote, with no `taken` block behind the date -- "
+                 f"no run has said it published those bytes, so that date names when the PAGE last "
+                 f"moved and says nothing about when the photograph was taken (#302). Re-take them "
+                 f"and record naming `testing/capture/runs/<fixture>/{RECEIPT}`, and this clause goes "
+                 f"away by itself")
     return line
 
 
@@ -998,10 +1371,21 @@ def main(argv=None):
     if a.self_test:
         return self_test()
     if a.verb == "record":
-        doc = record(a.dir, envs=a.envs, shot=a.shot)
+        doc = record(a.dir, envs=a.envs, shot=a.shot, takes=a.receipts)
         with_conditions = sum(1 for e in doc["pages"] if e.get("capture"))
+        attested = sum(1 for e in doc["pages"] if e.get("taken"))
         print(f"recorded {len(doc['pages'])} page(s) at {doc['viewport']} px into "
               f"{manifest_path(a.dir)}")
+        if attested:
+            print(f"  {attested} of them state the run that published the bytes and the commit it "
+                  f"was standing in ({SCHEMA_ATTESTED} once every frame does)")
+        if not attested and (a.receipts or []):
+            print(f"  no frame took an attestation from the {len(a.receipts)} receipt(s) handed "
+                  f"over: none of them named a frame in this directory at these bytes")
+        elif not attested:
+            print(f"  no {RECEIPT} was handed over, so nothing here says a run took any of these "
+                  f"frames; a row whose `sources_rev` is newer than its own pixels is a page's date, "
+                  f"not a photograph's (#302)")
         if with_conditions == len(doc["pages"]) and doc["pages"]:
             print(f"  all {with_conditions} state the fixture and conditions they were taken under "
                   f"({SCHEMA})")
@@ -1113,6 +1497,15 @@ def _fake_git(rev=RECORDED, dirty=(), png_rev=RECORDED, shallow=False, visible=T
             # which is every provenance field in this file's own self-tests.
             if len(args) > 1 and args[1] == "HEAD":
                 return rev
+            if len(args) > 1 and args[1] == "--verify":
+                # `rev-parse --verify --quiet <rev>^{commit}` asks "is this a commit I can see", and
+                # real git answers with an exit code rather than text (#302). Answering every rev
+                # with a string would make an attestation naming a commit nobody has look like a
+                # checked one -- the exact shape of a claim that goes unexamined.
+                want = args[-1].split("^")[0]
+                if want in history or want == rev:
+                    return want
+                raise SystemExit(1)
             return "true" if shallow else "false"
         return "HEAD"
     return run
@@ -1490,6 +1883,35 @@ def self_test():
                 fh.write(f"{key}={value}\n")
         return path
 
+    def receipt_file(box, fixture, pngs, head=RECORDED, at="2026-01-01T00:00:00Z", append=False,
+                     digest_of=None):
+        """One run's published frames, at the path that names the fixture (#302).
+
+        Each line's digest is of the bytes actually sitting in the artifact directory, because that
+        equality IS the check: a helper that wrote a digest of its own choosing would let a rule
+        certify pixels it never looked at, which is the thing the receipt exists to make impossible.
+        `digest_of={artifact: sha}` overrides one line on purpose, to drive the forged case.
+
+        Call it after the frame is on disk -- the digest is read from the file, so a helper that ran
+        first would be attesting a file that does not exist yet, which is the phantom-frame case
+        `--shot` already refuses. `append=True` writes a second run's lines under the first's, the
+        way a real `runs/` directory accumulates them.
+        """
+        d = os.path.join(box, "runs", fixture)
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, RECEIPT)
+        art_dir = os.path.join(box, "docs", "screenshots", "360")
+        with open(path, "a" if append else "w", encoding="utf-8") as fh:
+            for a in pngs:
+                want = (digest_of or {}).get(a)
+                if want is None:
+                    want = sha256(os.path.join(art_dir, a + ".png"))
+                fh.write(json.dumps({"png": f"docs/screenshots/360/{a}.png", "sha256": want,
+                                     "at": at, "head": head, "fixture": fixture,
+                                     "browser": "fakedevtoolsid", "pid": 4242},
+                                    sort_keys=True) + "\n")
+        return path
+
     def recorded(box, envs=(), pngs=("dashboard", "users", "profiles", "audit", "settings")):
         d = os.path.join(box, "docs", "screenshots", "360")
         for a in pngs:
@@ -1658,7 +2080,8 @@ def self_test():
         entry = {"page": "/profiles", "png": "profiles.png",
                  "png_sha256": sha256(os.path.join(d, "profiles.png")),
                  "sources": sources_for("profiles", "/profiles"), "sources_rev": RECORDED}
-        for schema, want_problem in ((SCHEMA_PLAIN, False), (SCHEMA, True)):
+        for schema, want_problem in ((SCHEMA_PLAIN, False), (SCHEMA, True),
+                                     (SCHEMA_ATTESTED, True)):
             doc = {"schema": schema, "viewport": ARTIFACT_WIDTH, "head": RECORDED,
                    "captured_at": "2026-01-01T00:00:00Z", "pages": [dict(entry)]}
             with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
@@ -1824,8 +2247,9 @@ def self_test():
 
         seen = {}
 
-        def stub(directory, head=None, run=git, now=None, envs=(), shot=()):
+        def stub(directory, head=None, run=git, now=None, envs=(), shot=(), takes=()):
             seen["dir"], seen["envs"], seen["shot"] = directory, list(envs), list(shot)
+            seen["takes"] = list(takes)
             return {"schema": SCHEMA_PLAIN, "viewport": ARTIFACT_WIDTH, "pages": []}
 
         def cli(argv):
@@ -1862,6 +2286,25 @@ def self_test():
                                                                                        "lock"]:
                 return ("neither flag is repeatable any more, so the committed set -- nine artifacts "
                         "from three fixtures -- cannot be recorded in one command")
+            # #302's flag, under the same test for the same reason: a flag that parses and is then
+            # dropped is worse than a missing flag, because the operator sees a record that completed
+            # and a frame that was quietly not certified.
+            receipt = os.path.join(box, "testing", "capture", "runs", "pages", RECEIPT)
+            got = cli(["record", "--dir", box, "--capture-receipt", receipt])
+            if got is None:
+                return ("--capture-receipt does not parse, so a run that published frames has no "
+                        "way from a shell to say so -- while this file's own help text describes "
+                        "the flag to whoever types it")
+            if got.get("takes") != [receipt]:
+                return (f"--capture-receipt parsed but reached record as {got.get('takes')!r}: the "
+                        f"receipt would be accepted and dropped, and every frame it was offered to "
+                        f"certify refused instead")
+            second_receipt = os.path.join(box, "testing", "capture", "runs", "lock", RECEIPT)
+            got = cli(["record", "--dir", box, "--capture-receipt", receipt,
+                       "--capture-receipt", second_receipt])
+            if got is None or got.get("takes") != [receipt, second_receipt]:
+                return ("--capture-receipt is not repeatable, so the committed set cannot be "
+                        "certified from the three fixtures' receipts in one command")
         finally:
             globals()["record"] = saved
         return None
@@ -2029,9 +2472,17 @@ def self_test():
                     "placeholder and `carried_from` would name a string that is not a commit")
         d = os.path.join(box, "docs", "screenshots", "360")
         _png(box, "profiles.png", body=b"re-taken under the moved page")
+        # `profiles.png` is the frame this run claims, and its pixels are older than the moved page,
+        # so since #302 it needs the receipt of the run that re-took it -- otherwise this rule would
+        # be measuring the new refusal instead of the carry it is about. `head` is the moved commit:
+        # the re-take happened after the page moved, which is the only ordering under which dating it
+        # there is true.
+        receipt = receipt_file(box, "pages", ["profiles"], head="b" * 40,
+                               at="2026-01-02T00:00:00Z")
         moved = _fake_git(rev="b" * 40)
         with contextlib.redirect_stderr(io.StringIO()):
-            record(d, run=moved, now="2026-01-02T00:00:00Z", envs=[env], shot=["profiles"])
+            record(d, run=moved, now="2026-01-02T00:00:00Z", envs=[env], shot=["profiles"],
+                   takes=[receipt])
         after = {e["png"]: e for e in read_manifest(d)["pages"]}
         lied = sorted(n for n, e in after.items()
                       if n != "profiles.png" and e.get("sources_rev") != RECORDED)
@@ -2241,7 +2692,396 @@ def self_test():
     rule("a run cannot report photographing a frame that is not there",
          in_box(a_shot_with_no_png_is_refused))
 
-    EXPECTED = 44
+    # ---- #302: the frame somebody NAMED ------------------------------------------------
+    #
+    # #294 stopped the frame nobody claimed. This is the other half of its own title: a claimed
+    # frame was still dated by the page it depicts and not by its pixels, and `check`'s
+    # `recorded == current` arm cannot see the mint because `record` wrote the value it compares.
+    # Measured 12 Nov with real git over a throwaway repository (`P302_MODE=pre` over a tree built
+    # like this one, nine frames, one shared-shell commit with no photograph in it): a bare
+    # `record --shot <all nine>` re-dates nine of nine rows at the page's newest commit, `git status`
+    # shows no PNG dirty, no browser ran, and `check` then answers *9 photographs current*, rc 0.
+    # The same script's third measurement is why no reading of history can close this: the honest
+    # re-take of those nine frames came back byte-identical, so it produced no commit touching a PNG,
+    # so `newest_commit(png)` can never catch a page commit that moved no pixels (the re-take #302 measured
+    # came back byte-identical). The only
+    # input that says a run looked at the page is the run's own receipt.
+
+    def a_claimed_frame_with_older_pixels_needs_the_run_that_took_it(box):
+        """M1 and M3 in one shape: the mint is refused, the attestation buys it, and the honest
+        orderings that look like it stay legal."""
+        import contextlib
+        import io
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        before = recorded(box, envs=[env])
+        moved = _fake_git(rev="b" * 40)          # the page moved; the frames did not
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles", "users"]))
+        if message == "REFUSED-NOTHING":
+            return ("a run named two frames with `--shot` and re-dated them at the page's newest "
+                    "commit while their own pixels were committed earlier -- that is M1: nine rows "
+                    "of `7e65d3b` minted on a word, and `if recorded == current: continue` means "
+                    "`check` can never ask history about it (#302)")
+        if "profiles.png" not in message:
+            return f"the refusal does not name the frame it is refusing: {message[:120]!r}"
+        if "--capture-receipt" not in message:
+            return (f"the refusal does not name the input that resolves it, so the operator has "
+                    f"nothing to do: {message[:160]!r}")
+        if "a" * 9 not in message or "b" * 9 not in message:
+            return ("the refusal does not quote both revs -- the pair is the finding, and a "
+                    f"sentence without it reads as a missing flag: {message[:160]!r}")
+        if read_manifest(d)["pages"] != before["pages"]:
+            return "the refused record rewrote the manifest, spending `check`'s findings (#294's rule)"
+        quiet = check(d, run=moved, pages=DRIVER)
+        if not any(p.startswith("profiles.png") and "predates" in p for p in quiet):
+            return ("after the refusal `check` no longer names the stale frame, so the finding is "
+                    f"gone either way: {quiet[:1]}")
+        # The way out, and the only one that makes the date true: the run that took the frames hands
+        # over its receipt. Byte-identical pixels, so nothing but the attestation moved.
+        receipt = receipt_file(box, "pages", ["profiles", "users"], head="b" * 40,
+                               at="2026-02-01T00:00:00Z")
+        again = refused(lambda: record(d, run=moved, now="2026-02-02T00:00:00Z", envs=[env],
+                                       shot=["profiles", "users"], takes=[receipt]))
+        if again != "REFUSED-NOTHING":
+            return (f"an attested re-take was refused, so the guard is unsatisfiable and the only "
+                    f"way through it is the hand edit #301 forbids: {str(again)[:160]!r}")
+        doc = read_manifest(d)
+        rows = {e["png"]: e for e in doc["pages"]}
+        if not rows["profiles.png"].get("taken"):
+            return "the attested frame kept no `taken` block, so nothing in the file says a run took it"
+        if rows["profiles.png"]["taken"].get("head") != "b" * 40:
+            return "the `taken` block does not name the commit the run was standing at"
+        # What the attestation is worth, stated as a difference: the two frames the run took are no
+        # longer findings, and the three it left alone still are. A guard that made both green is
+        # M2's silence with a field added; one that made both red is unsatisfiable.
+        named = [p for p in check(d, run=moved, pages=DRIVER)]
+        for png in ("profiles.png", "users.png"):
+            if any(p.startswith(png) and "predates" in p for p in named):
+                return (f"the attested frame {png} is still reported as drift, so the receipt buys "
+                        f"nothing: {[p for p in named if p.startswith(png)][:1]}")
+        for png in ("audit.png", "settings.png", "dashboard.png"):
+            if not any(p.startswith(png) and "predates" in p for p in named):
+                return (f"{png} was never re-taken and `check` stopped reporting it, which is the "
+                        f"mint's outcome reached a different way")
+        # And the shape that must never be asked to attest: a frame with no history at all. A run
+        # that has photographed and not yet committed is `make capture`, `fixture.sh` says Commit
+        # last, and D-0056 measured 23 rules going red when an arm keyed on the absence instead of
+        # the comparison. Demand nothing here, and record it bare.
+        _png(box, "lock.png", body=b"lock.py photographed it five minutes ago, nothing committed")
+        lock_env = env_file(box, "lock")           # its own fixture, not the pages one
+        honest = refused(lambda: record(d, run=_fake_git(rev="b" * 40, png_rev=None),
+                                        now="2026-02-03T00:00:00Z", envs=[lock_env],
+                                        shot=["lock"]))
+        if honest != "REFUSED-NOTHING":
+            return (f"a claimed frame with no history was asked for a receipt it cannot have, which "
+                    f"is #144's trap wearing this fix's clothes: {str(honest)[:160]!r}")
+        with contextlib.redirect_stderr(io.StringIO()):
+            record(d, run=_fake_git(rev="b" * 40, png_rev=None), now="2026-02-03T00:00:00Z",
+                   envs=[lock_env], shot=["lock"])
+        fresh = [e for e in read_manifest(d)["pages"] if e["png"] == "lock.png"]
+        if not fresh or fresh[0]["sources_rev"] != "b" * 40:
+            return f"the frame with no history was not recorded at the current commit: {fresh[:1]}"
+        return None
+
+    rule("a claimed frame whose pixels predate its page needs the run that took it, and a frame with "
+         "no history needs nothing",
+         in_box(a_claimed_frame_with_older_pixels_needs_the_run_that_took_it))
+
+    def a_receipt_for_other_bytes_is_not_an_attestation(box):
+        """The receipt is a claim about THESE pixels. A digest that does not match is #294's
+        substituted frame seen from the other side, and it must not buy the mint."""
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        recorded(box, envs=[env])
+        moved = _fake_git(rev="b" * 40)
+        bogus = receipt_file(box, "pages", ["profiles"], head="b" * 40,
+                             digest_of={"profiles": "0" * 64})
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles"], takes=[bogus]))
+        if message == "REFUSED-NOTHING":
+            return ("a receipt carrying a different digest than the file on disk bought the mint, so "
+                    "the attestation certifies a photograph that is not the one being committed -- "
+                    "byte identity is the whole content of the field (#302)")
+        if "not the digest" not in message:
+            return (f"the refusal does not say the digest is what disagreed: {message[:160]!r}")
+        # A line the recorder cannot read is a refusal, not a skipped line: a receipt with a hole in
+        # it is the empty answer that reads as "nothing was published here", which is the mistake
+        # this file names about `newest_commit` and about a shallow clone.
+        with open(bogus, "a", encoding="utf-8") as fh:
+            fh.write("{not json\n")
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles"], takes=[bogus]))
+        if message == "REFUSED-NOTHING" or "cannot be read" not in message:
+            done = "accepted" if message == "REFUSED-NOTHING" else "answered with something else"
+            return (f"a receipt with an unreadable line in it was {done}: a transcript that "
+                    f"half-parses is not evidence, and skipping the line is how a guard goes green "
+                    f"on a syntax error: {message[:140]!r}")
+        # Valid JSON is not the same as a receipt row. `123` parses, has no `png`, and a reader that
+        # skips it reports the same empty set as a run that published nothing -- so the shape has to
+        # be refused by its shape, the way a digest with a typo in it is (#213).
+        scalar = receipt_file(box, "pages", ["profiles"], head="b" * 40)
+        with open(scalar, "a", encoding="utf-8") as fh:
+            fh.write("[\"the row is a list\"]\n")
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles"], takes=[scalar]))
+        if message == "REFUSED-NOTHING" or "not a receipt row" not in message:
+            done = "accepted" if message == "REFUSED-NOTHING" else "answered with something else"
+            return (f"a receipt line that is a JSON value rather than a row was {done}: it names no "
+                    f"frame, which is an empty answer dressed as a parsed one: {message[:140]!r}")
+        return None
+
+    rule("a receipt that does not describe the bytes on disk buys nothing, and a receipt that cannot "
+         "be parsed refuses rather than being skipped",
+         in_box(a_receipt_for_other_bytes_is_not_an_attestation))
+
+    def a_run_that_predates_the_page_cannot_certify_it(box):
+        """D-0055's residual, in the words of its own last paragraph: `--shot lock` typed three
+        commits after `lock.py` ran minted the current rev for pixels whose history says otherwise.
+        The flag still cannot answer WHEN; the receipt's head can, and it has to be at or after the
+        page's newest commit or the run photographed a page that is not this one."""
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        recorded(box, envs=[env])
+        moved = _fake_git(rev="b" * 40)
+        stale = receipt_file(box, "pages", ["profiles"], head=RECORDED)   # the old commit
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles"], takes=[stale]))
+        if message == "REFUSED-NOTHING":
+            return ("a receipt from a run standing at the OLD commit bought a date at the new one, "
+                    "which is the stale working tree #294's residual names: the run photographed the "
+                    "page before it moved, so it cannot certify the page after (#302)")
+        if "older page" not in message:
+            return (f"the refusal does not say a stale run is what disagreed: {message[:160]!r}")
+        # A receipt that names no commit at all certifies no ordering. `cdp.head_commit` answers ""
+        # when git cannot; a line with "" in it is honest about the run and useless as a date.
+        nohead = receipt_file(box, "pages", ["profiles"], head="")
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["profiles"], takes=[nohead]))
+        if message == "REFUSED-NOTHING" or "names no commit" not in message:
+            done = "accepted" if message == "REFUSED-NOTHING" else "answered with something else"
+            return (f"a receipt naming no commit was {done}: an empty answer means the question was "
+                    f"not answered, which is #294's note about an empty `git log`: "
+                    f"{message[:140]!r}")
+        return None
+
+    rule("a receipt from a run that stood before the page moved cannot certify it, and a receipt "
+         "naming no commit cannot either",
+         in_box(a_run_that_predates_the_page_cannot_certify_it))
+
+    def a_receipt_from_another_fixture_is_not_the_ones(box):
+        """#211's failure mode wearing #302's field: an attestation copied from the wrong fixture's
+        run. The driver binding is the same cross-check `check` already runs on `capture.fixture`."""
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "lock")
+        _png(box, "lock.png")
+        # The frame has to have a history for the arm to fire at all -- a claimed frame with no
+        # history is the honest `make capture` shape and is refused nothing, which the rule above
+        # already insists on. `_fake_git(rev=...)` answers the page at `b` and the pixels at the
+        # commit the manifest was recorded at, which is what "the page moved, the frame did not"
+        # looks like to this file.
+        wrong = receipt_file(box, "pages", ["lock"], head="b" * 40)
+        moved = _fake_git(rev="b" * 40)
+        message = refused(lambda: record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env],
+                                         shot=["lock"], takes=[wrong]))
+        if message == "REFUSED-NOTHING":
+            return ("an attestation written by a run of another fixture bought the mint, so the "
+                    "frame is certified by conditions and a clock that never produced it (#211's "
+                    "cross-check does not cover `taken`)")
+        if "another fixture" not in message:
+            return f"the refusal does not name the fixture mismatch: {message[:160]!r}"
+        return None
+
+    rule("a frame cannot be certified by another fixture's run",
+         in_box(a_receipt_from_another_fixture_is_not_the_ones))
+
+    def check_holds_a_committed_attestation_to_it(box):
+        """M4's other half. `record` only ever writes a `taken` it verified, so everything the field
+        can disagree with afterwards arrives by hand: an edited row, a cherry-pick, a merge. A row
+        that CLAIMS an attestation is held to it under every schema -- the schema decides whether the
+        absence is a problem, never whether a claim has to be true."""
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        recorded(box, envs=[env])
+        rows = {e["png"]: e for e in read_manifest(d)["pages"]}
+        good = rows["profiles.png"]
+        at = {"at": "2026-02-01T00:00:00Z", "head": RECORDED, "sha256": good["png_sha256"],
+              "fixture": "pages"}
+
+        def rewrite(taken):
+            doc = read_manifest(d)
+            for e in doc["pages"]:
+                if e["png"] == "profiles.png":
+                    if taken is None:
+                        e.pop("taken", None)
+                    else:
+                        e["taken"] = taken
+            with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            return check(d, run=_fake_git(), pages=DRIVER)
+
+        clean = rewrite(at)
+        if any(p.startswith("profiles.png") for p in clean):
+            return f"a true attestation was reported as a problem: {[p for p in clean][:1]}"
+        for label, broken, want in (
+                ("another frame's digest", {**at, "sha256": "0" * 64}, "did not write these"),
+                ("a commit this checkout cannot see", {**at, "head": "f" * 40},
+                 "which this checkout cannot see"),
+                ("no time at all", {**at, "at": ""}, "says no time"),
+                ("a string instead of a block", "published by the driver", "not an object")):
+            problems = rewrite(broken)
+            if not any(p.startswith("profiles.png") and want in p for p in problems):
+                return (f"an attestation with {label} was accepted: {[p for p in problems][:1]} -- "
+                        f"a field nothing contradicts is a claim, not a check (#302)")
+        # The one ordering the field exists to refuse after the fact: a row dated at a commit the
+        # attesting run stood BEFORE. `record` cannot write this pair -- it compares before it writes
+        # -- so it arrives by hand, by cherry-pick, or by a merge that took one branch's row and
+        # another's block. Here the row is at `b` and the run that vouches for it at `a`.
+        doc = read_manifest(d)
+        for e in doc["pages"]:
+            if e["png"] == "profiles.png":
+                e["sources_rev"] = "b" * 40
+                e["taken"] = dict(at)
+        with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        problems = check(d, run=_fake_git(rev="b" * 40), pages=DRIVER)
+        if not any(p.startswith("profiles.png") and "older" in p for p in problems):
+            return ("a row dated at the new commit kept an attestation from a run standing at the "
+                    f"old one and `check` said nothing: {[p for p in problems][:1]} -- that is "
+                    f"D-0055's stale working tree, arriving through the field built to stop it")
+        # A /3 promises one on every row; a /2 does not, and saying so is the difference between the
+        # two numbers.
+        rewrite(None)
+        doc = read_manifest(d)
+        doc["schema"] = SCHEMA_ATTESTED
+        with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        problems = check(d, run=_fake_git(), pages=DRIVER)
+        if not any(p.startswith("profiles.png") and "no `taken` block" in p for p in problems):
+            return ("a row with no attestation passed under /3, which is the promise the number "
+                    f"exists to make: {[p for p in problems][:1]}")
+        doc["schema"] = SCHEMA
+        with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        if any("no `taken` block" in p for p in check(d, run=_fake_git(), pages=DRIVER)):
+            return ("a /2 manifest was refused for carrying no attestation, so re-taking one frame "
+                    "of a set would have to upgrade the whole directory's promise (#144's trap)")
+        return None
+
+    rule("a committed attestation is held to the bytes and the commit it names, and only /3 promises "
+         "one on every row",
+         in_box(check_holds_a_committed_attestation_to_it))
+
+    def the_record_tells_the_reader_which_dates_are_attested(box):
+        """`all`, not `any`, and the green sentence has to carry the difference: a set re-taken
+        through one fixture attests that fixture's frames and knows nothing about the others. This is
+        the same `all`-not-`any` reasoning the schema block already states for `capture`, one field
+        later, and it fails the same way if it is dropped."""
+        import contextlib
+        import io
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        recorded(box, envs=[env])                       # /2, nothing attested
+        doc = read_manifest(d)
+        if doc["schema"] != SCHEMA:
+            return (f"a recorded set with no receipt handed over was written as {doc['schema']}, "
+                    f"wanting {SCHEMA}: an attestation nobody was offered cannot be promised")
+        if "no run has said it published" not in summary(doc):
+            return (f"the green sentence hides that no run attests any of these frames: "
+                    f"{summary(doc)[:150]!r}")
+        # One frame of five attested, the page moved: the row gains its block, the file stays /2. A
+        # number the manifest cannot keep is worse than a smaller number it can, and dropping to /1
+        # would delete the conditions promise the other four rows are entitled to.
+        moved = _fake_git(rev="b" * 40)
+        one = receipt_file(box, "pages", ["profiles"], head="b" * 40, at="2026-02-01T00:00:00Z")
+        with contextlib.redirect_stderr(io.StringIO()):
+            record(d, run=moved, now="2026-02-01T00:00:00Z", envs=[env], shot=["profiles"],
+                   takes=[one])
+        doc = read_manifest(d)
+        if doc["schema"] != SCHEMA:
+            return (f"a set with attestation on one frame of five was written as {doc['schema']}: "
+                    "either it promises what it cannot show or it loses the promise it can keep")
+        rows = {e["png"]: e for e in doc["pages"]}
+        if not rows["profiles.png"].get("taken"):
+            return "the attested row lost its block"
+        # Every frame attested: the number goes up, and the green sentence says so instead of hiding.
+        all_of_them = receipt_file(box, "pages", ["dashboard", "users", "profiles", "audit",
+                                                  "settings"], head="b" * 40,
+                                   at="2026-02-02T00:00:00Z")
+        with contextlib.redirect_stderr(io.StringIO()):
+            record(d, run=moved, now="2026-02-02T00:00:00Z", envs=[env],
+                   shot=["dashboard", "users", "profiles", "audit", "settings"],
+                   takes=[all_of_them])
+        doc = read_manifest(d)
+        if doc["schema"] != SCHEMA_ATTESTED:
+            return (f"a set where every frame is attested was written as {doc['schema']}, wanting "
+                    f"{SCHEMA_ATTESTED}")
+        line = summary(doc)
+        if "no run has said it published" in line:
+            return f"the clause never cleared once every frame was attested: {line[:150]!r}"
+        if "stating the run that published" not in line:
+            return f"the green sentence does not say the frames are attested: {line[:150]!r}"
+        # The attestation travels with the rev it certifies. A frame carried forward after this record
+        # keeps the block or loses the date -- a row that promises proof it does not have is the same
+        # lie as a row with no proof and no promise, one step further from whoever reads it.
+        carried = refused(lambda: record(d, run=moved, now="2026-02-03T00:00:00Z", envs=[env]))
+        if carried != "REFUSED-NOTHING":
+            return f"a bare carry of an attested set was refused: {str(carried)[:140]!r}"
+        rows = {e["png"]: e for e in read_manifest(d)["pages"]}
+        lost = sorted(p for p, e in rows.items() if bool(e.get("sources_rev")) != bool(e.get("taken")))
+        if lost:
+            return (f"carrying a row split its date from its proof: {lost} have one without the "
+                    f"other (#302)")
+        if read_manifest(d)["schema"] != SCHEMA_ATTESTED:
+            return "the carried set lost the /3 promise it had earned, which is a downgrade nobody asked for"
+        return None
+
+    rule("the manifest says which dates a run attests, promises them only when every row has one, "
+         "and carries an attestation with the rev it certifies",
+         in_box(the_record_tells_the_reader_which_dates_are_attested))
+
+    def an_inherited_mint_is_said_not_swallowed(box):
+        """The carry is honest about the bytes and inherits a date nobody measured. `7e65d3b` proved
+        the case is the normal one, not the edge: seven of nine rows were carried FROM a mint, and
+        the re-take #302 measured could not repair it. So it is said, every time, until the set is
+        re-taken."""
+        import contextlib
+        import io
+        d = os.path.join(box, "docs", "screenshots", "360")
+        env = env_file(box, "pages")
+        recorded(box, envs=[env])
+        # The state `7e65d3b` left the committed file in: every row dated at the page's newest commit,
+        # the photographs at an older one, nothing behind the dates. `record` cannot write that any
+        # more -- the rule above is about it refusing to -- so the specimen is built the way the real
+        # one was built, by the hand of whoever ran the command before this fix existed.
+        doc = read_manifest(d)
+        for e in doc["pages"]:
+            e["sources_rev"] = "b" * 40
+        with open(os.path.join(d, MANIFEST), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        _png(box, "profiles.png", body=b"re-taken under the moved page")
+        receipt = receipt_file(box, "pages", ["profiles"], head="b" * 40,
+                               at="2026-01-02T00:00:00Z")
+        stream = io.StringIO()
+        with contextlib.redirect_stderr(stream):
+            record(d, run=_fake_git(rev="b" * 40), now="2026-01-02T00:00:00Z", envs=[env],
+                   shot=["profiles"], takes=[receipt])
+        said = stream.getvalue()
+        if "minted, not measured" not in said:
+            return (f"four frames carried a `sources_rev` newer than their own pixels and the record "
+                    f"said nothing: {said[:160]!r} -- the field's own promise is that a reader can "
+                    f"ask that commit what the frame was rendered from (#302)")
+        if "audit.png" not in said:
+            return f"the note does not name the frames it is about: {said[:160]!r}"
+        after = {e["png"]: e for e in read_manifest(d)["pages"]}
+        if not after["audit.png"].get("carried_from"):
+            return "the note was paid for by dropping the carry, which is the provenance #222 added"
+        return None
+
+    rule("a carried rev newer than the frame's own pixels is said out loud, not inherited silently",
+         in_box(an_inherited_mint_is_said_not_swallowed))
+
+    EXPECTED = 51
     if len(ran) != EXPECTED:
         bad.append(f"expected {EXPECTED} rules, ran {len(ran)} -- one was deleted, or never "
                    f"reached (a `return` in self_test() skips everything below it)")

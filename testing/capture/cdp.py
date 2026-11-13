@@ -21,6 +21,7 @@ photographs that page, next to the sentence it is checking.
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import os
 import os.path as op
@@ -66,6 +67,100 @@ def discard_stage():
     _PENDING.clear()
     if op.isdir(stage):
         os.rmdir(stage)
+
+
+# --------------------------------------------------------------------------------------
+# The receipt: which frames THIS run published, written by the thing that published them (#302).
+#
+# `manifest.py record` dates a frame at the newest commit touching the page it depicts, and
+# `check`'s drift arm short-circuits on exactly that value (`if recorded == current: continue`),
+# so any run that could name a frame with `--shot` could re-date it. `7e65d3b` is the specimen:
+# nine frames named eighteen seconds after a page commit landed, no photograph in the commit, and
+# `check` answered *9 photographs current* over seven rows whose own pixels predate that commit.
+# That is #302, and no second reading of git history closes it: a re-take whose pixels do not move
+# never produces a commit touching the PNG, so `newest_commit` over the photograph can never catch
+# a page commit that moved no pixels -- which is what #301 measured (nine of nine byte-identical,
+# `sha256` equality, two passes). Only the run knows whether it looked at the page. So the run has
+# to say so, in something it writes for itself.
+#
+# One line per published frame, in `runs/<fixture>/capture.jsonl`, beside the `fixture.env` the
+# same fixture wrote, in the same gitignored directory -- deliberately NOT committed. An
+# attestation the recorder could write is worth nothing, because the recorder is the party the
+# guard exists for; so the run's transcript stays outside the repository and the copy that lands
+# in `manifest.json` is one `record` only makes after matching the line's digest against the bytes
+# on disk and its head against the commit the page last moved in.
+#
+# This is a bar, not a lock. Writing a line here by hand is possible, in a directory `git status`
+# does not read -- the same limit D-0062 conceded for locator sentences, stated here rather than
+# found later. What it is not is free: the mint used to cost a forgotten flag.
+# --------------------------------------------------------------------------------------
+RECEIPT = "capture.jsonl"
+_RUN = None
+
+
+def run_stamp():
+    """One UTC stamp per process, so every line of one run carries the same run id."""
+    global _RUN
+    if _RUN is None:
+        _RUN = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _RUN
+
+
+def head_commit():
+    """The commit this checkout stands in, as the run sees it. `""` when git cannot say.
+
+    Empty is not a head. A receipt that cannot name its commit certifies nothing, and the recorder
+    refuses it for that reason -- the same rule `manifest.newest_commit` states for an empty
+    `git log`: an empty answer means the question was not answered, never "nothing".
+    """
+    try:
+        out = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True,
+                             text=True, timeout=20)
+    except OSError:
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def receipt_path(fixture):
+    """`runs/<fixture>/capture.jsonl`, named the way `fixture.env` is: by the fixture's directory."""
+    return op.join(RUNS, fixture, RECEIPT)
+
+
+def target_id(path):
+    """The DevTools target id this session attached to, or "" -- a value only a live run has."""
+    for marker in ("/devtools/page/", "/devtools/browser/"):
+        if marker in (path or ""):
+            return path.split(marker, 1)[1].strip("/").split("?")[0]
+    return ""
+
+
+def write_receipt(fixture, published, ws_path=""):
+    """Append this run's published frames to its receipt, BEFORE any of them reaches its target.
+
+    Ordered that way on purpose: if the receipt cannot be written the run has published nothing,
+    which is the honest state, rather than having published evidence it cannot account for. A
+    receipt is never rewritten -- a later run appends -- and an appended line cannot date an older
+    frame, because the recorder reads the line's `head`, not its position.
+
+    `published` is `[(dest, bytes)]`. The digest is of the bytes that go to the destination, so the
+    recorder can check the line against the file it is about to certify.
+    """
+    path = receipt_path(fixture)
+    os.makedirs(op.dirname(path), exist_ok=True)
+    at, head = run_stamp(), head_commit()
+    with open(path, "a", encoding="utf-8") as fh:
+        for dest, data in published:
+            rel = dest
+            if op.isabs(dest):
+                inside = op.realpath(dest).startswith(op.realpath(REPO) + op.sep)
+                rel = op.relpath(dest, REPO) if inside else dest
+            fh.write(json.dumps({
+                "png": rel,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "at": at, "head": head, "fixture": fixture,
+                "browser": target_id(ws_path), "pid": os.getpid(),
+            }, sort_keys=True) + "\n")
+    return path
 
 
 # The directory a refused run leaves its frames in, and the note beside them. See `keep_refused`
@@ -653,13 +748,34 @@ class Session:
             fh.write(self.screenshot())
         _PENDING.append((stage, dest))
 
-    def publish(self):
+    def write_receipt_for(self, fixture, published):
+        """The run's own list of what it published. See the receipt block above `Session`."""
+        return write_receipt(fixture, published,
+                             ws_path=getattr(self._ws, "path", "") or "")
+
+    def publish(self, fixture=None):
         """Copy every staged capture to its final path. Only ever called once the last check on
-        the last page has passed."""
+        the last page has passed.
+
+        `fixture` names the fixture these frames are evidence about, and it is what makes the run
+        certifiable: the receipt written here is the only input that lets `manifest.py record` date
+        a frame whose pixels are older than its page (#302). A run that does not name its fixture
+        publishes frames it cannot later account for, and the recorder will refuse them -- so say
+        which fixture this is, in the one word the setup script already uses.
+        """
+        staged = []
         for stage, dest in _PENDING:
             os.makedirs(op.dirname(dest), exist_ok=True)
             with open(stage, "rb") as src:
                 data = src.read()
+            staged.append((stage, dest, data))
+        if fixture:
+            self.write_receipt_for(fixture, [(dest, data) for _, dest, data in staged])
+        else:
+            print(f"note: this run published {len(staged)} frame(s) without naming its fixture, so "
+                  f"it wrote no {RECEIPT} and `manifest.py record` will refuse to re-date any of "
+                  f"them (#302). Pass the fixture to publish().", file=sys.stderr)
+        for stage, dest, data in staged:
             with open(dest, "wb") as out:
                 out.write(data)
             os.remove(stage)
