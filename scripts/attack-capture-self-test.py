@@ -92,12 +92,14 @@ PYTHON = sys.executable or "python3"
 # The two sentences `self_test_verdict` ends with, and the third it ends with when a `return`
 # truncated the run. `green` is the only one that means "the guard believes 81 rules hold"; a run
 # that exits 0 without printing it has reported nothing, which is its own state (`silent`) and not a
-# variant of green -- the whole content of #118. The optional tail on the failure line is the canary
-# count `D-0080` adds, so that a run whose only problem is a tripped probe cannot read as "0 of 81
-# rules failed"; it is optional because a run with quiet canaries keeps the shape it has had since
-# #297, and this pattern is a pin on the shape, not on the arithmetic.
+# variant of green -- the whole content of #118. The optional tail on the failure line is the
+# self-check count `D-0080` added for the canaries and `D-0081` extended to the probe harness, so
+# that a run whose only problem is a tripped check cannot read as "0 of 81 rules failed"; it is
+# optional because a run with every check quiet keeps the shape it has had since #297, and this
+# pattern is a pin on the shape, not on the arithmetic.
 GREEN_SUMMARY = re.compile(r"^capture self-test: \d+ refusal rules hold\b")
-FAILED_SUMMARY = re.compile(r"^capture self-test: \d+ of \d+ rules failed(, \d+ canary trip\(s\))?$")
+FAILED_SUMMARY = re.compile(r"^capture self-test: \d+ of \d+ rules failed"
+                            r"(, \d+ self-check trip\(s\))?$")
 RAN_SUMMARY = re.compile(r"^capture self-test: \d+ rules ran, want \d+")
 
 CAUGHT, HOLE, GREEN = "caught", "hole", "green"
@@ -135,13 +137,18 @@ DOCUMENTED_HOLES = {
         "from `self_test()`; switch off `if probed != len(registry)`, `if not reported`, `if arms != 4`, "
         "`if shapes != 4`, `if not applied`, `if not restored`, or arm 4's table-coverage witness; or satisfy a "
         "witness with a constant instead of driving the function it claims to drive. Same floor as "
-        "the verdict's `if bad:` and the canary pair, and the same answer: listed. What would close "
-        "the first of them -- the only one that costs the whole guard -- is a probe tally the verdict "
-        "is HANDED as a third argument rather than a list `self_test()` chooses whether to fill; "
-        "nothing smaller does, because every channel out of `self_test()` is a value it decides to "
-        "put there. The mutations the arms DO catch are rows above: hollowing `_apply_probe`, making "
-        "an undo not undo, dropping a verdict shape, and stopping `rule()` registering its rules all "
-        "come back CAUGHT.",
+        "the verdict's `if bad:` and the canary pair, and the same answer: listed. The remedy this "
+        "class named when it was written -- "
+        "\"a probe tally the verdict is HANDED as a third argument rather than a list `self_test()` "
+        "chooses whether to fill\" -- exists now (`D-0080` handed the verdict a third argument, "
+        "`D-0081` counted `PROBE:` findings into it), and it is not a remedy: measured on the merged "
+        "tree, the patch that replaces the `_rule_probes_are_live(registry, ran, bad)` call with "
+        "`pass` still prints `capture self-test: 81 refusal rules hold` at exit 0, because the tally "
+        "is 0 precisely where the thing that would have filled it used to be. Nothing inside "
+        "`self_test()` closes this, for the reason already given: every channel out of it is a value "
+        "it decides to put there. The mutations the arms DO catch are rows above: hollowing "
+        "`_apply_probe`, making an undo not undo, dropping a verdict shape, and stopping `rule()` "
+        "registering its rules all come back CAUGHT.",
     "the canary pair's own comparison is unguarded":
         "`if counts != want_counts or len(probe_bad) != want_problems:` is the only sentence proving "
         "`rule()` is not hollow, and it sits one level above the pair it reads: switched off, the "

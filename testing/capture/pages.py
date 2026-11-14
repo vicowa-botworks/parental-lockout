@@ -5418,10 +5418,19 @@ def self_test():
     # table would need the table to be broken first.
     _rule_probes_are_live(registry, ran, bad)
 
-    return ran, bad, canaries
+    # Every check in this run that is about the machinery rather than a driver is counted here,
+    # because none of it is in `ran` and `EXPECTED_RULES` does not contain it: the canaries count
+    # themselves where they trip, and a harness finding carries the `PROBE:` tag the arm that raises
+    # it writes -- a label at the site, which is what makes this a count rather than the subtraction
+    # D-0080 refused. Deleting the call above is still silent, and no tally inside this function can
+    # close it: the number is 0 precisely because the thing that would have filled it is gone. That
+    # is the floor `a probe-harness arm's own comparison is unguarded` lists, and D-0081 measured it
+    # rather than assuming the tally fixed it.
+    self_checks = canaries + sum(1 for p in bad if p.startswith(f"{PROBE}:"))
+    return ran, bad, self_checks
 
 
-def self_test_verdict(ran, bad, canaries):
+def self_test_verdict(ran, bad, self_checks):
     """Turn what self_test() returned into an exit code, outside the code whose reach it measures.
 
     The count check lives here rather than at the tail of self_test() for the reason mutate.py
@@ -5429,10 +5438,13 @@ def self_test_verdict(ran, bad, canaries):
     both lists are already complete by then, so a reach check placed after them cannot see the
     block that never ran.
 
-    `canaries` comes back as a number of its own rather than being folded into `len(bad) - failed`,
-    because that arithmetic is wrong twice over: a rule may append more than one problem, so the
-    difference is not a count of canaries, and the two probes are not claims about a driver, so
-    counting them as rules would make the denominator lie in the other direction. D-0080.
+    `self_checks` is how many checks ran that are NOT claims about a driver -- the two canaries and
+    every finding the probe harness raises -- and none of them is in `ran`, so none of them appears
+    in the first number of the failing line. It comes back as a number of its own rather than being
+    folded into `len(bad) - failed`, because that arithmetic is wrong twice over: a rule may append
+    more than one problem, so the difference is not a count of anything, and counting these as rules
+    would make the denominator lie in the other direction. D-0080 for the canaries, D-0081 for the
+    harness findings the merge with D-0076 added.
     """
     if len(ran) != EXPECTED_RULES:
         print(f"capture self-test: {len(ran)} rules ran, want {EXPECTED_RULES} "
@@ -5441,7 +5453,7 @@ def self_test_verdict(ran, bad, canaries):
     if bad:
         for p in bad:
             print(f"  capture self-test: {p}", file=sys.stderr)
-        tail = f", {canaries} canary trip(s)" if canaries else ""
+        tail = f", {self_checks} self-check trip(s)" if self_checks else ""
         print(f"capture self-test: {len([n for n, k in ran if k])} of {EXPECTED_RULES} "
               f"rules failed{tail}", file=sys.stderr)
         return 1
