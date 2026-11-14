@@ -339,6 +339,115 @@ def refusal_reason(exc):
     return str(exc) if isinstance(exc, SystemExit) else f"{type(exc).__name__}: {exc}"
 
 
+def tell(message):
+    """One operator-facing sentence, written on whichever stream still takes writes.
+
+    Every other print in this package can raise, and #317 measures what that costs: a refusal whose
+    report dies in a handler that has nothing below it escapes `main()` as a traceback, and Python's
+    exit 1 for an uncaught exception is the same code the refusal was supposed to produce -- so the
+    run looks like the refusal it never finished reporting.
+
+    That makes the sentence which says "a report died" the one sentence that must not be able to die
+    with it. It goes to stderr first, because that is where this package keeps its refusals, and to
+    stdout when stderr has stopped taking writes -- the operator's other channel, not a private log.
+    Silence is only the last resort, once both have refused. The fallback marks itself and names the
+    stream that failed, because a sentence that changes stream without saying so is how a truncated
+    transcript reads as a complete one.
+
+    Whether it landed is nobody's to report: there is no third stream left to report it to. That is
+    also why this is used for the guard's own sentence and NOT for the refusals themselves -- an
+    ordinary `report_refusal` that dies is a finding #317 wants *stated*, not absorbed, and only a
+    sentence with nothing beneath it is allowed to be swallowed.
+    """
+    try:
+        print(message, file=sys.stderr, flush=True)
+        return True
+    except (Exception, SystemExit) as exc:  # a dead stderr is the case, not a bug in this line
+        try:
+            print(f"{message}\n  (stderr refused the line above: {refusal_reason(exc)}. It is on "
+                  "stdout because there is nothing left below it and a missing sentence must not "
+                  "become a silent one.)", file=sys.stdout, flush=True)
+            return True
+        except (Exception, SystemExit):
+            return False
+
+
+def guarded_disposal(mode, out, action):
+    """Run one refusal disposal so a report that dies costs the refusal, not the run.
+
+    `D-0065` gave the two single-frame drivers a once-flag, and it does its job where there is a
+    second handler to misread a dead report as a second refusal. It cannot reach the arm that IS the
+    disposal -- the outer handler of `lock.py` and `testlock.py`, and each of the sweep's three
+    sibling arms -- because below a raise there is only `main()`. #317 measures both: the fixture arm
+    of each single-frame driver escapes as `OSError: [Errno 9] the report's own print died` at both of
+    its death points, and the sweep's escape takes the exit code, the note, every frame, and every
+    page that had not been photographed yet.
+
+    So the disposal is wrapped where it is entered and a raise inside it becomes a returned reason.
+    The replacement is not a quieter print: the guard says what died, reads the disk to say how much
+    of the disposal actually landed, and leaves the caller in charge of the exit code -- the same
+    division `report_refusal` was reshaped around (#304). `SingleRefusal` still decides *how many
+    times* a refusal is disposed of; this decides what happens when one disposal does not finish.
+
+    Measured 13 Nov on `origin/main` at `9d15457`, three death points, one refusal at both viewports
+    of a 6-page x 2-viewport sweep, against the same sweep with a healthy sink (12 of 12 measurements,
+    2 frames, `REFUSED.txt` with both lines, exit 1):
+
+      * the `REFUSED:` headline: 6 of 12 measurements, 0 frames, no `REFUSED.txt`, a 0-byte transcript;
+      * the pointer sentence after the frame lands: 6 of 12, 1 frame, no `REFUSED.txt`, 78 bytes;
+      * the epilogue after the note lands: 12 of 12, 2 frames, the note, 558 bytes and BOTH count
+        sentences gone.
+
+    Every one of them exited 1 -- `RAISED OSError: [Errno 9] the report's own print died` -- which is
+    the code a finished refusal prints, and the reason the guard is entered at all three.
+
+    The sentence is read off the disk rather than off a flag, for the reason `SingleRefusal.refuse`
+    gives for the same choice: a disposal that died in its first print never wrote `REFUSED.txt`, and
+    assuring the operator that a note exists which does not is the invention that sends the next pair
+    of hands looking for a file that was never written.
+
+    Returns `(value, died)` -- what `action` returned plus None, or None plus the reason when it did
+    not finish. A caller that keeps something from the return (`keep_refused`'s frame list) has to
+    read None as "nothing was kept", which is also the truth on that path.
+
+    `action` takes no arguments, which is why every call site below hands a lambda rather than the
+    verb and its arguments: forwarding them would put the caller's keyword arguments in the same call
+    as this function's own `mode` and `out`, and `guarded_disposal(mode, out, keep_refused, keep,
+    note=note, out=out)` is a `TypeError: got multiple values for argument 'out'` measured on the
+    first run of this code -- a guard that dies on its own call signature is the defect it was
+    written to close.
+    """
+    try:
+        return action(), None
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 -- the refusal outranks its own report
+        reason = refusal_reason(exc)
+        keep = refused_dir(mode)
+        note = op.join(keep, REFUSED_NOTE)
+        try:
+            frames = [f for f in os.listdir(keep) if f.endswith(".png")] if op.isdir(keep) else []
+        except OSError:
+            # The drawer is what this sentence describes, not what it depends on: a directory that
+            # cannot be listed is reported as unreadable rather than killing the report about the
+            # report that just died.
+            frames = None
+        if op.isfile(note):
+            told = (f"{len(frames)} frame(s) beside it" if frames else "no frame beside it")
+            tell(f"  the report about this refusal raised ({reason}) part way through, so part of "
+                 f"what it had to say never printed. {note} is there with the refusals written "
+                 f"before it died and {told}; nothing was written to {out}. The page's own refusal "
+                 "stands -- this is its sentence failing, not the page refusing again.")
+        else:
+            frames_part = (f"{len(frames)} frame(s) are in {keep}" if frames else
+                           f"{keep} holds no frame" if frames == [] else
+                           f"{keep} could not be listed")
+            tell(f"  the report about this refusal raised ({reason}) before {REFUSED_NOTE} was "
+                 f"written, so this refusal has no note of its own; it will not be retried on a "
+                 f"stream that has already refused one write. {frames_part}, and nothing was "
+                 f"written to {out}. The refusal happened; only its report died, and the count "
+                 "this run prints at the end says so.")
+        return None, reason
+
+
 class SingleRefusal:
     """One disposal per refusal for a driver that photographs one page, decided in one place.
 
@@ -403,6 +512,28 @@ class SingleRefusal:
             return None
         self.disposed = True
         return refuse_single_shot(cap, self.mode, self.out, self.name, self.frame, why)
+
+    def refuse_guarded(self, cap, why):
+        """The arm with nothing beneath it: refuse once, and let `main()` still return 1.
+
+        `refuse` is the nested arm's verb and stays able to raise on purpose. That raise is what
+        reaches the handler above and gets read as a second refusal, and the suppression living there
+        is #304's whole fix -- wrapping the nested call would retire the mechanism that ticket asked
+        for and the rule that keeps it honest.
+
+        `refuse_guarded` is for the arm where the same raise is the last thing the process does before
+        an uncaught traceback: `lock.py`'s and `testlock.py`'s outer handler, which is the only arm a
+        fixture refusal ever reaches, and the only arm left standing when the nested disposal is what
+        died. #317 measures it at both death points on both drivers as
+        `main() raised OSError: [Errno 9] the report's own print died`, with `--out` intact and
+        nothing more
+        for the operator to read. `lock.py`'s own comment on the nested arm says "a traceback is not
+        an answer; a refusal is"; this is what makes that true of the outer one too.
+
+        Returns the reason the report died, or None when it did not, so a caller with a count of its
+        own can say a refusal went unreported instead of printing a fit count over it.
+        """
+        return guarded_disposal(self.mode, self.out, lambda: self.refuse(cap, why))[1]
 
 
 def fixture(name):

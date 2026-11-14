@@ -266,8 +266,12 @@ def main():
         # The fixture refused before there was a browser to photograph: no `lock-setup.sh` has run,
         # no daemon binary, a port somebody else is holding. The refusal and the stale-file sentence
         # are still owed to the operator, and so is the note; there is simply no page to look at. And
-        # when the inner disposal is what raised, this is the arm that sees it -- and writes nothing.
-        disposal.refuse(None, cdp.refusal_reason(exc))
+        # when the inner disposal is what raised, this is the arm that sees it -- which is why it
+        # calls the GUARDED verb. #317 measures the unguarded one: this arm is the disposal, so a
+        # report that dies here has nothing left beneath it, and it escaped `main()` as
+        # `OSError: [Errno 9] the report's own print died` at both of its death points -- an exit 1
+        # that reads as a refusal while the note, the frames and the last sentence are all missing.
+        disposal.refuse_guarded(None, cdp.refusal_reason(exc))
     # Every refusal lands here and the exit code is decided once, on the outside. It used to come
     # from the refusal helper raising, which also made the disposal on the line after every call to
     # it dead code -- and a disposal that never ran is how a refused run came to destroy the only

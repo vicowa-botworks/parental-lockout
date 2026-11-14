@@ -233,8 +233,10 @@ def main():
     except (Exception, SystemExit) as exc:
         # The probe fixture refused before a browser existed -- no `testlock-setup.sh`, no binary.
         # And the arm that sees a disposal raise on its own report, which it must not answer with a
-        # second refusal.
-        disposal.refuse(None, cdp.refusal_reason(exc))
+        # second refusal -- which is why it takes the GUARDED verb, the same one `lock.py` takes for
+        # the same measured reason (#317): this arm is the disposal, so an unguarded report that dies
+        # here leaves nothing beneath it but a traceback exiting 1 exactly like a refusal.
+        disposal.refuse_guarded(None, cdp.refusal_reason(exc))
     # One explicit 1, outside both handlers, exactly as in lock.py: reaching the end of this function
     # means a refusal happened, and the keeping has already run beside the live browser.
     return 1
