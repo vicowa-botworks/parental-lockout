@@ -1417,3 +1417,85 @@ That is the price of the second half of this
 task: once this has survived a real queue, `factory/` moves to a shared location and each repository
 keeps only its `.opencode/opencode.jsonc` and `DECISIONS.md`. If a line here ever needs this
 repository's name to work, that is a defect in it, not a convenience.
+
+## A citation in a decision log carries its own anchor
+
+`DECISIONS.md` and `factory/DECISIONS.md` hold 382 backticked `path:line` citations. A coordinate is how
+an entry says *what it measured*, so the log is re-runnable: `python3 -c "..."` at
+`triage.sh:122`, the guard at `check-decisions.py:3178`. A coordinate is also the one part of an entry a
+merge can invalidate without touching the entry. Merging `origin/main` into `issue-310` added lines to
+files the other side cited, and two of `H-0139`'s pointers moved out from under their own sentences. The
+judgement in that entry was right; only the pointer rotted, and nothing in `make verify` could see it.
+
+So the citation carries its own evidence. A citation written with a quoted fragment is checked against
+the tree being gated:
+
+```
+`AGENTS.md:46` "naming what is owed, and stop"
+```
+
+The fragment must be at least 16 characters, inside double quotes, with nothing between it and the
+closing backtick but spaces. It has to be found on the cited line, or within the cited range
+(`factory/common.sh:224-235`): no window of tolerance, because a pointer wrong by three lines still
+lands on the wrong sentence, and a check that passes at ±5 is a check that reports drift it cannot name.
+
+Shapes that are understood and are not the same claim:
+
+| written | meaning |
+|---|---|
+| `factory/common.sh:235` | a path, looked up exactly |
+| `./DECISIONS.md:1847` | the root's copy — `./` is root-relative and is never matched by basename |
+| `schedule.go:171` | a basename, allowed only while exactly one file answers to it |
+| `` `README.md:588` and the table at `:661-662` `` | a bare `:NNN` inherits the file named earlier **on the same line** |
+| `origin/main:factory/selftest.sh:4120` | names the revision it was read at, so it owes no anchor and is not checked here |
+| `pr:209`, `unclaimed:263`, `STATE_PROPS:1040` | a triage `class:PR` pair and a symbol: not citations, because the left half names no file |
+
+**It is judged against the tree, never against the revision that wrote it.** That is the load-bearing
+choice, and #318's own option 2 had it the other way. `AGENTS.md:38` was *correct* at `5be86e5`, the
+revision `H-0139` measured, and wrong at `e41ce80`, the merge. Resolving at the cited revision therefore
+passes the exact class of failure the issue was filed about, and refuses only entries that were false the
+day they were written. It also needs git: `gate_reads_no_refs` in `factory/selftest.sh` refuses this gate
+any git subcommand but `cat-file`, because a verdict that changes between a branch head, a merge preview
+and CI reads as flakiness and gets re-run until it agrees. The gate reads the files in front of it and
+answers the same question in every checkout.
+
+**What cannot be checked is counted, and the count may only fall.** 378 of those citations predate this
+rule and carry no anchor; that number is `POINTER_DEBT` in `scripts/check-decisions.py`. Above it the run
+is refused, and so is a run that measures *below* it — an unlowered number is a ratchet with the pawl
+filed off, and the next unanchored citation hides in the slack. A citation absent from the tree, past its
+end, or ambiguous across two files is refused outright rather than grandfathered: 37 were made resolvable
+by writing the path, and folding that class into the baseline would have hidden 37 dead pointers inside
+378 with the headline green.
+
+**The floor.** `POINTER_DEBT` is a number about a corpus, so it is a statement only about a tree whose
+logs are that corpus. `POINTER_DEBT_AT` records how many entries the two logs held when it was measured,
+and below that size the number is reported as not judged rather than applied. Measured, not designed:
+`factory/selftest.sh`'s `gate_verdict_off_refs` leg copies this script into a synthetic two-entry
+repository to prove the verdict is a reading of files and not of the ref store, and the first full run
+after this rule landed answered that leg with *"the decision logs now hold 0 citations that owe an anchor,
+below the recorded debt of 378: pay it down"* — a constant from this repository's logs refusing a
+repository that has no such logs, in a checkout where the rule under test was someone else's. What that
+costs: a run whose logs hold fewer entries escapes the ratchet, so deleting entries from a log is the one
+way to move the floor. It is visible in a diff, the logs are append-only, and the refusal that is about a
+pointer rather than a count — an anchored citation whose text is not on the line — has no floor at all.
+
+Two findings came from the tool being wrong rather than the log, and both are the hazard:
+
+- A first census took the *first alphabetical* candidate for an ambiguous basename. `DECISIONS.md:3178`,
+  cited inside `factory/DECISIONS.md`, was measured against the root log — 2621 lines at that revision, so
+  it looked past EOF — when the entry means its own file, which held 3531 lines and resolves. The
+  "citation false the day it was written" finding was an artifact of the ambiguity, produced inside the
+  session that was fixing it. The same probe reported `README.md:588` as past EOF; the entry cites
+  `testing/capture/README.md`, 847 lines.
+- The rule refused the disambiguation its own message recommended. `./DECISIONS.md:1847` was stripped to
+  `DECISIONS.md`, matched by basename, and answered "two files". Advice that does not work is worse than
+  none: the reader follows it and cannot tell what broke. `./` is now looked up as a path and nothing else,
+  pinned by a self-test case.
+
+Re-derive any of it:
+
+```
+python3 scripts/check-decisions.py                      # the counts, in the refusal-proof shape
+python3 scripts/check-decisions.py --citations          # what the debt is made of, by target file
+python3 scripts/check-decisions.py --citations AGENTS.md # every pointer aimed at one file: ask BEFORE editing it
+```
