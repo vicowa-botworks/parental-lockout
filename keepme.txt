@@ -1,0 +1,4 @@
+base
+ours-line
+theirs-line
+RESOLVED BY HAND
