@@ -253,6 +253,12 @@ FACTORY_HALT_NOTICE_AFTER=${FACTORY_HALT_NOTICE_AFTER:-3600}
 # grandchild holding the cgroup while the timer read `active`) is.
 FACTORY_STALL_SECS=${FACTORY_STALL_SECS:-3600}
 
+# Consecutive activations that reported the loop behind its trunk and could not repair it before
+# `factory_verdict` stops calling the pass IDLE or WORKING and calls it STALE (#342 demand 3).
+# Three, the number the issue asked for: one refusal can be a tick that died mid-edit, two can be
+# the same work, three is a state nobody is going to fix by accident. 13 Nov counted 92.
+FACTORY_STALE_ESCALATE=${FACTORY_STALE_ESCALATE:-3}
+
 # The timer this supervisor is triggered by, named rather than derived: `--status` has to quote what
 # systemd will do next, and the unit's name is the one fact the script cannot read out of its own
 # state -- it is decided by whoever ran `install-timer.sh`.
@@ -355,6 +361,17 @@ FACTORY_UNITS_DIR=${FACTORY_UNITS_DIR:-}
 # file: shellcheck analyses common.sh alone, so a constant that both consumers need looks dead here.
 # The alternative -- duplicating the 8 in each -- is the drift this constant exists to prevent.
 FACTORY_EXIT_HALT=8
+# The exit code a pass leaves behind when it fast-forwarded the tree it runs from (#342). Like the
+# halt's 8 it is a code the machine reads: `install-timer.sh` renders it into `SuccessExitStatus=`
+# beside the halt's, because an activation that repaired the loop and exited on purpose is a
+# SUCCESSFUL activation -- without the entry systemd logs `Failed with result 'exit-code'` every
+# time the loop updates itself, which is the false-crash class #254 fixed for 8. Unlike the halt
+# it demands nothing of anyone: the timer's `OnUnitInactiveSec=` arms the next activation seconds
+# later, and that one reads the new code. The pass must NOT continue in place after the merge --
+# bash reads a running script incrementally, which is #249/#260's own documented reason for never
+# moving the tree under a running pass.
+# shellcheck disable=SC2034  # read by factory.sh and install-timer.sh, both of which source this file
+FACTORY_EXIT_FFD=9
 DRY_RUN=${DRY_RUN:-0}
 
 # --------------------------------------------------------------------------- directories
@@ -920,13 +937,30 @@ EOF
 # It reads local state only -- a marker, a file, one systemctl query -- because the times it matters
 # most are the times GitHub may not be reachable either.
 factory_verdict() {
-	local tick pass
+	local tick pass streak
 	if factory_halted; then
 		printf 'HALTED %s\n' "$(factory_halt_report)"
 		return 0
 	fi
 	tick=$(factory_journal_age 'TICK-START ')
 	pass=$(factory_file_age "$FACTORY_LOG/supervisor.log")
+	# STALE outranks WORKING and IDLE (#342 demand 3). The ordering is the whole demand: 13 Nov had
+	# 92 activations journaling `SUPERVISOR-STALE` while `--status` read IDLE and `SUPERVISOR-STALE`
+	# itself had printed 92 times — a per-activation log line alone does not escalate, because nobody
+	# watches a log and everybody reads a verdict. A healthy loop running a tree its own repair has
+	# refused to move for FACTORY_STALE_ESCALATE consecutive activations is a defective loop, and the
+	# verdict is the one line that says so to `--status` and to any watcher. The streak is written by
+	# `factory_supervisor_repair` (same pass, before this read), and only by activations that actually
+	# tried and refused — a loop whose timer is dead has no streak and still reads STALLED, the true
+	# cause. Unknown streak (`?`) never escalates: a failed read is not evidence of the defect (#228
+	# polarity), and STALLED/IDLE/WORKING already answer the question the streak does not.
+	streak=$(factory_stale_streak_get)
+	if [ "$streak" != '0' ] && [ "$streak" != '?' ] &&
+		[ "$streak" -ge "$FACTORY_STALE_ESCALATE" ] 2>/dev/null; then
+		printf 'STALE the tree this loop runs from has been behind its trunk for %s consecutive activations and the repair is refusing; see SUPERVISOR-FF-REFUSED in %s\n' \
+			"$streak" "$FACTORY_LOG/supervisor.log"
+		return 0
+	fi
 	if [ "$tick" -le "$FACTORY_STALL_SECS" ]; then
 		printf 'WORKING last tick started %s ago\n' "$(factory_age_human "$tick")"
 	elif [ "$pass" -le "$FACTORY_STALL_SECS" ]; then
@@ -2514,7 +2548,19 @@ EOF
 		printf 'SUPERVISOR-UNKNOWN git could not read %s, so the code this pass is running is not known\n' "$tree"
 		return 0
 	fi
-	printf 'SUPERVISOR-AT %s dirty=%s\n' "$sha" "$dirty"
+	printf 'SUPERVISOR-AT %s dirty=%s' "$sha" "$dirty"
+	# `main=<sha> behind=<n>` (#342 demand 4). Before this the pair a reader needed was split across
+	# two lines that only exist together when the tree is BEHIND -- a current tree printed a bare sha,
+	# and #260's `UNIT-DIVERGED` (which tree the timer execs) had no activation-side witness of WHICH
+	# revision that tree was against the trunk. One line, machine-readable, printed on every pass:
+	# the case where behind=0 is exactly the case a watcher wants to see, because it is the only one
+	# that proves the repair ran. `main=?` when the base ref cannot be resolved in this checkout (the
+	# exit-3 tree), never a swallowed error printed as a sha.
+	local base_sha='?'
+	if [ "$behind" != '?' ]; then
+		base_sha=$(git -C "$tree" rev-parse --short "$base" 2>/dev/null) || base_sha='?'
+	fi
+	printf ' main=%s behind=%s\n' "$base_sha" "$behind"
 	if [ "$behind" = '?' ]; then
 		printf 'SUPERVISOR-NOBASE %s cannot be resolved in %s, so the loop cannot say whether it is running merged code\n' \
 			"$base" "$tree"
@@ -3178,4 +3224,216 @@ run_action() {
 		log_event "FAILED ($rc) $*"
 		return 1
 	fi
+}
+
+# ------------------------------------------- repairing a stale supervisor tree (#342)
+#
+# #260 taught the pass to SAY which tree it execs and how far that tree trails the trunk; #252 made
+# the staleness loud. What nobody wrote was the act, and the measured cost of that gap is the line
+# count of `SUPERVISOR-STALE` in the journal on 13 Nov: 92 activations, while `origin/main` ran 38
+# commits ahead of the code doing the triaging — six of the 38 touching the harness, five of them
+# executable code the running pass would have used (`common.sh`, `factory.sh`, `next-decision-id.sh`,
+# `selftest.sh`, `triage.sh`). The loop spent 12–13 Nov triaging, allocating decision ids and
+# halting with pre-#320/#330 code while the fixes for exactly that behaviour sat merged. A guard
+# that only speaks is a guard whose finding is a queue for a human who is not there: in an
+# unattended loop the only actor able to fix the state IS the loop, and the instant it holds the
+# lock, has triaged nothing, and has read its own tree clean (`dirty=0` on the same read that
+# produced the finding) is the instant the fix is safe.
+#
+# What "safe" means here is decidable from refs, and all five conditions are checked at that instant
+# against that tree — never inferred from the guard's earlier read:
+#
+#   1. the tree is this unit's `ExecStart` tree (`factory_installed_tree`). Repairing a tree the
+#      timer does not exec is #260's finding wearing a new hat, and it is the condition that makes
+#      the whole act meaningful rather than cosmetic;
+#   2. no dirt, counted by `factory_tree_dirt` — the halt's own content read (#228), not
+#      `git status --porcelain`, because a stale stat cache answers CLEAN for real work and this
+#      verdict MOVES the tree instead of merely halting on it;
+#   3. `behind > 0` and `ahead == 0` — a pure descendant. A fork gets a refusal naming its own
+#      count, because `merge --ff-only` on divergent history is a command git refuses, and the
+#      guard already prints `SUPERVISOR-FORKED` for it;
+#   4. the base ref resolves in this tree;
+#   5. `git merge --ff-only` itself succeeds — the last word is git's, not the arithmetic's.
+#
+# Never merge, never rebase, never stash: a divergent or dirty tree is refused with the condition
+# that failed, and #249's quarantine keeps sole ownership of dirty trees. This path competes with
+# nothing because it acts only where the halt would not act.
+#
+# On success the CALLER exits with `FACTORY_EXIT_FFD` rather than continuing: bash reads a running
+# script incrementally, so a pass that merged its own tree and carried on executing is running the
+# bytes of the commit it just replaced — the exact hazard #249/#260 document against moving a tree
+# mid-pass. Exiting is the half that keeps the timer's ledger straight: a normal rc 0 would count as
+# "the pass completed on this code", which is false, while 9 names a pass that moved the code out
+# from under itself on purpose, is listed in the unit's `SuccessExitStatus` so systemd still calls
+# the activation a success, and is followed in seconds by `OnUnitInactiveSec=` — the next activation
+# reads the new scripts. There is deliberately no re-exec from inside: it would break the manual
+# `--once` run (no timer to catch it) to buy nothing the timer does not already deliver.
+
+# The streak: activations that found the tree behind and refused to move it. Ledger-backed like
+# every other timestamp with consequences, and it is the counter `factory_verdict` escalates on —
+# 92 identical `SUPERVISOR-STALE` lines are the measurement that a per-activation line alone is
+# background noise. Bumped by the refusals, cleared by a current tree and by a completed repair,
+# never touched by a dry run (a rehearsal that armed the escalation would tell `--status` the loop
+# is defective because somebody typed `--dry-run`). An unreadable ledger answers `?`, and `?` is
+# never printed or compared as a number — #228 polarity again.
+factory_stale_streak_get() {
+	local v
+	v=$(factory_ledger_get supervisor stale-streak)
+	if [ -z "$v" ]; then
+		printf '0\n'
+		return 0
+	fi
+	printf '%s\n' "$v"
+}
+
+factory_stale_streak_set() { # <n> -> stamp the streak; dry-run writes nothing
+	factory_ledger_set supervisor stale-streak "$1"
+}
+
+factory_stale_streak_bump() { # -> the new count; one line so a control can plant the reset
+	local n
+	n=$(factory_stale_streak_get)
+	case "$n" in
+	'' | *[!0-9]*) n=0 ;;
+	esac
+	n=$((n + 1))
+	factory_stale_streak_set "$n"
+	printf '%s\n' "$n"
+}
+
+# factory_supervisor_repair <tree> -> stdout: one journal line (empty when there is nothing to say)
+#   0  the tree moved to the trunk (`SUPERVISOR-FF` — the caller MUST exit FACTORY_EXIT_FFD)
+#   1  nothing to do: the tree is current, unreadable, or has no base ref. The guard's own lines
+#      (SUPERVISOR-STALE / -FORKED / -UNKNOWN / -NOBASE) are already journaled by
+#      `factory_supervisor_lines`; this function says nothing they said.
+#   3  behind but NOT safe to move (`SUPERVISOR-FF-REFUSED <condition>` — streak bumped)
+#
+# exit 1 covers "current" and "cannot judge" alike on purpose: both leave the queue's treatment of
+# this pass identical to yesterday's, and the sentence that distinguishes them is the guard's,
+# already on the wire. The caller acts on 0 and journals whatever line came back either way.
+factory_supervisor_repair() {
+	local tree=$1 rc=0 pos='' sha='' branch='' behind='' ahead='' dirty='' base='' base_sha=''
+	local installed='' inst_rc=0 dirt='' streak='' old8='' out=''
+	base=$(factory_supervisor_base)
+	base=${base#refs/remotes/}
+
+	# Condition 1 first: WHAT tree may be touched at all. A unit that is not installed (exit 1), not
+	# readable (4), or names something other than this harness (3) all mean "the tree this pass can
+	# prove the timer will exec does not exist as a fact", and repairing an unproven tree is the act
+	# #260 was filed against. No streak: without a installed unit the loop's staleness has no
+	# actor at all, and `UNIT-UNINSTALLED` is the line that says so.
+	installed=$(factory_installed_tree) || inst_rc=$?
+	if [ "$inst_rc" -ne 0 ]; then
+		return 1
+	fi
+	if [ "$installed" != "$tree" ]; then
+		printf 'SUPERVISOR-FF-REFUSED unit=other exec=%s -- this pass runs from %s, so moving it would not move what the timer execs (#342)\n' \
+			"$installed" "$tree"
+		streak=$(factory_stale_streak_bump)
+		return 3
+	fi
+
+	# The position is re-read HERE, against this tree, now — the guard's line was printed from the
+	# same reads minutes earlier at most, but this verdict moves files, so it asks its own question
+	# and refuses on `?` rather than acting on a field it could not resolve.
+	rc=0
+	pos=$(factory_supervisor_position "$tree") || rc=$?
+	IFS=$'\t' read -r sha branch behind ahead dirty <<EOF
+$pos
+EOF
+	if [ "$rc" -eq 2 ]; then
+		return 1
+	fi
+	if [ "$rc" -eq 3 ] || [ "$behind" = '?' ] || [ "$ahead" = '?' ]; then
+		printf 'SUPERVISOR-FF-REFUSED base=%s -- not resolvable in %s, so behind and ahead are unknown and an unknown is never moved (#342)\n' \
+			"$base" "$tree"
+		streak=$(factory_stale_streak_bump)
+		return 3
+	fi
+	# Both shas are needed by three arms (CLEARED prints the trunk even when it moves nothing), and
+	# a failure to read either one now means the tree state shifted between the position read and
+	# this one — refuse by returning 1, which says nothing and changes nothing.
+	old8=$(git -C "$tree" rev-parse --short HEAD 2>/dev/null) || return 1
+	base_sha=$(git -C "$tree" rev-parse --short "$base" 2>/dev/null) || return 1
+	if [ "$behind" = "0" ]; then
+		# Current: the streak is over, whatever it was. Reset here rather than at the FF because a
+		# tree may become current by a human's act too, and the verdict line must not keep shouting
+		# STALE at a loop that has been fixed by other hands. The line prints the streak it is
+		# retiring — read before the reset, because after it the number is gone.
+		local was
+		was=$(factory_stale_streak_get)
+		if [ "$was" != "0" ]; then
+			factory_stale_streak_set 0
+			printf 'SUPERVISOR-STALE-CLEARED streak=%s main=%s -- the tree is at the trunk again\n' \
+				"$was" "$base_sha"
+		fi
+		return 1
+	fi
+	if [ "$ahead" != "0" ]; then
+		printf 'SUPERVISOR-FF-REFUSED diverged ahead=%s -- %s holds %s %s the trunk does not have; this path never merges or rebases a fork (#342)\n' \
+			"$ahead" "$branch" "$ahead" "$(factory_plural "$ahead")"
+		streak=$(factory_stale_streak_bump)
+		return 3
+	fi
+
+	# Condition 2, and it is the halt's OWN read -- `factory_tree_dirt` counts staged, unstaged and
+	# untracked content, refreshes the stat cache first, and treats git's failure to answer as dirt.
+	# Not the `dirty=` field of the guard's line: that one informs; this one moves files. Read its
+	# contract from the function: rc 0 WITH a finding is dirt, rc 1 with empty output is clean
+	# (that is how the halt's caller reads it: `dirt=$(factory_tree_dirt) || dirt_rc=$?`, and the
+		# halt fires on rc 0 + non-empty), and rc 2 is a tree whose reads could not be trusted. Both
+		# non-clean arms refuse here: a refusal costs a pass, moving a tree on a wrong "clean" is the
+		# #228 asymmetry, and my first draft of this arm read rc 1 as the dirty answer and refused a
+		# fixture tree that had nothing in it — caught by the smoke test, pinned by a leg now.
+	local dirt_rc=0 dirt_n=''
+	dirt=$(factory_tree_dirt "$tree") || dirt_rc=$?
+	if [ "$dirt_rc" -ne 1 ] || [ -n "$dirt" ]; then
+		# `dirty=<n>` is #342 demand 2's token -- the count is what a watcher alerts on; the finding
+		# text that follows is what a human acts on, so the line carries both. Count CLAUSES, not
+		# `; ` separators: a finding's own text carries `; git said: ...`, and a path list is joined
+		# with `; ` inside a clause -- counting separators invents dirt that is not there.
+		if [ -n "$dirt" ]; then
+			dirt_n=$(printf '%s' "$dirt" |
+				awk '{t=$0; c=0;
+					while (match(t, /staged-but-uncommitted: |modified: |unmerged: |untracked: /)) {
+						c++; t=substr(t, RSTART+RLENGTH) }
+					print c}')
+			[ -n "$dirt_n" ] && [ "$dirt_n" -gt 0 ] || dirt_n='?'
+		else
+			dirt_n='?'
+		fi
+		printf 'SUPERVISOR-FF-REFUSED dirty=%s %s -- a tree with uncommitted work is #249'"'"'s to halt, not this path'"'"'s to move; nothing was stashed (#342)\n' \
+			"$dirt_n" "${dirt:-tree-unknown (dirt read exited $dirt_rc)}"
+		streak=$(factory_stale_streak_bump)
+		return 3
+	fi
+
+	if [ "$DRY_RUN" = "1" ]; then
+		# The rehearsal says what it declined to do and moves nothing. The refusal arms still call
+		# the bump here, and that is safe for the same reason the whole ledger is safe under
+		# --dry-run: `factory_ledger_set` writes nothing, so a rehearsal cannot arm the escalation.
+		printf 'SUPERVISOR-FF-DEFERRED dry-run %s -> %s commits=%s -- the repair is real code declined by --dry-run (#342)\n' \
+			"$old8" "$base_sha" "$behind"
+		return 1
+	fi
+
+	# Condition 5: git's own verdict, as the last word. `--ff-only` moves the branch to the base iff
+	# the base is a descendant; anything else it refuses without touching the working tree, and a
+	# refusal here (a fetch race moved the base mid-decision, a lock, an index hiccup) is a plain
+	# failure to repair — reported, streaked, and the pass continues on the code it started with,
+	# which is exactly yesterday's state and strictly safer than pretending otherwise.
+	if ! out=$(git -C "$tree" merge --ff-only "$base" 2>&1); then
+		printf 'SUPERVISOR-FF-FAILED %s -> %s -- git refused the fast-forward (%s); the pass continues on the code it started with (#342)\n' \
+			"$old8" "$base_sha" "$(printf '%s\n' "$out" | tail -n 1 | cut -c1-160)"
+		streak=$(factory_stale_streak_bump)
+		return 3
+	fi
+
+	# The repair landed. Count it as the end of the streak it belongs to, and say in the same line
+	# what the caller is about to do — leave without finishing — so a reader hunting for the pass
+	# that "did nothing" finds this one instead.
+	factory_stale_streak_set 0
+	printf 'SUPERVISOR-FF %s -> %s commits=%s exit=%s -- this activation ran on the old code and is exiting so the next one reads the new (#342)\n' \
+		"$old8" "$base_sha" "$behind" "$FACTORY_EXIT_FFD"
+	return 0
 }

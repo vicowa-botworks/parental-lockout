@@ -1408,6 +1408,27 @@ factory_body() {
 		log_event "$reap_line"
 	done < <(factory_reap_journal_lines)
 	factory_refresh_origin "$(factory_main_checkout)"
+	# The finding has teeth now (#342). `factory_supervisor_lines` printed SUPERVISOR-STALE 92 times
+	# while 38 merged commits, five of them harness code, sat inert -- the residual #260's report
+	# left open, because every other SUPERVISOR-* line describes state a human is expected to act
+	# on and THIS one describes state only this pass can act on, at the one moment it is safe: the
+	# lock is held, triage has not run, no tick exists, and the tree's own dirt and genealogy are
+	# re-read here rather than inherited from the guard's line. A repair that moved the tree means
+	# this activation must NOT continue -- bash reads a running script incrementally, so the rest of
+	# the pass would execute old bytes from a tree holding new ones. It exits 9, named in the unit's
+	# SuccessExitStatus by install-timer.sh the same way the halt's 8 is, and the timer's
+	# OnUnitInactiveSec= arms the activation that runs the merged code seconds later. The journal
+	# line itself says the pass is leaving, so nobody hunts for a pass that never ran.
+	# `repair_rc` and NOT the pass accumulator `rc`: a refusal answers 3 and "nothing to do" answers
+	# 1, and those are the REPAIR's verdicts, not the queue's. The first draft of this line wrote
+	# `|| rc=$?`, and the END of a perfectly healthy refused-repair pass read `END rc=1` — a normal
+	# activation journalling and exiting as a failure. Caught by the fixture run, pinned by a leg.
+	repair_rc=0
+	supervisor_repair_line=$(factory_supervisor_repair "$FACTORY_HARNESS") || repair_rc=$?
+	[ -n "$supervisor_repair_line" ] && log_event "$supervisor_repair_line"
+	if [ "$repair_rc" -eq 0 ]; then
+		return "$FACTORY_EXIT_FFD"
+	fi
 	if ! rows=$("$FACTORY_DIR/triage.sh"); then
 		log_event "TRIAGE-FAILED the queue could not be read; nothing was attempted"
 		return 3

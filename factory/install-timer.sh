@@ -355,7 +355,8 @@ render() {
 		-e "s#@REVIEWER@#$(sed_replacement "$FACTORY_REVIEWER")#g" \
 		-e "s#@REVIEWER_TEAM@#$(sed_replacement "$FACTORY_REVIEWER_TEAM")#g" \
 		-e "s#@AGENT@#$(sed_replacement "$FACTORY_AGENT")#g" \
-		-e "s#@HALT_EXIT@#$(sed_replacement "$FACTORY_EXIT_HALT")#g"
+		-e "s#@HALT_EXIT@#$(sed_replacement "$FACTORY_EXIT_HALT")#g" \
+		-e "s#@FFD_EXIT@#$(sed_replacement "$FACTORY_EXIT_FFD")#g"
 }
 
 service_unit=$(cat <<'UNIT' | render
@@ -449,7 +450,13 @@ TimeoutStartSec=@STOP@
 # repository sees, and when it is wrong it does not merely fail to help, it points away from the cause.
 # The reason and the resume command stay in the log line, which is where the halt's content belongs; the
 # unit's job is only to say whether the pass did what it was told.
-SuccessExitStatus=@HALT_EXIT@
+#
+# @FFD_EXIT@ joins the list for the same reason and the same measurement (#342): a pass that
+# fast-forwarded its own tree exits on purpose so the NEXT activation runs the merged code, and a
+# timer that logs `Failed with result 'exit-code'` every time the loop updates itself trains the
+# reader to ignore exactly the line they need. The act is journaled as `SUPERVISOR-FF` with the
+# old and new shas; the unit's job stays "did the pass do what it was told".
+SuccessExitStatus=@HALT_EXIT@ @FFD_EXIT@
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

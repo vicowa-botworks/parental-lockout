@@ -16302,6 +16302,390 @@ cv_leg_cmsg_empty() {
 claim_leg 'an empty range says there was nothing to read' cv_leg_cmsg_empty
 
 
+# ------------------------------------------------------ the pass repairs its own tree (#342)
+#
+# `SUPERVISOR-STALE` printed 92 times while the tree it described sat 38 commits behind, five of them
+# harness files: the guard named the condition every activation and nothing in the loop could act on
+# it (#342). The repair is `factory_supervisor_repair`, called once per activation in `factory_body`
+# after the origin refresh and before `triage.sh` -- the one window where moving the tree is safe,
+# because the lock is held, no tick exists, and the next activation is seconds away. A tree it moves
+# is a tree whose SCRIPTS it just replaced under its own feet -- bash reads a running file
+# incrementally -- so the repair's success exit is 9 (`FACTORY_EXIT_FFD`) and the activation leaves
+# immediately; every other answer (0=clean, 1=nothing to do, 3=refused) means this pass continues to
+# triage. The legs below drive the SHIPPED `factory.sh` end to end, because the finding is about the
+# shipped path, and the fixture answers GitHub with a shim that never opens a socket.
+#
+# Two measurements written before the legs, because both changed code on the way here:
+#  1. The first draft read `factory_tree_dirt` as "rc 0 is dirty", the way the halt's caller does NOT
+#     read it (`dirt=$(...) || dirt_rc=$?`; rc 1 + empty IS clean). A clean fixture tree was refused
+#     as dirty -- `SUPERVISOR-FF-REFUSED dirt-unknown` on a tree with nothing in it -- and the smoke
+#     run caught it. The condition is `[ dirt_rc -ne 1 ] || [ -n dirt ]`; a leg below plants a clean
+#     tree specifically so that regression cannot return quietly.
+#  2. The call site first read `|| rc=$?` against the pass accumulator `rc`, so a healthy pass that
+#     refused (rc 3) or found nothing (rc 1) journalled `END rc=1` and exited as a failure. The fix
+#     is `repair_rc`; the leg 'a refused repair still ends the pass clean' is its pin.
+ff_root=$work/ff
+
+ff_mk() { # ff_mk <name> -> fixture $ff_dir: origin.git, tree AT the shipped bytes, adv clone, unit
+	local d=$ff_root/$1
+	rm -rf "$d"
+	mkdir -p "$d/bin" "$d/units" "$d/log" "$d/ledger" "$d/run" "$d/trees" "$d/fixture" "$d/xdg"
+	git init -q --bare "$d/origin.git"
+	git -C "$d/origin.git" config user.email fixture@invalid
+	git -C "$d/origin.git" config user.name fixture
+	git init -q "$d/seed"
+	git -C "$d/seed" config user.email fixture@invalid
+	git -C "$d/seed" config user.name fixture
+	(
+		cd "$d/seed" || exit 1
+		printf '/factory/log/\n/factory/ledger/\n/factory/run/\n' >.gitignore
+		mkdir -p factory
+		# The shipped harness, byte-identical, or the legs test a copy of the box instead.
+		cp "$HERE/common.sh" "$HERE/factory.sh" "$HERE/triage.sh" \
+			"$HERE/escalation-label.sh" "$HERE/next-decision-id.sh" factory/
+		echo fixture >README.md
+		git add -A && git commit -qm 'A: harness at shipped bytes'
+		git branch -M main
+		git remote add origin "$d/origin.git"
+		git push -q origin main
+	)
+	git clone -q "$d/origin.git" "$d/tree" 2>/dev/null
+	git -C "$d/tree" config user.email fixture@invalid
+	git -C "$d/tree" config user.name fixture
+	git clone -q "$d/origin.git" "$d/adv" 2>/dev/null
+	git -C "$d/adv" config user.email fixture@invalid
+	git -C "$d/adv" config user.name fixture
+	git -C "$d/tree" checkout -q -B main origin/main
+	git -C "$d/adv" checkout -q -B main origin/main
+	# The unit the guard reads, naming THIS tree -- the #260 rule that the verdict is a read of the
+	# installed artifact, here so the repair can refuse a tree the timer does not exec.
+	printf '[Service]\nType=oneshot\nExecStart=%s/factory/factory.sh\n' "$d/tree" >"$d/units/ff.service"
+	# shims: gh answers the queue from $FF_FIX and NEVER reaches a socket; opencode records that a
+	# tick would have started and returns success; systemctl/loginctl are the pos-section pattern.
+	cat >"$d/bin/gh" <<'FFGH'
+#!/usr/bin/env bash
+# gh applies its own `--jq`; triage's row shape IS that expression's output, so the shim evaluates
+# it with jq rather than handing the raw payload back as one "row".
+gh_jq=''
+gh_args=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	'--jq') gh_jq=${2:-}
+		shift ;;
+	*) gh_args+=("$1") ;;
+	esac
+	shift
+done
+set -- ${gh_args[@]+"${gh_args[@]}"}
+case " $* " in *' auth status '*) exit 0 ;; esac
+gh_out=''
+case "${1:-}" in
+	'auth') exit 0 ;;
+	'api')
+		case "${2:-}" in
+		'graphql') gh_out=$(cat "$FF_FIX/graphql.json") ;;
+		'user') gh_out='{"login":"supervisor"}' ;;
+		*) gh_out='[]' ;;
+		esac
+		;;
+	'pr') gh_out='[]' ;;
+	'label') gh_out='[{"name":"bug"}]' ;;
+	'issue')
+		if [ "${FF_TICK:-0}" = 1 ]; then gh_out=$(cat "$FF_FIX/issues.json"); else gh_out='[]'; fi
+		;;
+	'repo') gh_out='example/repo' ;;
+	*)
+		printf 'ff-shim gh unhandled: %s\n' "$*" >>"$FF_FIX/unknown.log"
+		gh_out='[]'
+		;;
+esac
+if [ -n "$gh_jq" ]; then
+	printf '%s' "$gh_out" | jq -r "$gh_jq"
+else
+	printf '%s\n' "$gh_out"
+fi
+exit 0
+FFGH
+	printf '#!/usr/bin/env bash\nprintf "HIT\\n" >> "$FF_OC"\nexit 0\n' >"$d/bin/opencode"
+	printf '#!/usr/bin/env bash\nprintf "ff-shim systemctl %%s\\n" "$*"\nexit 0\n' >"$d/bin/systemctl"
+	printf '#!/usr/bin/env bash\nprintf "yes\\n"\nexit 0\n' >"$d/bin/loginctl"
+	for ff_tool in go gofmt make python3; do
+		printf '#!/usr/bin/env bash\nexit 0\n' >"$d/bin/$ff_tool"
+	done
+	chmod +x "$d/bin"/*
+	# empty queue; the tick scenario swaps `issues.json` in through FF_TICK=1 in the shim.
+	printf '{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false},"nodes":[]},"issues":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}\n' \
+		>"$d/fixture/graphql.json"
+	printf '[{"number":900,"title":"unit 900: the tree that would have ticked","updatedAt":"2026-11-14T00:00:00Z"}]\n' \
+		>"$d/fixture/issues.json"
+	ff_dir=$d
+	ff_a=$(git -C "$d/tree" rev-parse --short HEAD)
+}
+
+ff_advance() { # ff_advance <n> -- n commits on origin, outside factory/ so the tree's scripts stay shipped
+	local i d=$ff_dir
+	for i in $(seq 1 "$1"); do
+		(
+			cd "$d/adv" || exit 1
+			git pull -q origin main
+			echo "origin work $i" >>README.md
+			git commit -qam "origin $i"
+			git push -q origin main
+		) || return 1
+	done
+	git -C "$d/tree" fetch -q origin
+}
+
+ff_run() { # ff_run [factory.sh args...] -> $ff_rc, journal at $ff_dir/log/supervisor.log
+	: >"$ff_dir/log/supervisor.log"
+	ff_rc=0
+	env PATH="$ff_dir/bin:/usr/bin:/bin" \
+		FF_FIX="$ff_dir/fixture" FF_OC="$ff_dir/oc-hits.log" FF_TICK="${FF_TICK:-0}" \
+		FACTORY_DIR="$ff_dir/tree/factory" FACTORY_ROOT="$ff_dir/tree" FACTORY_HARNESS="$ff_dir/tree" \
+		FACTORY_REPO=example/repo FACTORY_REVIEWER=someone FACTORY_REVIEWER_TEAM=workers \
+		FACTORY_OPENCODE=opencode FACTORY_AGENT=factory \
+		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_RUN="$ff_dir/run" \
+		FACTORY_TREES="$ff_dir/trees" FACTORY_UNITS_DIR="$ff_dir/units" \
+		FACTORY_SERVICE_UNIT=ff.service FACTORY_BASE=main FACTORY_HALT="$ff_dir/HALT" \
+		FACTORY_BUDGET=120 FACTORY_MAX_TICKS=4 FACTORY_TICK_TIMEOUT=30 FACTORY_FETCH_TIMEOUT=10 \
+		timeout --signal=TERM --kill-after=5 120 \
+		bash "$ff_dir/tree/factory/factory.sh" --once "$@" >"$ff_dir/pass.out" 2>&1 || ff_rc=$?
+}
+
+ff_streak() { cat "$ff_dir/ledger/supervisor.stale-streak" 2>/dev/null || printf 'none'; }
+ff_verdict_here() {
+	(
+		# shellcheck disable=SC2034  # the verdict reads the ledger through factory_ledger_get, which lives in the sourced common.sh
+		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_HALT="$ff_dir/HALT"
+		factory_verdict
+	)
+}
+ff_say() { printf '%s\n' "$*" | sed 's/^/          /' >&2; }
+
+# leg: the whole point of #342, end to end. A clean ancestor tree, a unit that names it, two merged
+# commits ahead: the repair fast-forwards, the activation exits 9 before triage, and -- the control
+# under it -- an otherwise-identical tree that is NOT behind does start the tick the planted issue
+# offers, so "no TICK-START above" measures the early exit and not a fixture that never ticks.
+ff_tick() { # ff_tick -> the journal's TICK lines
+	grep -c 'TICK-START' "$ff_dir/log/supervisor.log" 2>/dev/null || true
+}
+ff_ff_moves() {
+	ff_mk moves
+	ff_advance 2 || { ff_say 'the fixture could not advance origin'; return 1; }
+	local tip8
+	tip8=$(git -C "$ff_dir/tree" rev-parse --short origin/main)
+	FF_TICK=1 ff_run
+	[ "$ff_rc" = 9 ] || { ff_say "exit was $ff_rc, want 9:"; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
+	grep -q "SUPERVISOR-FF $ff_a -> $tip8 commits=2 " "$ff_dir/log/supervisor.log" || {
+		ff_say 'no SUPERVISOR-FF naming old, new and count:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
+	[ "$(git -C "$ff_dir/tree" rev-parse --short HEAD)" = "$tip8" ] || { ff_say 'the tree did not move:'; return 1; }
+	# The #260 half of the same fact: the moved tree is the tree the installed unit execs, or the ff
+	# moved a tree the timer will never boot from.
+	grep -q "ExecStart=$ff_dir/tree/factory/factory.sh" "$ff_dir/units/ff.service" || {
+		ff_say 'the unit does not name the tree that moved'; return 1; }
+	[ "$(ff_tick)" = 0 ] || { ff_say 'the repairing activation dispatched a tick anyway:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
+	return 0
+}
+claim_leg 'ff moves, exits 9, starts no tick' ff_ff_moves
+
+ff_control_ticks() {
+	ff_mk control
+	FF_TICK=1 ff_run
+	[ "$(ff_tick)" -ge 1 ] || {
+		ff_say 'the fixture does NOT dispatch a tick when triage is reached, so the no-tick leg above'
+		ff_say 'passes against a dead queue rather than against an early exit:'
+		ff_say "$(cat "$ff_dir/log/supervisor.log"; cat "$ff_dir/pass.out" 2>/dev/null)"
+		return 1; }
+	return 0
+}
+# control: no `pass` increment for the wrong reason -- it counts, but it pins the fixture's own
+# precondition, and every future run pays for the proof again (H-0182's convention).
+claim_leg 'control: a current tree does start the tick' ff_control_ticks
+
+ff_refuses_diverged() {
+	ff_mk diverged
+	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work main does not have'
+	ff_advance 2
+	local before
+	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
+	ff_run
+	[ "$ff_rc" = 0 ] || { ff_say "a refused repair must still run the pass, rc=$ff_rc"; return 1; }
+	grep -q 'SUPERVISOR-FF-REFUSED diverged ahead=1 ' "$ff_dir/log/supervisor.log" || {
+		ff_say 'no diverged refusal:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
+	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say 'the fork MOVED: a merge happened'; return 1; }
+	git -C "$ff_dir/tree" merge-base --is-ancestor origin/main HEAD && {
+		ff_say 'origin/main became an ancestor of HEAD: the "refusal" merged the trunk'; return 1; }
+	grep -q 'END rc=0' "$ff_dir/log/supervisor.log" || {
+		ff_say 'the refused pass did not end 0 -- the repair verdict poisoned the pass accumulator:'
+		ff_say "$(cat "$ff_dir/log/supervisor.log")"
+		return 1; }
+	return 0
+}
+claim_leg 'a fork is refused, not merged; pass still 0' ff_refuses_diverged
+
+ff_refuses_dirty() {
+	ff_mk dirty
+	echo 'half-finished work' >>"$ff_dir/tree/README.md"
+	echo 'untracked thought' >"$ff_dir/tree/notes.txt"
+	git -C "$ff_dir/tree" diff >"$ff_dir/dirt.before"
+	ff_advance 2
+	ff_run
+	local line
+	line=$(grep -c 'SUPERVISOR-FF-REFUSED dirty=2 modified: README.md' "$ff_dir/log/supervisor.log")
+	[ "$line" = 1 ] || {
+		ff_say 'no one-line dirt refusal naming the modified file:'
+		ff_say "$(cat "$ff_dir/log/supervisor.log")"
+		return 1; }
+	# #249's discipline, re-pinned for this path: the refusal leaves every byte it refused to move.
+	git -C "$ff_dir/tree" diff >"$ff_dir/dirt.after"
+	cmp -s "$ff_dir/dirt.before" "$ff_dir/dirt.after" || { ff_say 'the diff changed across the refusal'; return 1; }
+	[ "$(cat "$ff_dir/tree/notes.txt")" = 'untracked thought' ] || { ff_say 'an untracked file moved'; return 1; }
+	return 0
+}
+claim_leg 'a dirty tree is refused and untouched' ff_refuses_dirty
+
+ff_refuses_other_unit() {
+	ff_mk otherunit
+	printf '[Service]\nType=oneshot\nExecStart=%s/trees/factory/factory.sh\n' "$ff_dir" >"$ff_dir/units/ff.service"
+	ff_advance 2
+	local before
+	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
+	ff_run
+	grep -q 'SUPERVISOR-FF-REFUSED unit=other ' "$ff_dir/log/supervisor.log" || {
+		ff_say 'the repair moved (or tried to) a tree the installed unit does NOT exec:'
+		ff_say "$(cat "$ff_dir/log/supervisor.log")"
+		return 1; }
+	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say 'it moved anyway'; return 1; }
+	return 0
+}
+claim_leg 'only the ExecStart tree may be moved' ff_refuses_other_unit
+
+ff_verdict_stale() {
+	ff_mk escalate
+	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work'
+	ff_advance 2
+	ff_run
+	ff_run
+	ff_run
+	[ "$(ff_streak)" = 3 ] || { ff_say "streak ledger is $(ff_streak), want 3"; return 1; }
+	local v
+	v=$(ff_verdict_here)
+	printf '%s' "$v" | grep -q '^STALE ' || { ff_say "verdict is not STALE: $v"; return 1; }
+	printf '%s' "$v" | grep -q 'see .*SUPERVISOR-FF-REFUSED' || {
+		ff_say 'the STALE verdict does not name where the reason is: '; ff_say "$v"; return 1; }
+	return 0
+}
+claim_leg 'verdict STALE on the third refused pass' ff_verdict_stale
+
+ff_control_reset() {
+	ff_mk ctrlreset
+	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work'
+	ff_advance 2
+	local i
+	for i in 1 2 3; do
+		ff_run
+		rm -f "$ff_dir/ledger/supervisor.stale-streak"
+	done
+	local v
+	v=$(ff_verdict_here)
+	printf '%s' "$v" | grep -q '^STALE ' && {
+		ff_say 'STALE fired with the streak reset between every activation: the verdict reads the'
+		ff_say 'diverged tree, not the streak -- the escalation is decoration:'
+		ff_say "$v"
+		return 1; }
+	return 0
+}
+# control (uncounted evidence lives inside a counted leg per this file's convention -- the plant is
+# the ticket's: "a control resets the counter between activations and the leg must go red").
+claim_leg 'control: reset streak never escalates' ff_control_reset
+
+ff_cleared() {
+	ff_mk cleared
+	ff_advance 2
+	ff_run # the repair moves it; streak lands at 0 through the FF path
+	printf '3\n' >"$ff_dir/ledger/supervisor.stale-streak" # plant a paid history
+	local tip8
+	tip8=$(git -C "$ff_dir/tree" rev-parse --short origin/main)
+	ff_run
+	grep -q "SUPERVISOR-STALE-CLEARED streak=3 main=$tip8 " "$ff_dir/log/supervisor.log" || {
+		ff_say 'a current tree with a streak did not retire it in words:'
+		ff_say "$(cat "$ff_dir/log/supervisor.log")"
+		return 1; }
+	[ "$(ff_streak)" = 0 ] || { ff_say "streak not zeroed: $(ff_streak)"; return 1; }
+	printf '%s' "$(ff_verdict_here)" | grep -q '^STALE ' && { ff_say 'STALE survives its own clearing'; return 1; }
+	return 0
+}
+claim_leg 'the streak retires aloud, once cleared' ff_cleared
+
+ff_dry_declines() {
+	ff_mk dry
+	ff_advance 2
+	local before
+	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
+	ff_run --dry-run
+	[ "$ff_rc" = 0 ] || { ff_say "dry run exited $ff_rc"; return 1; }
+	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say '--dry-run MOVED the tree'; return 1; }
+	grep -q 'SUPERVISOR-FF-DEFERRED dry-run ' "$ff_dir/log/supervisor.log" || {
+		ff_say '--dry-run declined in silence:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
+	return 0
+}
+claim_leg '--dry-run declines the move aloud' ff_dry_declines
+
+# leg: #260's machine-readable demand on the same line the guard already prints -- a script must be
+# able to read the trunk sha and the distance without parsing prose.
+ff_at_reads() {
+	ff_mk atline
+	ff_advance 2
+	# Pin the fields the line carries rather than comparing two `--short` spellings: git widens
+	# abbreviations with object count, and a suite that has built hundreds of fixture repos since
+	# the leg's ff_mk captured its sha can print a wider short form than the captured one. The
+	# comparison that survives that is line-field against line-field plus the count.
+	local line sha_f main_f head_f base_f
+	line=$(factory_supervisor_lines "$ff_dir/tree" | awk '/^SUPERVISOR-AT/{print; exit}')
+	sha_f=$(printf '%s\n' "$line" | awk '{print $2}')
+	main_f=$(printf '%s\n' "$line" | sed -n 's/.*main=\([^ ]*\) behind=.*/\1/p')
+	head_f=$(git -C "$ff_dir/tree" rev-parse HEAD)
+	base_f=$(git -C "$ff_dir/tree" rev-parse origin/main)
+	[[ "$head_f" == "$sha_f"* ]] || { ff_say "sha field '$sha_f' is not HEAD '$head_f': $line"; return 1; }
+	[[ "$base_f" == "$main_f"* ]] || { ff_say "main field '$main_f' is not origin/main '$base_f': $line"; return 1; }
+	printf '%s\n' "$line" | grep -q 'behind=2$' || { ff_say "behind is not 2: $line"; return 1; }
+	git -C "$ff_dir/tree" merge -q --ff-only origin/main
+	line=$(factory_supervisor_lines "$ff_dir/tree" | awk '/^SUPERVISOR-AT/{print; exit}')
+	printf '%s\n' "$line" | grep -q 'behind=0$' || { ff_say "behind is not 0 after the move: $line"; return 1; }
+	printf '%s\n' "$line" | grep -q " dirty=0 main=$main_f " || {
+		ff_say "the moved tree lost the trunk pair: $line"; return 1; }
+	return 0
+}
+claim_leg 'AT names the trunk sha and the count' ff_at_reads
+
+# leg: the unit the timer actually loads names BOTH deliberate exits, or the self-repair makes the
+# journal of every updating activation read `Failed with result 'exit-code'` -- and a loop that
+# cries failure when it updates itself trains the reader past the failures that matter (H-0036's
+# argument, re-run for 9).
+ff_install_unit() {
+	ff_mk unitfile
+	local rc=0 out
+	# The installer derives the unit name from the REPOSITORY, not FACTORY_NAME -- measured: passing
+	# FACTORY_NAME=fffix still installs `repo-factory.service`, which is exactly why the leg reads
+	# the name out of the TIMER-INSTALLED line instead of spelling it.
+	out=$(PATH="$ff_dir/bin:/usr/bin:/bin" XDG_CONFIG_HOME="$ff_dir/xdg" \
+		FACTORY_REPO=example/repo FACTORY_DIR="$ff_dir/tree/factory" FACTORY_ROOT="$ff_dir/tree" \
+		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_RUN="$ff_dir/run" \
+		bash "$HERE/install-timer.sh" --install 2>&1) || rc=$?
+	[ "$rc" = 0 ] || { ff_say "installer rc=$rc: $out"; return 1; }
+	local name
+	name=$(printf '%s\n' "$out" | sed -n 's/.*TIMER-INSTALLED \([^ ]*\) .*/\1/p' | tail -1)
+	[ -n "$name" ] || { ff_say "no TIMER-INSTALLED name in: $out"; return 1; }
+	grep -q "^SuccessExitStatus=$FACTORY_EXIT_HALT $FACTORY_EXIT_FFD$" \
+		"$ff_dir/xdg/systemd/user/$name.service" || {
+		ff_say 'the installed unit does not name both deliberate exits:'
+		grep 'SuccessExitStatus' "$ff_dir/xdg/systemd/user/$name.service" >&2 || ff_say '(no such line at all)'
+		return 1; }
+	return 0
+}
+claim_leg 'the installed unit names exit 8 and 9' ff_install_unit
+
+
 # The tally names the world it was counted in, because it is not one number everywhere. H-0045
 # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
 # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

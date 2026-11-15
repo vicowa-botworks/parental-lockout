@@ -1056,25 +1056,66 @@ timer a question, and `units=0` is one word short of a lie when the reader is ou
 
 ```
 2026-11-09T17:39:29Z PASS units=0 dry=0 budget=5400s root=/tmp/opencode/demo-ff trees=/tmp/opencode/wt
-2026-11-09T17:39:29Z SUPERVISOR-AT 3962919 dirty=0
+2026-11-09T17:39:29Z SUPERVISOR-FF-DEFERRED dry-run a dry pass never moves the loop's tree
+2026-11-09T17:39:29Z SUPERVISOR-AT 3962919 dirty=0 main=8c2d4e1 behind=3
 2026-11-09T17:39:29Z SUPERVISOR-STALE origin/main is 3 commits ahead; the loop is not running merged code
 ```
 
 Both are from a clone detached three commits behind its own trunk, with the harness where
 `install-timer.sh` puts it -- the same shape `factory/selftest.sh` builds for its `behind only` legs, so
-the shas in them are that clone's own commits and match no branch here. A fork, or a dirty tree, is the
-same two lines with more to say: `code: 95e1816 (issue-249, 0 behind origin/main, 1 commit ahead: a
+the shas in them are that clone's own commits and match no branch here. The behind pair can no longer
+appear on a pass that acted: since #342 a clean ancestor tree is fast-forwarded at the top of the pass
+body and that activation ends there (see the repair vocabulary below), so this journal is a pass that
+was *told not to* move it -- `--dry-run`, as the deferred line says. A fork, or a dirty tree, is the
+same lines with more to say: `code: 95e1816 (issue-249, 0 behind origin/main, 1 commit ahead: a
 fork, which a fast-forward will not fix) + 5 uncommitted path(s)` is the line from the tree this change
 was written in, printed at 17:29:33Z while the work was in progress.
 
 `SUPERVISOR-AT` is on every pass that reaches the pass body -- the same boundary `LOG-AT` documents, and
 the same exception: a pass stopped by a `factory/HALT` marker writes none of the self-report lines.
+Since #342 it is machine-readable end to end: `main=<short-sha> behind=<n>` ride the line even when
+nothing is wrong, because `behind=0` is the only reading that proves the repair ran, and prose a
+watcher must parse is prose a watcher will mis-parse.
 `SUPERVISOR-STALE`, `SUPERVISOR-FORKED` (the tree also holds commits
 the trunk does not), `SUPERVISOR-NOBASE` (no `origin/<trunk>` ref to compare against) and
 `SUPERVISOR-UNKNOWN` (git could not read the tree) appear only for the state each names, and
 `factory/selftest.sh` pins all five against trees planted in each state. `dirty=` is a path count from
 the same three content reads `factory_tree_dirt` uses -- never from `git status --porcelain`, for the
 reason given in the section on dirty trees.
+
+The repair vocabulary #342 added, journalled at the top of the pass body, after the origin refresh and
+before `triage.sh` -- the one window where moving the tree is safe, because the lock is held, no tick
+exists, and the next activation is seconds away:
+
+- `SUPERVISOR-FF <old> -> <new> commits=<n> exit=9 -- this activation ran on the old code and is
+  exiting so the next one reads the new (#342)` on a tree that moved. Moving it replaced the scripts
+  running *under* bash's feet (a running shell reads its file incrementally), so the pass exits
+  `FACTORY_EXIT_FFD` = **9** instead of continuing on a mix of old and new code, and systemd is told
+  via `SuccessExitStatus=8 9` that this exit, like the halt's, is the loop doing its job.
+- `SUPERVISOR-FF-REFUSED <finding> -- <why> (#342)` on every state it will not touch, four findings:
+  `dirty=<n> <clause>` ("a tree with uncommitted work is #249's to halt, not this path's to move;
+  nothing was stashed" -- a refusal changes no byte of the work it refused; `<n>` counts dirt clauses,
+  the same clauses `factory_tree_dirt` writes), `diverged ahead=<n>` ("this
+  path never merges or rebases a fork"), `unit=other exec=<path>` -- the installed unit's
+  `ExecStart=` names a different tree, so moving this one "would not move what the timer execs"
+  (#260's read decides which tree is the loop), and `base=<ref>` when the trunk ref resolves to
+  nothing inside this tree ("an unknown is never moved"). A unit that is absent or unreadable is not
+  a refusal at all: with no installed unit there is no proven tree and no actor to escalate, and
+  `UNIT-UNINSTALLED` is the line that already says so.
+- `SUPERVISOR-FF-FAILED <old> -> <new> -- git refused the fast-forward (<git said>); the pass
+  continues on the code it started with (#342)` when the conditions held and git still said no.
+- `SUPERVISOR-FF-DEFERRED dry-run <old> -> <new> commits=<n> -- the repair is real code declined by
+  --dry-run (#342)` on every `--dry-run` pass that could have moved the tree: a dry pass that moved
+  the loop would not be a dry pass.
+- `SUPERVISOR-STALE-CLEARED streak=<n> main=<sha> -- the tree is at the trunk again` exactly once,
+  on the activation that finds the tree current with a streak in the ledger.
+
+A refusal is not silence: consecutive non-clean activations bump a streak
+(`factory/ledger/supervisor.stale-streak`) that the `--status` verdict reads, and after
+`FACTORY_STALE_ESCALATE` (default 3) the verdict word becomes `STALE` -- the state that printed 92
+times with nothing acting is now a verdict, not a sentence. Each pass that finds the tree behind
+re-journals `SUPERVISOR-STALE` beside the streak and the refusal's first finding, so 92 activations
+read as one escalation, not 92 news items.
 
 The count is every commit reachable from `origin/main` that the tree lacks, which is the reading
 `triage.sh` already uses for its `branch=` column. It is therefore *not* first-parent: the tree above
@@ -1653,7 +1694,11 @@ neither is a machine's to clean up. To stop it hard: `systemctl --user stop ploc
 Nothing halted and the queue still is not moving: read the `code:` line of
 `factory/factory.sh --status` first. A supervisor 121 commits behind the trunk prints the same
 `halt: no` as one with nothing to do, and the journal's `SUPERVISOR-STALE` line is the only place that
-says otherwise (#249, and the section above).
+says otherwise (#249, and the section above). Since #342 that sentence has a second half: a clean
+behind tree is now fast-forwarded at the top of the next activation and that activation exits 9, so
+staying behind needs a reason, and the reason is journalled as `SUPERVISOR-FF-REFUSED <finding>` on
+the same line -- the verdict word goes `STALE` after `FACTORY_STALE_ESCALATE` consecutive refusals,
+and the escalation names the streak, not just the state.
 
 ## What "dirty" means, because the test decides when the queue stops
 
