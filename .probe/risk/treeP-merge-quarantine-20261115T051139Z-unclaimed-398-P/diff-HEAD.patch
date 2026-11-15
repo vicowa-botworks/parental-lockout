@@ -1,0 +1,10 @@
+diff --git a/k.txt b/k.txt
+index e5cdc04..c6f0410 100644
+--- a/k.txt
++++ b/k.txt
+@@ -1 +1,5 @@
++<<<<<<< HEAD
+ MAIN
++=======
++SIDE
++>>>>>>> side
