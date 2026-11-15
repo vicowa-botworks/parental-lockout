@@ -22,7 +22,7 @@ LDFLAGS_ASM = ld="-s -w -X \"$${PKG}.Version=$${VERSION}\" -X \"$${PKG}.Commit=$
 
 .DEFAULT_GOAL := build
 
-.PHONY: build fmt vet test selftest verify check-scripts check-shell check-denies check-mutations mutate package package-verify clean install uninstall run-dev
+.PHONY: build fmt vet test selftest verify check-scripts check-shell check-denies check-mutations mutate mutation-audit package package-verify clean install uninstall run-dev
 
 build:
 	@mkdir -p bin
@@ -228,6 +228,15 @@ check-denies:
 # filed for.
 mutate: check-mutations
 	@GO="$(GO)" python3 -u scripts/mutate.py
+
+# mutation-audit deletes a standing-halt guard in a scratch copy of the factory harness and names the
+# self-test legs that notice. It is the shell side of `mutate`, which cannot cover it: every set under
+# scripts/mutations/ names a Go `package` and reads its verdict from `go test`, so a guard in
+# factory/common.sh is invisible to it and a leg in factory/selftest.sh can never go red for it.
+# Not part of `verify` for the same reason `mutate` is not: one harness run is 43s, the audit is 18 of
+# them, and a gate that takes a quarter of an hour becomes a gate people skip.
+mutation-audit:
+	@bash factory/mutation-audit.sh
 
 # package builds the installable artifacts (.deb and .rpm) under dist/.
 #

@@ -183,14 +183,20 @@ fi
 factory_preflight
 
 if factory_halted; then
-	# The marker's age, from the one composer (#237): this line is printed on EVERY activation for
-	# one cause, so without the age a halt that has stood for nine hours and one that is three
-	# seconds old are the same sentence. Measured on this branch: three passes over one
-	# eight-hour-old marker wrote three byte-identical `HALTED` lines.
-	log_event "HALTED $(factory_halt_report)"
-	# Named in the unit's `SuccessExitStatus=`, because a halt is a decision the supervisor made and not
-	# something that broke. See H-0036 for why the difference is not cosmetic.
-	exit "$FACTORY_EXIT_HALT"
+	# #341: this block used to be a file test and an exit, and nothing else in the harness could ever
+	# undo the file. So a halt outlived its cause and the queue paid for it -- 77 activations over
+	# 14h34m, 34 units waiting behind a tree the harness itself had cleaned before writing the marker --
+	# while the line below printed "not re-probed since" as a fact the script had no power to change.
+	# The marker is now re-asked once per activation, by a verb that refuses on every arm it is not
+	# certain about and prints which arm it took. A halt that still stands says exactly what it used
+	# to say, plus the reason it was kept; a halt whose cause has been dealt with says
+	# `HALT-RELEASED` and the pass goes on to triage.
+	if ! factory_halt_release; then
+		log_event "HALTED $(factory_halt_report)"
+		# Named in the unit's `SuccessExitStatus=`, because a halt is a decision the supervisor made and not
+		# something that broke. See H-0036 for why the difference is not cosmetic.
+		exit "$FACTORY_EXIT_HALT"
+	fi
 fi
 
 # `factory_worktree`'s stderr goes to a per-PID file so a refusal can be read back by name, and both

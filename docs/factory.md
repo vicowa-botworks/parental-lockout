@@ -1641,7 +1641,7 @@ answering in a shell that has never sourced the harness.
 
 ```bash
 printf 'why, in one line\n' > factory/HALT      # stop
-rm factory/HALT                                  # resume
+rm factory/HALT                                  # resume; since #341 the pass resumes itself too -- the last section
 ```
 
 The file is checked between units *and* by the agent at every step boundary. Between units is not
@@ -2126,3 +2126,54 @@ python3 scripts/check-decisions.py                      # the counts, in the ref
 python3 scripts/check-decisions.py --citations          # what the debt is made of, by target file
 python3 scripts/check-decisions.py --citations AGENTS.md # every pointer aimed at one file: ask BEFORE editing it
 ```
+
+## A standing halt is re-asked, not just read (#341)
+
+`factory/HALT` used to be a file test and an exit: `if factory_halted; then log HALTED; exit 8`, with
+no verb anywhere in the harness that removes the file except a person. The ticket measured what that
+cost: one unit that stopped short of delivery twice stopped **every activation for 14h34m across 77
+activations, with 34 issues open**, on a tree the harness itself had cleaned before arming the marker.
+The cause was gone by the second tick; the halt outlived it because nothing was ever asked again.
+
+An activation now asks once, before it triages, in `factory_halt_release` (`factory/common.sh`). It
+releases on two proofs and refuses on every arm it is not certain about, naming the arm:
+
+| The journal says | What it means |
+| --- | --- |
+| `HALT-RELEASED <key> cause-cleared tree-clean releases=1/2 stash=<sha> mirror=<path>` | the cause is dealt with and the tree is clean, so the pass took the marker back and went on to triage |
+| `HALTED cause recorded 3 hours ago, re-asked every activation and it still stands: <cause> — kept because <arm>` | it still stands, and `<arm>` is the reason the ask refused (`HALT-STAYS … cause=<arm>` is the journal's own line) |
+| `HALT-STUBBORN <key> releases=N cause-cleared tree-clean` | the loop has taken this same halt back `FACTORY_HALT_RELEASE_MAX` times; it stops and waits for a person |
+
+A clean tree is not enough, and that is the whole point of the change. A quarantine-streak halt is
+armed by a pass that *made* the tree clean -- `factory_tree_quarantine` mirrors and stashes the dirt
+before the second refusal writes the marker -- so "clean" is a consequence of the halt, not evidence
+anybody acted on it. Release therefore needs the tree clean **and** one of two proofs that the cause
+was addressed (`factory_halt_addressed`):
+
+- the quarantine kept a copy: the stash entry still resolves in that repository and the mirror file is
+  non-empty -- somebody looked at it and left it recoverable;
+- or a tick started after the marker was written: the unit was worked, committed and dispatched by the
+  same loop that reads it now.
+
+The refusal arms, in the order they are asked: `rehearsal` (a dry run removes nothing real),
+`no-provenance` (the ledger names no unit and tree this harness wrote), `marker-changed` (the marker's
+sentence names a different tree than the ledger, so the two are not the same halt), `tree-unreadable`,
+`mid-merge`, `unmerged-index`, `still-dirty`, `verdict-unreadable`, and `unaddressed` (clean, with
+neither proof). The two shapes a mirror never covered -- a half-merged index and unmerged paths -- are
+refused outright rather than stashed, because guessing there is a person's call.
+
+Two bounds, because a release puts the queue back in motion: `FACTORY_HALT_RELEASE_MAX` (default 2) is
+how many times the loop may take the *same* halt back before `HALT-STUBBORN` makes it a person's job,
+and the marker's own `halt-notice` throttle is cleared on release so a halt that re-arms can announce
+itself again. Unbounded, a unit whose cause keeps clearing itself would re-arm and re-release every
+eleven minutes forever.
+
+`rm factory/HALT` is still how a person overrides any of this: it answers no question, which is the
+right verb once you have looked. `factory/factory.sh --status` and the tree guard only *read* the
+marker -- nothing on a read-only path can take a halt back -- and `--status` prints the same
+`halt: YES -- …` sentence the journal does, including the reason it was kept.
+
+Re-derive the arithmetic: `make mutation-audit` (or `bash factory/mutation-audit.sh`) deletes each guard
+in a scratch copy of the harness, one at a time, and prints `SURVIVED` for any guard whose removal leaves
+every leg green. The legs themselves are the section `the standing halt, re-asked (#341, H-0193)` in
+`factory/selftest.sh`.
