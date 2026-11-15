@@ -2050,7 +2050,14 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		printf 'mirror refused: %s cannot be created\n' "$FACTORY_AT_RISK" >&2
 		return 2
 	fi
-	dir="$FACTORY_AT_RISK/$(basename -- "$tree")-merge-quarantine-$(date -u +%Y%m%dT%H%M%SZ)"
+	dir="$FACTORY_AT_RISK/$(basename -- "$tree")-merge-quarantine-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+	# The stamp is only second-resolution, so two mid-merge trees with the same basename -- or one tree
+	# quarantined twice -- can name the same directory. Measured: `mv -f` then moves the new mirror
+	# INSIDE the old one, the read-back passes on the OLD directory's MANIFEST, and the journal line
+	# names a rescue that belongs to somebody else while this tree's bytes sit one level down. So the
+	# name is made unique before anything is written, and the move is plain, not forced.
+	local stamp="$dir" n=2
+	while [ -e "$dir" ]; do dir="$stamp-$n"; n=$((n + 1)); done
 	tmp="$dir.tmp.$$"
 	if ! mkdir -p -- "$tmp" 2>/dev/null; then
 		printf 'mirror refused: %s cannot be created\n' "$tmp" >&2
@@ -2081,7 +2088,14 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		rm -rf -- "$tmp"
 		return 2
 	fi
-	if ! git -C "$tree" ls-files -u >"$tmp/ls-files-u" 2>/dev/null; then
+	# `core.quotePath=false`, because the default QUOTES a path containing anything above 0x7F and this
+	# output is used three ways: as the stored table, as the list of paths to copy, and as the file names
+	# to copy them to. Measured with a conflicted `héllo.txt` on the default, the mirror held a literal
+	# `worktree/"h\303\251llo.txt".ABSENT` -- a quoted name that never existed, recorded as an absence,
+	# while the file the person was resolving sat uncopied. A path with a NEWLINE in it still defeats the
+	# line-based read here; that shape is rarer than the quoting, and it lands in the `.ABSENT` arm
+	# rather than silently copying the wrong thing.
+	if ! git -C "$tree" -c core.quotePath=false ls-files -u >"$tmp/ls-files-u" 2>/dev/null; then
 		printf 'mirror refused: git ls-files -u would not read the index, so the stages cannot be copied\n' >&2
 		rm -rf -- "$tmp"
 		return 2
@@ -2161,22 +2175,36 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		printf '                        resolution, or a .ABSENT note if it was deleted\n'
 		printf 'untracked/<path>        every untracked file; untracked.list names them\n'
 		printf '\nWant the bytes back. Run these in the tree named above, at that HEAD, tree clean:\n'
-		printf '  M=%s\n' "$dir"
-		printf '  git apply "$M/diff-HEAD.patch"\n'
-		printf '  if [ -s "$M/diff-cached.patch" ]; then git apply --cached "$M/diff-cached.patch"; fi\n'
-		printf '        # the second line puts the `git add`ed-and-never-committed paths back in the index;\n'
-		printf '        # `--allow-empty` is not needed because of the -s test (measured: an empty input is\n'
-		printf '        # refused, `No valid patches in input`, rc 128).\n'
-		printf '  cp -a "$M/untracked/." .\n'
+		printf '  M=%s\n' "'$dir'"
+		printf '  if grep -q "^diff " "$M/diff-HEAD.patch"; then git apply "$M/diff-HEAD.patch"; fi\n'
+		printf '  if grep -q "^diff " "$M/diff-cached.patch"; then git apply --cached "$M/diff-cached.patch"; fi\n'
+		printf '        # the test is for a hunk header, not for bytes. A tree that holds nothing but the\n'
+		printf '        # conflict leaves `* Unmerged path <p>` notices in these files: measured, 27 bytes\n'
+		printf '        # and zero `diff ` lines for one conflicted path, and `git apply` refuses that with\n'
+		printf '        # `No valid patches in input`, rc 128. `[ -s ]` calls that file non-empty and the\n'
+		printf '        # recipe stops halfway through with an error that says nothing about the reason.\n'
+		printf '  if [ -d "$M/untracked" ]; then cp -a "$M/untracked/." .; fi\n'
+		printf '        # the test is not decoration. A tree with nothing untracked has no untracked/\n'
+		printf '        # directory at all, and the copy then answers `cannot stat .../untracked/.`, rc 1,\n'
+		printf '        # as the LAST line of the recipe -- so restoring an ordinary tree, the kind with\n'
+		printf '        # no scratch files in it, ended in a failure that meant nothing.\n'
 		printf '\nWant the conflict back too, to finish it by hand. Same tree, clean, then:\n'
-		printf '  M=%s\n' "$dir"
+		printf '  M=%s\n' "'$dir'"
 		printf '  git merge %s\n' "${side:-<MERGE_HEAD above>}"
 		printf '  cut -f2 "$M/ls-files-u" | sort -u |\n'
 		printf '    while IFS= read -r p; do cp "$M/worktree/$p" "$p" 2>/dev/null; done\n'
-		printf '  git apply $(cut -f2 "$M/ls-files-u" | sed "s|.*|--exclude=&|" | tr "\\n" " ") "$M/diff-HEAD.patch"\n'
+		printf '  EX=(); while IFS= read -r p; do EX+=(--exclude="$p"); done < <(cut -f2 "$M/ls-files-u" | sort -u)\n'
+		printf '  git apply --allow-empty "${EX[@]}" "$M/diff-HEAD.patch"\n'
 		printf '        # the conflicted paths came back from worktree/, and their hunks refuse against\n'
-		printf '        # marker bytes -- measured, `patch does not apply`. The excludes skip exactly those.\n'
-		printf '  cp -a "$M/untracked/." .\n'
+		printf '        # marker bytes -- measured, `patch does not apply`. The excludes skip exactly those,\n'
+		printf '        # and the array is why this is not `git apply $(... | sed "s|.*|--exclude=&|")`: an\n'
+		printf '        # unquoted expansion splits `--exclude=sp ace.txt` into two arguments and git apply\n'
+		printf '        # then reads `ace.txt` as a patch file. --allow-empty is needed here and nowhere\n'
+		printf '        # else: on a tree that held nothing but the conflict, every path in this patch is\n'
+		printf '        # excluded, and git apply calls a patch with nothing left to do an error, rc 128.\n'
+		printf '  if [ -d "$M/untracked" ]; then cp -a "$M/untracked/." .; fi\n'
+		printf '        # same test for the same reason as recipe 1: this tree had %s untracked file(s),\n' "$n_untracked"
+		printf '        # and when that is none there is no untracked/ directory to copy out of.\n'
 		printf '\nWhat this mirror cannot hold: the unmerged INDEX ENTRIES themselves -- three stages per\n'
 		printf 'path, which no patch format carries. That is the one thing a merge is needed for, and\n'
 		printf 'recipe 2 above reproduces it: re-merge, then put the worktree bytes back over the markers.\n'
@@ -2193,7 +2221,7 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 	fi
 	# Written, then read back, the same bargain the patch arm strikes with its own file: a mirror nobody
 	# can open is a halt with extra steps, and one that is half-written is worse than no mirror.
-	if ! mv -f -- "$tmp" "$dir" 2>/dev/null || [ ! -f "$dir/MANIFEST" ]; then
+	if ! mv -- "$tmp" "$dir" 2>/dev/null || [ ! -f "$dir/MANIFEST" ]; then
 		printf 'mirror refused: %s was written but cannot be read back\n' "$dir" >&2
 		rm -rf -- "$tmp"
 		return 2

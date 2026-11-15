@@ -4021,6 +4021,319 @@ mm_delete_update() {
 }
 mm_leg 'a delete/update conflict is mirrored whole' 'stages 1/2, .ABSENT note, no phantom stage 3' mm_delete_update
 
+# Every path planted so far is plain ASCII without a space, and both of those are load-bearing for a
+# mirror whose unit of work is a file name. `core.quotePath` defaults to true and QUOTES any path with
+# something above 0x7F, so the read that lists the unmerged paths hands back `"h\303\251llo.txt"` -- a
+# spelling of a path that has no file under it. Measured before the fix, the mirror held
+# `worktree/"h\303\251llo.txt".ABSENT`: the copy missed, the absence arm called it a deletion, and the
+# bytes the person was resolving were not copied. A space is the other half: git does not quote one, so
+# the copy is fine and it is the restore recipe that splits it into two arguments.
+mm_repo_named() { # mm_repo_named <dir> <path> -> a repo whose ONLY conflict is in <path>
+	local r=$1 p=$2
+	mkdir -p "$r"
+	git init -q "$r" || return 1
+	git -C "$r" config user.email selftest@example.invalid
+	git -C "$r" config user.name selftest
+	git -C "$r" config commit.gpgsign false
+	printf 'base\ncommon\n' >"$r/$p" || return 1
+	git -C "$r" add -A && git -C "$r" commit -qm base || return 1
+	git -C "$r" branch -m main 2>/dev/null || git -C "$r" branch -m
+	git -C "$r" checkout -qb side
+	printf 'base\nours\n' >"$r/$p"
+	git -C "$r" commit -qam side-writes || return 1
+	git -C "$r" checkout -q main
+	printf 'base\ntheirs\n' >"$r/$p"
+	git -C "$r" commit -qam main-writes || return 1
+	return 0
+}
+
+# mm_odd_conflict <slot> <path> -> "<tree> <side sha>"; refuses rather than returning a tree that only
+# looks conflicted. Twice on this ticket a fixture "planted" a merge that had fast-forwarded instead,
+# and the leg measured a clean tree.
+mm_odd_conflict() {
+	local r="$mm/oddrepo-$1" t side
+	mm_repo_named "$r" "$2" || return 1
+	side=$(git -C "$r" rev-parse side) || return 1
+	git -C "$r" worktree add -q --detach "$mm/odd-$1" main 2>/dev/null || return 1
+	t="$mm/odd-$1"
+	git -C "$t" merge --no-commit --no-ff "$side" >/dev/null 2>&1 || true
+	printf 'base\nours\ntheirs\nRESOLVED BY HAND\n' >"$t/$2" || return 1
+	git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+	[ "$(git -C "$t" ls-files -u | wc -l | tr -d '[:space:]')" -ge 3 ] || return 1
+	printf '%s %s' "$t" "$side"
+}
+
+mm_quoted_name() {
+	local got t side d rc=0 out n=0 s
+	got=$(mm_odd_conflict q1 "héllo.txt") || {
+		printf '            the quoted-name fixture would not plant a three-stage conflict, so the\n' >&2
+		printf '            leg below would have measured a tree that does not exist.\n' >&2
+		return 1
+	}
+	t=${got%% *}; side=${got##* }
+	out=$(factory_tree_quarantine 'unclaimed:911' "$t" 2>"$mm/q1.err") || rc=$?
+	if [ "$rc" != 0 ]; then
+		printf '            quarantine of a tree with a non-ASCII conflicted path exited %s: %s\n' \
+			"$rc" "$(tr '\n' ' ' <"$mm/q1.err" | cut -c1-170)" >&2
+		return 1
+	fi
+	d=$(printf '%s\n' "$out" | sed -n 's/.*mirror=\(.*\)/\1/p' | head -n 1)
+	if [ -z "$d" ] || [ ! -d "$d" ]; then
+		printf '            no mirror named on stdout: %s\n' "$(tr '\n' ' ' <<<"$out")" >&2
+		return 1
+	fi
+	# The real name. `find` for the listing, not `ls`, because the point of the leg is that the name is
+	# not what git would print for it.
+	if [ ! -f "$d/worktree/héllo.txt" ]; then
+		printf '            no copy at worktree/h\303\251llo.txt -- the spelling git would print for it
+' >&2
+		printf '            is the only one the mirror holds. The tree is:\n' >&2
+		find "$d" -mindepth 1 -maxdepth 3 | sed "s|^$d/||;s/^/              /" >&2
+		printf '            A name git quotes has to be read with core.quotePath=false, or the copy\n' >&2
+		printf '            lands under the quoted spelling and the file itself is never looked up.\n' >&2
+		return 1
+	fi
+	[ "$(tail -n 1 "$d/worktree/héllo.txt")" = 'RESOLVED BY HAND' ] || {
+		printf '            the copy holds "%s", not the typed-in resolution.\n' \
+			"$(tr '\n' '|' <"$d/worktree/héllo.txt")" >&2
+		return 1
+	}
+	# An absence note here is the mirror lying: the file was in the tree.
+	if find "$d" -name '*.ABSENT' | grep -q .; then
+		printf '            the mirror records an absence (%s) for a path that was in the tree -- the\n' \
+			"$(find "$d" -name '*.ABSENT' | sed "s|^$d/||" | tr '\n' ' ')" >&2
+		printf '            quoted name was looked up literally, missed, and written off as deleted.\n' >&2
+		return 1
+	fi
+	for s in 1 2 3; do [ -f "$d/unmerged/$s/héllo.txt" ] && n=$((n + 1)); done
+	if [ "$n" != 3 ]; then
+		printf '            %s of the 3 stages were copied under the real name, so the conflict cannot\n' "$n" >&2
+		printf '            be finished from the mirror: two of its three sides are missing.\n' >&2
+		return 1
+	fi
+	return 0
+}
+mm_leg 'a quoted path keeps its name' 'real bytes in worktree/ and all 3 stages, no .ABSENT lie' mm_quoted_name
+
+mm_bare_recipe_one() {
+	local t d rc=0 out
+	# Nothing staged, no edit anywhere else: the tree whose `diff-cached.patch` is exactly one
+	# `* Unmerged path` notice -- 27 bytes, zero `diff ` lines. `[ -s "$file" ]` calls that a patch.
+	git -C "$mm_repo" worktree add -q --detach "$mm/bare" main 2>/dev/null || return 1
+	t=$mm/bare
+	git -C "$t" merge --no-commit --no-ff side >/dev/null 2>&1 || true
+	printf 'base\nSIDE\nMAIN\nhand\n' >"$t/keepme.txt"
+	git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+	rc=0
+	out=$(FACTORY_AT_RISK="$mm_risk/bare-box" factory_tree_quarantine 'unclaimed:912' "$t" 2>"$mm/bare.err") || rc=$?
+	if [ "$rc" != 0 ]; then
+		printf '            quarantine of the conflict-only tree exited %s: %s\n' "$rc" \
+			"$(tr '\n' ' ' <"$mm/bare.err" | cut -c1-170)" >&2
+		return 1
+	fi
+	d=$(printf '%s\n' "$out" | sed -n 's/.*mirror=\(.*\)/\1/p' | head -n 1)
+	if [ -z "$d" ] || [ ! -d "$d" ]; then
+		printf '            no mirror named on stdout: %s\n' "$(tr '\n' ' ' <<<"$out")" >&2
+		return 1
+	fi
+	# The leg's own precondition, read off the bytes rather than assumed.
+	[ "$(grep -c '^diff ' "$d/diff-cached.patch")" = 0 ] || {
+		printf '            this fixture'"'"'s diff-cached.patch has %s hunk(s), so it is not the\n' \
+			"$(grep -c '^diff ' "$d/diff-cached.patch")" >&2
+		printf '            notice-only shape the guard is for and the leg tested nothing.\n' >&2
+		return 1
+	}
+	if grep -qF -- '[ -s "$M/diff' "$d/MANIFEST"; then
+		printf '            the MANIFEST still tells a person to guard a patch with `[ -s ]`. That test\n' >&2
+		printf '            passes on a file holding only the `* Unmerged path` notice, and `git apply`\n' >&2
+		printf '            answers that with `No valid patches in input`, rc 128.\n' >&2
+		return 1
+	fi
+	sed -n '/^Want the bytes back/,/^$/p' "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' >"$mm/r-bare.sh" || return 1
+	[ "$(grep -c . "$mm/r-bare.sh")" -ge 3 ] || {
+		printf '            the extracted recipe is:\n' >&2
+		sed 's/^/              /' "$mm/r-bare.sh" >&2
+		return 1
+	}
+	if ! (cd "$t" && bash "$mm/r-bare.sh" >"$mm/r-bare.out" 2>&1); then
+		printf '            recipe 1 exits non-zero on the tree that holds nothing but the conflict:\n' >&2
+		sed 's/^/              /' "$mm/r-bare.out" >&2
+		printf '            That is the common tree, not an edge case: the cached patch carries only\n' >&2
+		printf '            git'"'"'s notice line, and the restore stops halfway with an error that says\n' >&2
+		printf '            nothing about the reason.\n' >&2
+		return 1
+	fi
+	[ "$(tail -n 1 "$t/keepme.txt")" = hand ] || {
+		printf '            the recipe ran clean but the resolution did not come back (%s).\n' \
+			"$(tr '\n' '|' <"$t/keepme.txt")" >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 1 on a conflict-only tree' 'the notice-only cached patch does not stop the restore' mm_bare_recipe_one
+
+mm_same_basename() {
+	local box="$mm_risk/pair-box" s t rc=0 n bad units
+	mkdir -p "$box"
+	# Two DIFFERENT repositories whose unit tree has the SAME basename. The supervisor names a tree
+	# after its unit, so `.../issue-900` today and an older copy of the same unit elsewhere is ordinary,
+	# and one pass walks more than one dirty tree. The stamp the mirror directory is named from is only
+	# second-resolution; when two land on one path, `mv -f` moves the second mirror INSIDE the first and
+	# the read-back passes on the FIRST directory's MANIFEST -- so the journal line names a rescue that
+	# belongs to somebody else while this tree's bytes sit one level down, unfound.
+	for s in a b; do
+		mkdir -p "$mm/pair/$s"
+		mm_repo_named "$mm/pair/$s/repo" "f-$s.txt" || return 1
+		git -C "$mm/pair/$s/repo" worktree add -q --detach "$mm/pair/$s/issue-900" main 2>/dev/null || return 1
+		t="$mm/pair/$s/issue-900"
+		git -C "$t" merge --no-commit --no-ff "$(git -C "$mm/pair/$s/repo" rev-parse side)" >/dev/null 2>&1 || true
+		printf 'resolved-by-%s\n' "$s" >"$t/f-$s.txt"
+		git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
+	done
+	for s in a b; do
+		rc=0
+		FACTORY_AT_RISK="$box" factory_tree_quarantine "unit-$s" "$mm/pair/$s/issue-900" \
+			>"$mm/pair-$s.out" 2>"$mm/pair-$s.err" || rc=$?
+		[ "$rc" = 0 ] || {
+			printf '            quarantine of pair/%s exited %s: %s\n' "$s" "$rc" \
+				"$(tr '\n' ' ' <"$mm/pair-$s.err" | cut -c1-170)" >&2
+			return 1
+		}
+	done
+	n=$(find "$box" -maxdepth 1 -type d -name 'issue-900-merge-quarantine-*' | wc -l | tr -d '[:space:]')
+	if [ "$n" != 2 ]; then
+		printf '            the box holds %s mirror(s) for two trees of the same basename, and the box is:\n' "$n" >&2
+		find "$box" -mindepth 1 -maxdepth 2 | sed "s|^$box/||;s/^/              /" >&2
+		printf '            Two trees rescued need two directories, named so a later reader can tell\n' >&2
+		printf '            them apart; one directory means one of them was never put on disk.\n' >&2
+		return 1
+	fi
+	if find "$box" -mindepth 2 -maxdepth 2 -type d -name '*-merge-quarantine*' | grep -q .; then
+		printf '            a mirror nested inside a mirror (%s): the second move went INTO the first\n' \
+			"$(find "$box" -mindepth 2 -maxdepth 2 -type d -name '*-merge-quarantine*' | sed "s|^$box/||" | tr '\n' ' ')" >&2
+		printf '            directory because the name was already taken, so one journal line points at\n' >&2
+		printf '            bytes that are not that unit'"'"'s.\n' >&2
+		return 1
+	fi
+	# Each mirror must describe ITS OWN unit, by MANIFEST and by bytes.
+	units=""
+	for t in "$box"/*/; do
+		[ -f "$t/MANIFEST" ] || {
+			printf '            %s has no MANIFEST, so nothing in that directory says whose tree it was.\n' \
+				"${t%/}" >&2
+			return 1
+		}
+		s=$(sed -n 's/^unit: *//p' "$t/MANIFEST" | head -n 1)
+		units="$units:$s:"
+		# The MANIFEST says `unit-a`; the tree it was taken from holds `f-a.txt`. Reading the unit as
+		# the file's suffix is the leg's own bug, not the arm's, but it is the kind of bug that makes a
+		# leg assert a shape the shipped code never promised.
+		[ "${s#unit-}" != "$s" ] || {
+			printf '            a MANIFEST in %s names its unit "%s", not "unit-<something>", so the\n' "${t%/}" "${s:-nothing}" >&2
+			printf '            journal line this mirror belongs to would not say which unit it rescued.\n' >&2
+			return 1
+		}
+		[ -f "$t/worktree/f-${s#unit-}.txt" ] || {
+			printf '            the mirror whose MANIFEST says unit=%s has no worktree/f-%s.txt, so it\n' "$s" "${s#unit-}" >&2
+			printf '            is not that unit'"'"'s tree. It holds:\n' >&2
+			find "$t/worktree" -mindepth 1 | sed "s|^$t||;s/^/              /" >&2
+			return 1
+		}
+		[ "$(cat "$t/worktree/f-${s#unit-}.txt")" = "resolved-by-${s#unit-}" ] || {
+			printf '            unit=%s holds "%s", not the resolution its own unit typed in.\n' "$s" \
+				"$(cat "$t/worktree/f-${s#unit-}.txt" 2>/dev/null)" >&2
+			return 1
+		}
+	done
+	# `|` is the alternation operator inside a case pattern, so the units are matched one case per unit
+	# against a colon-delimited list rather than in a pattern that names both.
+	for s in a b; do
+		case "$units" in
+		*":unit-$s:"*) : ;;
+		*) printf '            neither mirror names unit-%s. The mirrors name %s, and a rescue a\n' "$s" "${units:-nothing}" >&2
+			printf '            journal line cannot attribute is a rescue nobody can act on:\n' >&2
+			find "$box" -mindepth 2 -name MANIFEST | sed "s|^$box/||;s/^/              /" >&2
+			return 1 ;;
+		esac
+	done
+	bad=$(find "$box" -name '*.tmp.*' | wc -l | tr -d '[:space:]')
+	[ "$bad" = 0 ] || {
+		printf '            %s staging directory/directories were left behind in the box: %s\n' "$bad" \
+			"$(find "$box" -name '*.tmp.*' | sed "s|^$box/||" | tr '\n' ' ')" >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'two same-basename trees, one second' 'two siblings, each MANIFEST naming its own unit' mm_same_basename
+
+mm_recipe_two_spaced() {
+	local box="$mm_risk/with space" got t side d rc=0 out
+	# Recipe 2 is the one that reproduces the CONFLICT, and it is the one with a list in it. Two hazards
+	# live in that list: a conflicted path with a SPACE, which an unquoted `$(...)` expansion splits into
+	# two arguments, and a risk path with a space, which the MANIFEST writes straight into `M=<path>`.
+	mkdir -p "$box"
+	got=$(mm_odd_conflict q2 'sp ace.txt') || {
+		printf '            the spaced-name fixture would not plant a conflict.\n' >&2
+		return 1
+	}
+	t=${got%% *}; side=${got##* }
+	rc=0
+	out=$(FACTORY_AT_RISK="$box" factory_tree_quarantine 'unclaimed:913' "$t" 2>"$mm/q2.err") || rc=$?
+	if [ "$rc" != 0 ]; then
+		printf '            quarantine into a risk path containing a space exited %s: %s\n' "$rc" \
+			"$(tr '\n' ' ' <"$mm/q2.err" | cut -c1-170)" >&2
+		return 1
+	fi
+	d=$(printf '%s\n' "$out" | sed -n 's/.*mirror=\(.*\)/\1/p' | head -n 1)
+	case "$d" in
+	"$box"/*) : ;;
+	*) printf '            the mirror is %s, not under the risk path the leg named (%s), so a space in\n' "${d:-nothing}" "$box" >&2
+		printf '            FACTORY_AT_RISK sent the rescue somewhere else.\n' >&2
+		return 1 ;;
+	esac
+	[ -f "$d/worktree/sp ace.txt" ] || {
+		printf '            no copy at worktree/sp ace.txt; the tree is:\n' >&2
+		find "$d" -mindepth 1 -maxdepth 2 | sed "s|^$d/||;s/^/              /" >&2
+		return 1
+	}
+	git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null && {
+		printf '            the tree is still mid-merge, so recipe 2'"'"'s precondition (a clean tree)\n' >&2
+		printf '            is not what the arm left behind.\n' >&2
+		return 1
+	}
+	sed -n '/^Want the conflict back too/,/^$/p' "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' >"$mm/r2.sh" || return 1
+	[ "$(grep -c . "$mm/r2.sh")" -ge 4 ] || {
+		printf '            the extracted recipe 2 is:\n' >&2
+		sed 's/^/              /' "$mm/r2.sh" >&2
+		return 1
+	}
+	if ! (cd "$t" && bash "$mm/r2.sh" >"$mm/r2.out" 2>&1); then
+		printf '            recipe 2 exits non-zero, so the conflict it promises to reproduce stays\n' >&2
+		printf '            finished-by-nobody:\n' >&2
+		sed 's/^/              /' "$mm/r2.sh" >&2
+		sed 's/^/              /' "$mm/r2.out" >&2
+		return 1
+	fi
+	git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null || {
+		printf '            after recipe 2 the tree is NOT mid-merge: the re-merge did not happen, so\n' >&2
+		printf '            there is no conflict to finish and the mirror'"'"'s second promise is false.\n' >&2
+		return 1
+	}
+	[ "$(git -C "$t" ls-files -u | wc -l | tr -d '[:space:]')" -ge 3 ] || {
+		printf '            the re-merged tree has %s stage entries, not 3.\n' \
+			"$(git -C "$t" ls-files -u | wc -l | tr -d '[:space:]')" >&2
+		return 1
+	}
+	[ "$(tail -n 1 "$t/sp ace.txt")" = 'RESOLVED BY HAND' ] || {
+		printf '            the path is conflicted again but holds "%s" -- the bytes the person typed\n' \
+			"$(tr '\n' '|' <"$t/sp ace.txt")" >&2
+		printf '            in did not go back over the markers.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 2 reproduces a spaced conflict' 'the exclude list survives a space in the name and the box' mm_recipe_two_spaced
+
 # The control #328 asks for by name: "the control that rewrites the arm back to plain `stash` and shows
 # the leg reddening with `TREE-QUARANTINE-REFUSED`. A leg that only asserts refusal proves the guard exists
 # and proves the queue still halts." Put the other way round, what this section has asserted so far is that
