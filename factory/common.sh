@@ -1955,7 +1955,13 @@ factory_tree_halt() {
 #
 # Missing a shape costs the old behaviour and nothing worse: an operation this list does not cover
 # answers `none`, the caller tries the stash, git refuses, the tree halts with that refusal in front of
-# it -- exactly what happens to every shape today.
+# it -- exactly what happens to every shape today. Two of those shapes are merges in all but the marker,
+# measured on git 2.53.0 and named in the refusal since H-0185: `git merge --squash` stages the merge
+# with no `MERGE_HEAD` at all, and `git merge --quit` deletes `MERGE_HEAD` and keeps the stage entries
+# (3 rows in `ls-files -u`, every marker absent, this read answering `none` for both). Their refusal is
+# the #328 sentence -- `git stash failed :: could not write index …: needs merge` -- which blames the
+# one verb that was never available in such a tree, so the caller now adds the index's own verdict and
+# the two verbs that are a person's to choose.
 factory_tree_unmerged() { # tree -> the operation word (see the codes above)
 	local tree=$1 gd="" op=""
 	gd=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null) || {
@@ -2040,16 +2046,22 @@ factory_tree_unmerged() { # tree -> the operation word (see the codes above)
 #   ls-files-u              the unmerged stage table, exactly as `git ls-files -u -z` printed it: raw
 #                           path bytes, NUL-terminated, one record per stage
 #   unmerged.paths          the conflicted paths, each once, NUL-terminated -- the list the recipes and
-#                           the worktree copies walk, so no path is ever re-derived by cutting the table
-#   absent.list             the conflicted paths that were GONE from the worktree, NUL-terminated; only
-#                           written when there is one, because the recipes test for it before obeying it
+#                           the worktree copies walk, so no path is ever re-derived by cutting the table.
+#                           ALWAYS written, empty when the tree holds none: a file the MANIFEST documents
+#                           and the mirror sometimes does not write is a `No such file or directory` in a
+#                           recipe whose entire promise is to be run verbatim (measured, the resolved tree:
+#                           recipe 2 died twice on that redirect and its last line still returned 0)
+#   absent.list             the conflicted paths that were GONE from the worktree, NUL-terminated; also
+#                           always written, empty when nothing was, because a list a recipe OBEYS has to
+#                           hold this tree's records and nothing else -- see the truncation below
 #   unmerged/<stage>/<path>  stage N's own bytes -- 1 base, 2 ours, 3 theirs; a delete/add conflict has
 #                           only the two sides it has, and a blob git cannot give up is said so in a
 #                           `.UNREADABLE` note rather than skipped quietly
 #   worktree/<path>         the conflicted file as it stood: markers, a typed-in resolution, or a
 #                           `.ABSENT` note when the person deleted it -- an abort writes a version back
 #                           over an absence, so the absence is the fact worth keeping
-#   untracked/<path>        every untracked file, with untracked.list naming them
+#   untracked/<path>        every untracked file, with untracked.list naming them -- that list too is
+#                           written before anything can be appended to it, empty when the tree had none
 #
 # The directory NAMES ITSELF: the unit is in the name, the MANIFEST's first block repeats the directory
 # path under `mirror:`, and the read-back after the rename checks that the MANIFEST it opened names THAT
@@ -2113,8 +2125,14 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 	# own tree was reported as `staged-but-uncommitted: AGENTS.md DECISIONS.md docs/factory.md (+13 more,
 	# 16 in all)` -- resolutions `git add`ed and never committed, the exact state of a tick killed between
 	# those two commands. Conflicted paths appear in THIS diff as git's `* Unmerged path <p>` notice rather
-	# than a hunk -- measured, 27 bytes for one conflicted path and no hunk -- and `git apply` skips a
-	# notice line, so what is left in this file is the staged state and nothing else.
+	# than a hunk -- measured, 27 bytes for one conflicted path and no hunk. But a notice is only skipped
+	# when a HUNK sits beside it: a tree with nothing staged but the conflict renders this file as notices
+	# and nothing else (measured, two conflicted paths: 56 bytes, no `diff --git` line), and `git apply
+	# --cached` on THAT answers `error: No valid patches in input (allow with "--allow-empty")` and exits
+	# 128 (measured, git 2.53.0, on the tree shape #328 was filed in). So neither recipe tests this file for
+	# BYTES -- a `-s` test calls a notice-only file non-empty and runs the very command that refuses it.
+	# Both ask it for a patch instead, and the recipe that EXCLUDES paths by name passes `--allow-empty` on
+	# top, because excluding every hunk in a file is a second way to hand git an input it calls invalid.
 	if ! err=$(git -C "$tree" diff --cached --binary HEAD 2>&1 >"$tmp/diff-cached.patch"); then
 		printf 'mirror refused: git diff --cached HEAD would not render the staged work :: %s\n' \
 			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
@@ -2126,6 +2144,19 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		rm -rf -- "$tmp"
 		return 2
 	fi
+	# All three record lists are CREATED here and only appended to below. First reason, the one that puts
+	# their names in the MANIFEST: a list the MANIFEST documents and the mirror only sometimes writes makes a
+	# recipe fail on its own redirect -- and a recipe that fails on a redirect keeps going and ends on a
+	# guarded line that returns 0. Measured on a tree whose conflict had already been resolved and `git add`ed
+	# (MERGE_HEAD standing, `ls-files -u` empty, so the stage loop below never iterates): recipe 2 printed
+	# `unmerged.paths: No such file or directory` TWICE and exited 0 overall, having restored nothing. Second
+	# reason is `$dir.tmp.$$`: unique per second per shell, `mkdir -p` is content with it already existing,
+	# and a run killed mid-write leaves it standing (a `.tmp.<pid>` survives `kill -9`) -- so appending into
+	# it files an EARLIER quarantining's records under this one's name, and a stale `absent.list` record is a
+	# recipe calling `rm -f` on a file this tree never conflicted. One line per list closes both.
+	: >"$tmp/unmerged.paths"
+	: >"$tmp/absent.list"
+	: >"$tmp/untracked.list"
 	# Each path once, NUL-terminated, derived in-shell from the records already read. Not `cut -f2 |
 	# sort -u`: the newline form splits a path containing a newline, and every consumer is a recipe a
 	# tired person runs, so the list has to be the one shape that cannot lie about a filename.
@@ -2153,7 +2184,8 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		fi
 	done <"$tmp/ls-files-u"
 
-	if [ -f "$tmp/unmerged.paths" ]; then
+	# `-s`, not `-f`: the question is whether there is anything to walk, and the file now always exists.
+	if [ -s "$tmp/unmerged.paths" ]; then
 		while IFS= read -r -d '' p; do
 			[ -n "$p" ] || continue
 			base=${p%/*}
@@ -2211,57 +2243,103 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
 		printf 'ls-files-u              the unmerged stage table exactly as `git ls-files -u -z` printed it:\n'
 		printf '                        raw path bytes, NUL-terminated, one record per stage\n'
 		printf 'unmerged.paths          every conflicted path, once each, NUL-terminated -- what the\n'
-		printf '                        recipes below walk, so no path is ever re-derived by cutting a table\n'
+		printf '                        recipes below walk, so no path is ever re-derived by cutting a table.\n'
+		printf '                        Always here, EMPTY when the tree holds none: a resolved-and-`git\n'
+		printf '                        add`ed conflict leaves `git ls-files -u` with nothing to say, and a\n'
+		printf '                        recipe that reads a missing file dies on its own redirect.\n'
 		printf 'absent.list             the conflicted paths that were GONE from the worktree, NUL-\n'
-		printf '                        terminated; written only when there is one\n'
+		printf '                        terminated; always here too, empty when nothing was\n'
 		printf 'unmerged/<stage>/<path> stage bytes: 1 base, 2 ours, 3 theirs\n'
 		printf 'worktree/<path>         the conflicted file as it stood -- markers, a typed-in\n'
 		printf '                        resolution, or a .ABSENT note if it was deleted\n'
-		printf 'untracked/<path>        every untracked file; untracked.list names them\n'
+		printf 'untracked/<path>        every untracked file; untracked.list names them, empty if there\n'
+		printf '                        were none\n'
 		printf '\nThe two blocks below are A SCRIPT, not prose, and `factory/selftest.sh` runs each of them\n'
 		printf 'verbatim -- that is why the path reads are `read -r -d ""` over unmerged.paths and not\n'
 		printf '$(cut … | tr "\n" " "): the substitution splits `my report.txt` into two arguments, and\n'
 		printf 'the unquoted `ls-files -u` would have handed this file the quoted `"we\\"ird.txt"` for a\n'
-		printf 'path that holds a double quote. Run a block as a script (bash); the `if` arms span lines.\n'
+		printf 'path that holds a double quote. Run a block as a script (bash): the `if` and `while` arms\n'
+		printf 'span lines and `< <(…)` is a process substitution, so `sh recipe.sh` is the wrong shell.\n'
 		printf '\nWant the bytes back. Run these in the tree named above, at that HEAD, tree clean:\n'
-		printf '  M=%s\n' "$dir"
+		printf '  M=%q\n' "$dir"
+		printf '        # %%q, not %%s: this first line is the one everything below depends on, and an\n'
+		printf '        # unquoted assignment ends at the first space -- a FACTORY_AT_RISK, a tree basename\n'
+		printf '        # or a unit slug holding a space left M set to half the path and handed the rest of\n'
+		printf '        # the line to the shell as a command name (measured, `command not found`).\n'
 		printf '  git apply "$M/diff-HEAD.patch"\n'
-		printf '  if [ -s "$M/diff-cached.patch" ]; then git apply --cached "$M/diff-cached.patch"; fi\n'
-		printf '        # the second line puts the `git add`ed-and-never-committed paths back in the index;\n'
-		printf '        # `--allow-empty` is not needed because of the -s test (measured: an empty input is\n'
-		printf '        # refused, `No valid patches in input`, rc 128).\n'
-		printf '  if [ -f "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
-		printf '        # guarded: `cp -a $M/untracked/. .` exits 1 when the mirror has no untracked/ at\n'
-		printf '        # all, and a recipe whose LAST line is non-zero reads as a failed restore.\n'
-		printf '  if [ -f "$M/absent.list" ]; then\n'
+		printf '  if grep -q "^diff --git" "$M/diff-cached.patch"; then\n'
+		printf '    git apply --cached --allow-empty "$M/diff-cached.patch"\n'
+		printf '  fi\n'
+		printf '        # the block above puts the `git add`ed-and-never-committed paths back in the index.\n'
+		printf '        # It asks that file for a PATCH, not for bytes: on a tree with nothing staged but the\n'
+		printf '        # conflict it holds git'"'"'s `* Unmerged path` notices and nothing else (measured: 56\n'
+		printf '        # bytes, two notices, no `diff --git`), `-s` calls that non-empty, and the command\n'
+		printf '        # answers `error: No valid patches in input (allow with "--allow-empty")` and exits\n'
+		printf '        # 128 -- printed BY this recipe, on the very tree shape #328 was filed in.\n'
+		printf '  if [ -s "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
+		printf '        # -s, not -f: the list is always written now, and `cp -a $M/untracked/. .` exits 1\n'
+		printf '        # when the mirror has no untracked/ at all, and a recipe whose LAST line is non-zero\n'
+		printf '        # reads as a failed restore.\n'
+		printf '  if [ -s "$M/absent.list" ]; then\n'
 		printf '    while IFS= read -r -d "" p; do rm -f -- "$p"; done <"$M/absent.list"\n'
 		printf '  fi\n'
 		printf '        # the paths recorded as GONE stay gone. diff-HEAD.patch carries the deletion as a\n'
 		printf '        # `deleted file mode` hunk (measured), and this says it independently of that.\n'
 		printf '\nWant the conflict back too, to finish it by hand. Same tree, clean, then:\n'
-		printf '  M=%s\n' "$dir"
+		printf '  M=%q\n' "$dir"
 		printf '  git merge %s\n' "${side:-<MERGE_HEAD above>}"
-		printf '  args=(); while IFS= read -r -d "" p; do args+=(--exclude="$p"); done <"$M/unmerged.paths"\n'
+		printf '  args=(); while IFS= read -r -d "" p; do\n'
+		printf '    args+=(--exclude="$p")\n'
+		printf '  done < <(git diff --name-only --diff-filter=U -z)\n'
 		printf '  git apply ${args[@]+"${args[@]}"} "$M/diff-HEAD.patch"\n'
-		printf '        # every tracked edit EXCEPT the conflicted paths: their hunks refuse against the\n'
-		printf '        # marker bytes they are about to be overwritten with -- measured, `patch does not\n'
-		printf '        # apply`. This line is also what puts a new `git add`ed path back in the WORKTREE.\n'
-		printf '  while IFS= read -r -d "" p; do\n'
-		printf '    [ -f "$M/worktree/$p" ] && cp "$M/worktree/$p" "$p"\n'
-		printf '  done <"$M/unmerged.paths"\n'
-		printf '  if [ -f "$M/absent.list" ]; then\n'
+		printf '        # every tracked edit EXCEPT what the merge above ACTUALLY conflicted. That list comes\n'
+		printf '        # from the tree, not from unmerged.paths, because on one shape the two are not the\n'
+		printf '        # same set: a conflict that had already been resolved and `git add`ed leaves the\n'
+		printf '        # mirror with no conflicted path to record (`git ls-files -u` empty) while the\n'
+		printf '        # re-merge conflicts those paths anyway -- and excluding an EMPTY list refuses the\n'
+		printf '        # whole patch (measured: `error: keepme.txt: patch does not apply`, and git applies\n'
+		printf '        # all-or-nothing, so the paths that could have applied came back as nothing either).\n'
+		printf '        # A conflicted path'"'"'s own hunks refuse against the marker bytes they would overwrite\n'
+		printf '        # -- measured, `patch does not apply` -- so excluding them is the point. The read is\n'
+		printf '        # `diff --name-only --diff-filter=U -z`, one bare path per conflicted path: `ls-files\n'
+		printf '        # -u -z` records are `mode sha stage<TAB>path`, and feeding one to --exclude excludes\n'
+		printf '        # nothing (measured). This line is also what puts a new `git add`ed path back in the\n'
+		printf '        # WORKTREE.\n'
+		printf '  if [ -s "$M/unmerged.paths" ]; then\n'
+		printf '    while IFS= read -r -d "" p; do\n'
+		printf '      [ -f "$M/worktree/$p" ] && cp "$M/worktree/$p" "$p"\n'
+		printf '    done <"$M/unmerged.paths"\n'
+		printf '  fi\n'
+		printf '        # the bytes as they stood go back OVER the markers. On the resolved-and-staged shape\n'
+		printf '        # there is nothing to put back, because there was no conflicted path to copy, so the\n'
+		printf '        # re-merge'"'"'s markers stand and that tree'"'"'s typed resolution comes back from RECIPE 1\n'
+		printf '        # -- its bytes are stage-0 work, which is what the block at the end of this file says\n'
+		printf '        # a mirror does hold.\n'
+		printf '  if [ -s "$M/absent.list" ]; then\n'
 		printf '    while IFS= read -r -d "" p; do rm -f -- "$p"; done <"$M/absent.list"\n'
 		printf '  fi\n'
 		printf '        # a path the person deleted is NOT put back by this recipe: the re-merge writes a\n'
 		printf '        # version over the absence, and absent.list is the only record that it was an\n'
 		printf '        # answer rather than an accident.\n'
-		printf '  if [ -s "$M/diff-cached.patch" ]; then git apply --cached "$M/diff-cached.patch"; fi\n'
-		printf '  if [ -f "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
+		printf '  if grep -q "^diff --git" "$M/diff-cached.patch"; then\n'
+		printf '    git apply ${args[@]+"${args[@]}"} --cached --allow-empty "$M/diff-cached.patch"\n'
+		printf '  fi\n'
+		printf '        # the staged half, with the same excludes and for the same reason: after the re-merge\n'
+		printf '        # the conflicted paths ARE unmerged entries and `git apply --cached` refuses those\n'
+		printf '        # outright (measured on the resolved-and-staged tree: `error: keepme.txt: does not\n'
+		printf '        # exist in index`, rc 128 -- the same exit this line had on a notice-only file). What\n'
+		printf '        # that costs is the STAGED state of exactly the paths a re-merge cannot leave staged;\n'
+		printf '        # the bytes are not lost, they are in the two patches, and recipe 1 returns them\n'
+		printf '        # staged with no merge at all.\n'
+		printf '  if [ -s "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
 		printf '\nWhat this mirror cannot hold: the unmerged INDEX ENTRIES themselves -- three stages per\n'
 		printf 'path, which no patch format carries. That is the one thing a merge is needed for, and\n'
 		printf 'recipe 2 above reproduces it: re-merge, then put the worktree bytes back over the markers.\n'
 		printf 'A staged resolution that was already `git add`ed is stage 0 and comes back from\n'
-		printf 'diff-cached.patch without any merge.\n'
+		printf 'diff-cached.patch without any merge -- so on THAT tree, the one where `git ls-files -u`\n'
+		printf 'answered nothing and unmerged.paths is therefore empty, RECIPE 1 is the lossless one: it\n'
+		printf 'returns the bytes and the `git add` together. Recipe 2 re-creates the merge instead, and a\n'
+		printf 're-merge by definition leaves those paths conflicted rather than staged.\n'
 	} >"$tmp/MANIFEST"
 
 
@@ -2457,6 +2535,19 @@ factory_tree_quarantine() {
 
 	if ! err=$(git -C "$tree" stash push -u -m "supervisor quarantine $unit $(date -u +%Y-%m-%dT%H:%M:%SZ)" 2>&1); then
 		printf 'quarantine refused: git stash failed :: %s\n' "$(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-160)" >&2
+		# The stash's own sentence is the wrong diagnosis for a tree whose index is conflicted with no
+		# operation naming it -- `git merge --squash` writes the stage entries and no `MERGE_HEAD`, and
+		# `merge --quit` deletes `MERGE_HEAD` and keeps the stage entries (measured on git 2.53.0: both
+		# leave `ls-files -u` at 3 rows, every marker absent, and `factory_tree_unmerged` answering
+		# `none`). So neither reaches the mirror arm, both land here, and the journal reads as though a
+		# stash were the thing to try in a tree where a stash can never be the thing to try -- the exact
+		# sentence the #328 outage was filed with. Say what the index holds, and name the verbs that are
+		# the operator's to choose. Nothing is touched either way: the arm below this has already been
+		# skipped and the halt is the verdict.
+		if [ -n "$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null | head -n 1)" ]; then
+			printf 'quarantine refused: %s holds unmerged index entries and no operation marker -- a `git merge --squash`, or a merge after `git merge --quit` -- so this arm has no verb it dares take; ending it is the operator'"'"'s call\n' \
+				"$tree" >&2
+		fi
 		return 2
 	fi
 

@@ -4618,6 +4618,641 @@ mm_control_both_gones_accepts_the_decoy() {
 }
 mm_leg 'retire both, it reports a lie' 'rc 0, names the decoy, its own copy buried inside' mm_control_both_gones_accepts_the_decoy
 
+# ---------------------------------- the mirror on the two shapes its own fixtures never planted
+#
+# The MANIFEST ends by saying its two blocks are "A SCRIPT, not prose, and `factory/selftest.sh` runs
+# each of them verbatim". The review asked whether they had ever been run against a mirror the arm
+# produces on the tree #328 was filed in, and the answer was no: every fixture in this section stages
+# `staged.txt`, so `unmerged.paths` always existed and `diff-cached.patch` always had a hunk beside its
+# notice. Two shapes were never planted, and both are ones the arm is asked to copy.
+#
+# Shape one, the conflict already resolved and `git add`ed with `MERGE_HEAD` still standing: `git
+# ls-files -u` answers nothing, so the mirror's stage loop never iterated and `unmerged.paths` was never
+# CREATED -- only appended to inside that loop. Recipe 2 then died on its own redirect, twice, with
+# `unmerged.paths: No such file or directory`, and because the two redirects are not the last line it
+# exited 0 having restored nothing. A printed error and a clean exit is the worst thing this file can
+# ship: the operator sees a successful rescue of a tree still full of markers. Re-measured on the fixed
+# code: both shapes restore at rc 0 with the `git add` kept (recipe 1, resolved tree: `M  keepme.txt|
+# A  staged.txt|M  sub/deep.txt| M other.txt|?? notes.md`).
+#
+# Shape two, a conflict and nothing staged beside it -- #328's own tree: `diff-cached.patch` is git's
+# `* Unmerged path` notices and no hunk, `-s` calls that non-empty, and `git apply --cached` answers
+# `error: No valid patches in input (allow with "--allow-empty")` at rc 128. Re-measured here on two
+# conflicted paths: 56 bytes, no `diff --git` line, rc 128; on the fixed guard, rc 0 and silent. So the
+# guard asks that file for a PATCH now, and the recipe that excludes paths by name passes
+# `--allow-empty`, because excluding every hunk in a file is a second way to hand git an invalid input.
+#
+# The fixtures below differ from `mm_repo` in the one way that matters: BOTH tracked paths conflict, and
+# `other.txt`/`never-conflicted.txt` are identical on both sides, so a tree here can be planted with the
+# conflict alone staged, or with every conflict resolved and added, with nothing but the shape changed.
+
+mm_repo_two() { # mm_repo_two <dir> -> keepme.txt and sub/deep.txt differ on both sides, other.txt and
+                # never-conflicted.txt identical on both, so nothing but the conflict can be staged
+	local r=$1
+	mkdir -p "$r/sub"
+	git init -q -b main "$r"
+	git -C "$r" config user.email mm@example.invalid
+	git -C "$r" config user.name mm
+	git -C "$r" config commit.gpgsign false
+	printf 'base\n' >"$r/keepme.txt"
+	printf 'other\n' >"$r/other.txt"
+	printf 'deep\n' >"$r/sub/deep.txt"
+	printf 'identical on both sides\n' >"$r/never-conflicted.txt"
+	git -C "$r" add -A
+	git -C "$r" commit -qm base
+	git -C "$r" checkout -qb side
+	printf 'SIDE\n' >"$r/keepme.txt"
+	printf 'side deep\n' >"$r/sub/deep.txt"
+	git -C "$r" add -A
+	git -C "$r" commit -qm side
+	git -C "$r" checkout -q main
+	printf 'MAIN\n' >"$r/keepme.txt"
+	printf 'main deep\n' >"$r/sub/deep.txt"
+	git -C "$r" add -A
+	git -C "$r" commit -qm main
+}
+
+mm_two_dir=$mm/repo-two
+mm_repo_two "$mm_two_dir"
+
+mm_two_wt() { # mm_two_wt <name> -> a clean detached worktree of the two-path repo
+	git -C "$mm_two_dir" worktree add -q --detach "$mm/$1" main 2>/dev/null
+	printf '%s' "$mm/$1"
+}
+
+mm_two_assert_shape() { # mm_two_assert_shape <tree> <want-unmerged-entries> <why>
+	local n
+	n=$(git -C "$1" ls-files -u | wc -l | tr -d '[:space:]')
+	[ "$n" = "$2" ] || {
+		printf '            the fixture: %s holds %s unmerged index entries and this leg is planted\n' "$1" "$n" >&2
+		printf '            for %s (%s). A leg that asserts about a mirror of the wrong tree is the\n' "$2" "$3" >&2
+		printf '            H-0043 mistake again -- it can only be green by accident.\n' >&2
+		return 1
+	}
+	git -C "$1" rev-parse -q --verify MERGE_HEAD >/dev/null || {
+		printf '            the fixture: %s has no MERGE_HEAD, so no mirror was owed at all.\n' "$1" >&2
+		return 1
+	}
+	return 0
+}
+
+mm_plant_resolved() { # mm_plant_resolved <name> -> MERGE_HEAD standing with BOTH conflicts resolved and
+                      # `git add`ed (so `git ls-files -u` answers nothing), a new path `git add`ed and
+                      # never committed, an edit on a path the merge did not touch, one untracked file
+	local t
+	t=$(mm_two_wt "$1")
+	git -C "$mm/$1" merge --no-commit --no-ff side >/dev/null 2>&1 || true
+	printf 'hand resolved\n' >"$t/keepme.txt"
+	printf 'hand resolved\n' >"$t/sub/deep.txt"
+	git -C "$t" add -- keepme.txt sub/deep.txt
+	printf 'scratch\n' >"$t/notes.md"
+	printf 'edited while conflicted\n' >>"$t/other.txt"
+	printf 'added, never committed\n' >"$t/staged.txt"
+	git -C "$t" add -- staged.txt
+	mm_two_assert_shape "$t" 0 'a conflict resolved and added, MERGE_HEAD still standing' || return 1
+	printf '%s' "$t"
+}
+
+mm_plant_bare() { # mm_plant_bare <name> -> the tree #328 was REPORTED in: two conflicts, an untracked
+	              # file and an unstaged edit, and NOTHING staged beside the conflict
+	local t
+	t=$(mm_two_wt "$1")
+	git -C "$mm/$1" merge --no-commit --no-ff side >/dev/null 2>&1 || true
+	printf 'scratch\n' >"$t/notes.md"
+	printf 'edited while conflicted\n' >>"$t/other.txt"
+	mm_two_assert_shape "$t" 6 'two conflicts and nothing staged but the notices' || return 1
+	printf '%s' "$t"
+}
+
+mm_two_rescue() { # mm_two_rescue <tree-name> <unit> <resolved|bare> -> quarantines a fresh two-path
+                  # tree through the shipped arm and prints the mirror; the journal line is in $mm/NAME.line
+	local t out rc=0
+	case $3 in
+	resolved) t=$(mm_plant_resolved "$1") || return 1 ;;
+	bare) t=$(mm_plant_bare "$1") || return 1 ;;
+	*)
+		printf '            mm_two_rescue was asked for shape %s, which it does not plant.\n' "$3" >&2
+		return 1
+		;;
+	esac
+	out=$(factory_tree_quarantine "$2" "$t" 2>"$mm/$1.err") || rc=$?
+	if [ "$rc" != 0 ]; then
+		printf '            quarantining the %s two-path tree as %s exited %s: %s\n' "$1" "$2" "$rc" \
+			"$(tr '\n' ' ' <"$mm/$1.err" | cut -c1-200)" >&2
+		return 1
+	fi
+	printf '%s' "$out" >"$mm/$1.line"
+	printf '%s' "${out##*mirror=}"
+}
+
+mm_recipe() { # mm_recipe <mirror> <block heading> <dst> -> the MANIFEST's block, exactly as printed
+	local d=$1 heading=$2 dst=$3
+	sed -n "/^$heading/,/^$/p" "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' >"$dst" || {
+		printf '            the MANIFEST at %s has no block headed "%s".\n' "$d" "$heading" >&2
+		return 1
+	}
+	[ "$(grep -c . "$dst")" -ge 5 ] || {
+		printf '            the extracted "%s" recipe is:\n' "$heading" >&2
+		sed 's/^/              /' "$dst" >&2
+		return 1
+	}
+	return 0
+}
+
+mm_run_recipe() { # mm_run_recipe <tree> <script> <out> -> clean means rc 0 AND no refusal in the output.
+                  # Not silence: recipe 2 runs `git merge`, which prints `CONFLICT (content)` and
+                  # `Automatic merge failed` for doing its job. What the recipe may not do is print one of
+                  # the signatures below and still exit 0 -- that is the one failure mode this file cannot
+                  # afford, because the reader of a 0 has already moved on.
+	local t=$1 s=$2 o=$3 bad='No such file or directory|error:|fatal:|patch does not apply|does not exist in index|usage:|Nothing specified'
+	if ! (cd "$t" && bash "$s" >"$o" 2>&1); then
+		printf '            the recipe exited non-zero; the MANIFEST tells a person to run it:\n' >&2
+		sed 's/^/              /' "$s" >&2
+		sed 's/^/              /' "$o" >&2
+		return 1
+	fi
+	if grep -qE -- "$bad" "$o"; then
+		printf '            the recipe returned 0 while printing a refusal -- a quiet exit over a\n' >&2
+		printf '            printed error is the one failure mode this file cannot afford, because\n' >&2
+		printf '            the reader of a 0 has already moved on:\n' >&2
+		sed 's/^/              /' "$o" >&2
+		return 1
+	fi
+	return 0
+}
+
+# The lists, on the shape the stage loop never sees. This is the assertion the mirror failed on its own
+# terms: the MANIFEST lists `unmerged.paths` and `absent.list` as files the recipes read, and on a tree
+# whose conflict had already been resolved and added, neither file was created.
+mm_lists_exist_with_nothing_to_walk() {
+	local d f
+	d=$(mm_two_rescue rvA 'unclaimed:921' resolved) || return 1
+	for f in unmerged.paths absent.list untracked.list; do
+		[ -e "$d/$f" ] || {
+			printf '            %s has no %s, and the MANIFEST says the recipes read it. The tree\n' "$d" "$f" >&2
+			printf '            had no conflicted path left to record -- that is a shape the arm is\n' >&2
+			printf '            asked to copy, not one it may answer with a missing file: a recipe\n' >&2
+			printf '            reading it dies on its own redirect, and the redirect is not the\n' >&2
+			printf '            last line, so the recipe then returns 0 having restored nothing.\n' >&2
+			return 1
+		}
+	done
+	for f in unmerged.paths absent.list; do
+		[ -s "$d/$f" ] && {
+			printf '            %s holds %s bytes for a tree whose `git ls-files -u` answered\n' "$f" "$(wc -c <"$d/$f" | tr -d '[:space:]')" >&2
+			printf '            nothing. Those records belong to a different quarantining and a\n' >&2
+			printf '            recipe OBEYS this file.\n' >&2
+			return 1
+		}
+	done
+	return 0
+}
+mm_leg 'the lists are there when none conflict' 'a resolved conflict still leaves the lists on disk' mm_lists_exist_with_nothing_to_walk
+
+# Recipe 1 on the resolved tree: the lossless one for this shape, and the one the MANIFEST now points at
+# for it. It passed at HEAD as well and is recorded as passing there -- what is new is that it is asked
+# about a tree with nothing unmerged, which no leg did before.
+mm_recipe_one_resolved() {
+	local d t
+	d=$(mm_two_rescue rvB 'unclaimed:922' resolved) || return 1
+	t=$(mm_two_wt rvBback)
+	mm_recipe "$d" 'Want the bytes back' "$mm/rv1.sh" || return 1
+	mm_run_recipe "$t" "$mm/rv1.sh" "$mm/rv1.out" || return 1
+	[ "$(cat "$t/keepme.txt")" = 'hand resolved' ] || {
+		printf '            keepme.txt came back as [%s], not the typed-in resolution. That file is\n' "$(head -1 "$t/keepme.txt" 2>/dev/null)" >&2
+		printf '            stage 0 work on this shape and diff-HEAD.patch is what carries it.\n' >&2
+		return 1
+	}
+	[ "$(head -1 "$t/sub/deep.txt")" = 'hand resolved' ] || {
+		printf '            sub/deep.txt came back as [%s].\n' "$(head -1 "$t/sub/deep.txt" 2>/dev/null)" >&2
+		return 1
+	}
+	[ "$(cat "$t/staged.txt" 2>/dev/null)" = 'added, never committed' ] || {
+		printf '            the `git add`ed path has no bytes: the mirror held them, the recipe lost\n' >&2
+		printf '            them.\n' >&2
+		return 1
+	}
+	[ "$(git -C "$t" status --porcelain -- staged.txt)" = "A  staged.txt" ] || {
+		printf '            staged.txt comes back [%s], not [A  staged.txt] -- the bytes without the\n' "$(git -C "$t" status --porcelain -- staged.txt)" >&2
+		printf '            `git add` are the loss #328 was reported in.\n' >&2
+		return 1
+	}
+	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
+		printf '            the edit to a path the merge did not touch did not come back.\n' >&2
+		return 1
+	}
+	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
+		printf '            the untracked file did not come back.\n' >&2
+		return 1
+	}
+	grep -q '^<<<<<<<' "$t/keepme.txt" && {
+		printf '            keepme.txt came back with CONFLICT MARKERS on a tree whose conflict was\n' >&2
+		printf '            already resolved and added. Recipe 1 does not merge, so it must not\n' >&2
+		printf '            invent one.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 1 returns a resolved tree' 'rc 0, silent, the bytes AND the git add back' mm_recipe_one_resolved
+
+# Recipe 2 on the same tree -- the recipe that did not run at all before this change. It re-creates the
+# merge, so the two paths come back CONFLICTED by design (the MANIFEST says so, and says recipe 1 is the
+# lossless one here); what it must still do is restore everything that is not a conflict, and print
+# nothing. At HEAD it printed `unmerged.paths: No such file or directory` twice and `error: keepme.txt:
+# patch does not apply`, and the staged half never came back.
+mm_recipe_two_resolved() {
+	local d t
+	d=$(mm_two_rescue rvC 'unclaimed:923' resolved) || return 1
+	t=$(mm_two_wt rvCback)
+	mm_recipe "$d" 'Want the conflict back' "$mm/rv2.sh" || return 1
+	mm_run_recipe "$t" "$mm/rv2.sh" "$mm/rv2.out" || return 1
+	[ "$(git -C "$t" status --porcelain -- keepme.txt)" = "UU keepme.txt" ] || {
+		printf '            keepme.txt is [%s] after the re-merge; the whole point of this recipe is\n' "$(git -C "$t" status --porcelain -- keepme.txt)" >&2
+		printf '            that the conflict is standing again so a person can finish it.\n' >&2
+		return 1
+	}
+	[ "$(git -C "$t" status --porcelain -- sub/deep.txt)" = "UU sub/deep.txt" ] || {
+		printf '            sub/deep.txt is [%s].\n' "$(git -C "$t" status --porcelain -- sub/deep.txt)" >&2
+		return 1
+	}
+	[ "$(git -C "$t" status --porcelain -- staged.txt)" = "A  staged.txt" ] || {
+		printf '            staged.txt comes back [%s], not [A  staged.txt]. The re-merge cannot\n' "$(git -C "$t" status --porcelain -- staged.txt)" >&2
+		printf '            conflict a path neither side wrote, so this is the excludes refusing the\n' >&2
+		printf '            whole patch -- git applies all or nothing.\n' >&2
+		return 1
+	}
+	[ "$(cat "$t/staged.txt" 2>/dev/null)" = 'added, never committed' ] || {
+		printf '            the staged path has no bytes after recipe 2.\n' >&2
+		return 1
+	}
+	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
+		printf '            the clean edit did not come back, so the excludes list excluded more than\n' >&2
+		printf '            the paths the merge conflicted.\n' >&2
+		return 1
+	}
+	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
+		printf '            the untracked file did not come back.\n' >&2
+		return 1
+	}
+	grep -q 'hand resolved' "$d/diff-HEAD.patch" || {
+		printf '            the typed resolution is not in %s/diff-HEAD.patch, so the recipe that\n' "$d" >&2
+		printf '            re-conflicts the path leaves nothing for a person to go back to.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 2 runs on a resolved tree' 're-merge conflicts, staged half back, no refusal' mm_recipe_two_resolved
+
+# Recipe 1 on #328's own shape: a conflict and nothing staged beside it. At HEAD this is the rc 128 --
+# `-s` called a file of notices non-empty and `git apply --cached` refused the input.
+mm_recipe_one_bare() {
+	local d t
+	d=$(mm_two_rescue rvD 'unclaimed:924' bare) || return 1
+	t=$(mm_two_wt rvDback)
+	[ "$(wc -c <"$d/diff-cached.patch" | tr -d '[:space:]')" -gt 0 ] || {
+		printf '            the fixture: diff-cached.patch is EMPTY, so this tree did not render the\n' >&2
+		printf '            notices and the shape this leg is about is not the shape it has.\n' >&2
+		return 1
+	}
+	grep -q '^diff --git' "$d/diff-cached.patch" && {
+		printf '            the fixture: diff-cached.patch HAS a hunk, so the notice-only case this\n' >&2
+		printf '            leg exists for is not planted -- nothing was staged but the conflict?\n' >&2
+		return 1
+	}
+	mm_recipe "$d" 'Want the bytes back' "$mm/rv1b.sh" || return 1
+	mm_run_recipe "$t" "$mm/rv1b.sh" "$mm/rv1b.out" || return 1
+	grep -q '^<<<<<<<' "$t/keepme.txt" || {
+		printf '            keepme.txt came back without the conflict markers it held -- the mirror\n' >&2
+		printf '            carries the file as it stood, and a restore that drops them drops work.\n' >&2
+		return 1
+	}
+	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
+		printf '            the edit to the untouched path did not come back.\n' >&2
+		return 1
+	}
+	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
+		printf '            the untracked file did not come back.\n' >&2
+		return 1
+	}
+	[ -e "$t/never-conflicted.txt" ] || {
+		printf '            never-conflicted.txt is GONE: the restore deleted a file this tree never\n' >&2
+		printf '            conflicted.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 1 runs on a bare conflict' 'the tree #328 was filed in: notices, no hunk, rc 0' mm_recipe_one_bare
+
+# Recipe 2 on the same shape: the conflict standing again, the clean work beside it, rc 0.
+mm_recipe_two_bare() {
+	local d t
+	d=$(mm_two_rescue rvE 'unclaimed:925' bare) || return 1
+	t=$(mm_two_wt rvEback)
+	mm_recipe "$d" 'Want the conflict back' "$mm/rv2b.sh" || return 1
+	mm_run_recipe "$t" "$mm/rv2b.sh" "$mm/rv2b.out" || return 1
+	[ "$(git -C "$t" status --porcelain -- keepme.txt)" = "UU keepme.txt" ] || {
+		printf '            keepme.txt is [%s] after the re-merge.\n' "$(git -C "$t" status --porcelain -- keepme.txt)" >&2
+		return 1
+	}
+	[ "$(git -C "$t" status --porcelain -- sub/deep.txt)" = "UU sub/deep.txt" ] || {
+		printf '            sub/deep.txt is [%s].\n' "$(git -C "$t" status --porcelain -- sub/deep.txt)" >&2
+		return 1
+	}
+	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
+		printf '            the clean edit did not come back with the conflict.\n' >&2
+		return 1
+	}
+	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
+		printf '            the untracked file did not come back.\n' >&2
+		return 1
+	}
+	[ -e "$t/never-conflicted.txt" ] || {
+		printf '            never-conflicted.txt is gone after the re-merge recipe.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'recipe 2 runs on a bare conflict' 'rc 0 with both paths UU and the clean edit back' mm_recipe_two_bare
+
+# The tmp directory is `$dir.tmp.$$` and `mkdir -p` is content with it already existing, so a run killed
+# mid-write leaves a directory the NEXT run appends into -- a `.tmp.<pid>` survives `kill -9`. Rather
+# than race a clock and a signal, this leg PLANTS the leftover with the frozen clock the name-collision
+# legs use, holding one record from an earlier quarantining in each list, and then asks the shipped
+# function whether the mirror it wrote mentions a file this tree never conflicted. At HEAD the planted
+# `absent.list` rides `mv` into the finished mirror, the MANIFEST prints its `rm -f` loop over it, and
+# the restore below deletes a live tracked file.
+mm_stale_leftover_cannot_add_a_record() {
+	local t out d rc=0 w left
+	# Two `local` lines, not one: bash expands every word on a `local` line before it assigns any of
+	# them, so `slug=${unit//…}` on the same line reads `unit` before it exists and `set -u` kills the
+	# suite mid-leg -- a leg that dies takes the whole file's verdict with it (`RUN INCOMPLETE`).
+	local unit='unclaimed:926'
+	local slug=${unit//[^A-Za-z0-9._-]/-}
+	t=$(mm_plant_bare rvF) || return 1
+	out=$(FACTORY_AT_RISK="$mm_risk" bash -c '
+			date() { printf "19700101T000000Z"; }
+			. "$1" >/dev/null
+			d="$FACTORY_AT_RISK/$(basename -- "$2")-merge-quarantine-19700101T000000Z-$4"
+			mkdir -p -- "$d.tmp.$$" || exit 9
+			printf "%s\0" never-conflicted.txt >"$d.tmp.$$/unmerged.paths"
+			printf "%s\0" never-conflicted.txt >"$d.tmp.$$/absent.list"
+			printf "%s\n" never-untracked-of-the-past >"$d.tmp.$$/untracked.list"
+			factory_tree_mirror_merge "$3" "$2"
+		' _ "$HERE/common.sh" "$t" "$unit" "$slug") || rc=$?
+	[ "$rc" = 0 ] || {
+		printf '            mirroring the tree with a leftover $dir.tmp.<pid> in the way exited %s:\n' "$rc" >&2
+		printf '%s\n' "$out" | sed 's/^/              /' >&2
+		return 1
+	}
+	# The plant's own premise: the name I planted under is the name the function chose. If the name
+	# derivation ever moves, the plant misses, the mirror is written beside it, and every assertion
+	# below passes because nothing was ever appended to anything. A run that used the directory moved
+	# it, so a standing `.tmp.*` under the frozen name means the plant missed.
+	left=$(find "$mm_risk" -maxdepth 1 -name "*-merge-quarantine-19700101T000000Z-$slug.tmp.*" | head -n 1)
+	if [ -n "$left" ]; then
+		printf '            %s is still standing after the run, so the planted tmp was never the one\n' "$left" >&2
+		printf '            the function used: the name derivation this leg plants against has moved,\n' >&2
+		printf '            and every assertion below would pass on an empty run.\n' >&2
+		return 1
+	fi
+	d=${out##*mirror=}
+	if tr '\0' '\n' <"$d/absent.list" | grep -qxF -- 'never-conflicted.txt'; then
+		printf '            %s/absent.list records never-conflicted.txt, which this tree never\n' "$d" >&2
+		printf '            conflicted -- it is a record from the quarantining whose tmp was left\n' >&2
+		printf '            behind, and the recipes OBEY this file: the run below deleted the file.\n' >&2
+		return 1
+	fi
+	if tr '\0' '\n' <"$d/unmerged.paths" | grep -qxF -- 'never-conflicted.txt'; then
+		printf '            %s/unmerged.paths records a path from the leftover tmp.\n' "$d" >&2
+		return 1
+	fi
+	if grep -qF -- 'never-untracked-of-the-past' "$d/untracked.list"; then
+		printf '            %s/untracked.list still carries the leftover tmp'"'"'s row beside this\n' "$d" >&2
+		printf '            tree'"'"'s own.\n' >&2
+		return 1
+	fi
+	# The harm, not just the record. `never-conflicted.txt` is tracked in BOTH commits with the same
+	# bytes, so the merge cannot touch it and no recipe has any business removing it: it is the witness
+	# that a stale absence row is a live file, not a name in a list.
+	w=$(mm_two_wt rvFback)
+	[ -e "$w/never-conflicted.txt" ] || {
+		printf '            the fixture: %s has no never-conflicted.txt, so there is no live file for\n' "$w" >&2
+		printf '            a stale record to delete and this leg could only pass by accident.\n' >&2
+		return 1
+	}
+	mm_recipe "$d" 'Want the bytes back' "$mm/rv1s.sh" || return 1
+	mm_run_recipe "$w" "$mm/rv1s.sh" "$mm/rv1s.out" || return 1
+	[ -e "$w/never-conflicted.txt" ] || {
+		printf '            recipe 1 deleted %s/never-conflicted.txt on the strength of a record this\n' "$w" >&2
+		printf '            quarantining never wrote -- the tmp was a leftover, and the MANIFEST'"'"'s\n' >&2
+		printf '            self-name read cannot see an appended row.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'a stale tmp adds no record' "a leftover \$.tmp.<pid> cannot delete a live file" mm_stale_leftover_cannot_add_a_record
+
+# Line 1 of both recipes assigns M. It is a `printf ' M=%s\n'` of a path the harness does not control:
+# `$FACTORY_AT_RISK`, the tree's basename and the unit slug are all inputs, and one space anywhere in
+# that path leaves M holding half of it and hands the rest of the line to the shell as a command name.
+# A recipe whose whole promise is to be run verbatim cannot begin with a line that needs the operator to
+# have chosen tidy directories, so the value is printed `%q`.
+mm_recipe_one_line_survives_a_space() {
+	local d line got want
+	mkdir -p "$mm_risk/spaced \"risk box\"" || return 1
+	d=$(FACTORY_AT_RISK="$mm_risk/spaced \"risk box\"" bash -c '
+			. "$1" >/dev/null
+			factory_tree_quarantine "$2" "$3"
+		' _ "$HERE/common.sh" 'unclaimed:927' "$(mm_plant_bare rvG)") || {
+		printf '            quarantining into a FACTORY_AT_RISK holding a space and a quote failed.\n' >&2
+		return 1
+	}
+	d=${d##*mirror=}
+	want=$d
+	sed -n '/^Want the bytes back/,/^$/p' "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' |
+		head -n 1 >"$mm/rvg1.sh" || return 1
+	line=$(cat "$mm/rvg1.sh")
+	got=$(bash -c "$line; printf '%s' \"\$M\"")
+	[ "$got" = "$want" ] || {
+		printf '            line 1 of the recipe is:\n              %s\n' "$line" >&2
+		printf '            and running it verbatim sets M to [%s] when the mirror is at [%s]. Every\n' "$got" "$want" >&2
+		printf '            path below it is then wrong, or the shell ran a word of the path as a\n' >&2
+		printf '            command. The value has to be printed quoted for RE-EVALUATION (`%%q`),\n' >&2
+		printf '            because quoting it for the printf would only quote it for the printf.\n' >&2
+		return 1
+	}
+	return 0
+}
+mm_leg 'M= survives a space and a quote' 'a FACTORY_AT_RISK with a space and a quote' mm_recipe_one_line_survives_a_space
+
+# Two shapes are merges in everything but the marker, and neither reaches the mirror arm: `git merge
+# --squash` stages the merge and writes no `MERGE_HEAD`, and `git merge --quit` deletes `MERGE_HEAD` and
+# keeps the stage entries. Measured on git 2.53.0 against the shipped detector: 3 rows in `ls-files -u`,
+# `MERGE_HEAD`/`CHERRY_PICK_HEAD`/`sequencer` all absent, `factory_tree_unmerged` answering `none` -- so
+# both fall into the stash arm and the journal reads `quarantine refused: git stash failed :: error:
+# could not write index k.txt: needs merge`. That is the sentence #328 was filed with, in a tree where a
+# stash was never the thing to try, and it sends a reader to debug the wrong verb at the wrong hour. The
+# caller now follows it with the index's own verdict and the two verbs that are a person's to choose.
+mm_unmarked_conflict_blames_the_index() {
+	local shape t err rc=0
+	for shape in squash quit; do
+		t=$(mm_wt_new "un-$shape")
+		case $shape in
+		squash) git -C "$t" merge --squash side >/dev/null 2>&1 || true ;;
+		quit)
+			git -C "$t" merge --no-commit --no-ff side >/dev/null 2>&1 || true
+			git -C "$t" merge --quit
+			;;
+		esac
+		git -C "$t" ls-files -u | grep -q . || {
+			printf '            the %s fixture holds no unmerged entries, so this leg would pass on an\n' "$shape" >&2
+			printf '            ordinary dirty tree and say nothing about a conflicted index.\n' >&2
+			return 1
+		}
+		if git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+			printf '            the %s fixture still holds MERGE_HEAD. This leg is about the shapes the\n' "$shape" >&2
+			printf '            detector CANNOT see; a marked tree belongs to the mirror arm above.\n' >&2
+			return 1
+		fi
+		factory_tree_quarantine 'unclaimed:931' "$t" >/dev/null 2>"$mm/un-$shape.err" || rc=$?
+		[ "$rc" = 2 ] || {
+			printf '            the %s conflict exited %s; the halt is 2.\n' "$shape" "$rc" >&2
+			return 1
+		}
+		err=$(tr '\n' '|' <"$mm/un-$shape.err")
+		case "$err" in
+		*'git stash failed'*) : ;;
+		*) printf '            the %s refusal does not carry the stash'"'"'s own line (%s), so the arm\n' "$shape" "${err:0:160}" >&2
+			printf '            that ran is not the one this leg is about.\n' >&2
+			return 1 ;;
+		esac
+		case "$err" in
+		*'unmerged index entries'*) : ;;
+		*) printf '            the %s refusal is `%s`. A tree with stage entries and no marker has to be\n' "$shape" "${err:0:200}" >&2
+			printf '            named by what its index holds: `git stash failed` blames the one verb that\n' >&2
+			printf '            was never available here, and it is the sentence #328 was filed with.\n' >&2
+			return 1 ;;
+		esac
+		git -C "$t" ls-files -u | grep -q . || {
+			printf '            the refusal resolved the %s conflict it refused: a halt leaves the tree\n' "$shape" >&2
+			printf '            for the person who is allowed to finish it.\n' >&2
+			return 1
+		}
+		rc=0
+	done
+	# The control, with its premise checked the way H-0183 requires: one copy of the sentence in the
+	# shipped file, none in the retired copy. A `sed` that matched nothing would leave the sentence in
+	# place and report a green that retired nothing.
+	local src=$HERE/common.sh copy="$mm/unmarked-no-sentence.sh" n_src n_copy
+	n_src=$(grep -c 'holds unmerged index entries and no operation marker' "$src")
+	sed '/holds unmerged index entries and no operation marker/d' "$src" >"$copy" || {
+		printf '            the retired copy could not be written, so this control tested nothing.\n' >&2
+		return 1
+	}
+	n_copy=$(grep -c 'holds unmerged index entries and no operation marker' "$copy")
+	{ [ "$n_src" = 1 ] && [ "$n_copy" = 0 ]; } || {
+		printf '            the rewrite did not land: %s has %s copy of the sentence, the retired file\n' "$src" "$n_src" >&2
+		printf '            has %s, so the leg above may be reading something other than this arm.\n' "$n_copy" >&2
+		return 1
+	}
+	[ "$(bash -c '. "$1"; type -t factory_tree_quarantine' _ "$copy")" = function ] || {
+		printf '            the retired copy does not define factory_tree_quarantine, so whatever rc the\n' >&2
+		printf '            next command reports comes from sourcing, not from the arm.\n' >&2
+		return 1
+	}
+	t=$(mm_wt_new unctrl)
+	git -C "$t" merge --squash side >/dev/null 2>&1 || true
+	bash -c '. "$1" >/dev/null; FACTORY_AT_RISK="$3" factory_tree_quarantine "unclaimed:932" "$2"' \
+		_ "$copy" "$t" "$mm/risk-quiet" >/dev/null 2>"$mm/un-ctrl.err" || rc=$?
+	[ "$rc" = 2 ] || {
+		printf '            the retired copy exited %s, not 2: retiring the sentence has to leave the\n' "$rc" >&2
+		printf '            halt alone, or this control would not distinguish the two.\n' >&2
+		return 1
+	}
+	if grep -q 'unmerged index entries' "$mm/un-ctrl.err"; then
+		printf '            the copy with the sentence removed still prints it, so the legs above are\n' >&2
+		printf '            reading a sentence that comes from somewhere else.\n' >&2
+		return 1
+	fi
+	case "$(cat "$mm/un-ctrl.err")" in
+	*'git stash failed'*) : ;;
+	*) printf '            the retired copy lost the stash'"'"'s line too -- the removal took more than\n' >&2
+		printf '            the sentence it names (%s).\n' "$(tr '\n' ' ' <"$mm/un-ctrl.err" | cut -c1-160)" >&2
+		return 1 ;;
+	esac
+	return 0
+}
+mm_leg 'an unmarked conflict blames the index' 'rc 2, names the unmerged entries, retires to the stash line' mm_unmarked_conflict_blames_the_index
+
+# Both entries above end their `Effect:` by telling a reader how to re-measure their own counts. The one
+# H-0183 shipped with was `bash factory/selftest.sh | grep midmerge`, and `midmerge` occurs once in this
+# file -- at `mm=$work/midmerge`, a variable assignment -- and in no leg label, so the command answered
+# NOTHING and every count in the entry looked refuted by a selector that could not select. A selector in
+# a decision log is prose a tick runs verbatim, so it is checked the way the skill's `--jq` programs are:
+# every branch must name exactly one leg this file carries, the three entries' selectors must not claim
+# the same leg, and the count the entry prints must be the number of branches it wrote.
+mm_leg_labels() {
+	awk -F"'" '/^mm_leg /{print $2}' "$HERE/selftest.sh"
+}
+
+mm_entry_selector() { # mm_entry_selector <H-NNNN> -> the alternation its `grep -cE '<...>'` quotes
+	awk -v id="## $1" 'index($0, id)==1 {f=1; next} f && /^## / {exit} f' "$HERE/DECISIONS.md" |
+		sed -n "s/.*grep -cE '\([^']*\)'.*/\1/p" | head -n 1
+}
+
+mm_entry_claimed_legs() { # mm_entry_claimed_legs <H-NNNN> -> the `N legs via` count printed beside it
+	awk -v id="## $1" 'index($0, id)==1 {f=1; next} f && /^## / {exit} f' "$HERE/DECISIONS.md" |
+		sed -n 's/.*\([0-9][0-9]*\) legs via.*/\1/p' | head -n 1
+}
+
+mm_quoted_selectors_select_their_legs() {
+	local labels entry alt want n branch hits all
+	labels=$(mm_leg_labels) || return 1
+	all=$mm/selectors.all
+	: >"$all" || return 1
+	for entry in H-0183 H-0184 H-0185; do
+		alt=$(mm_entry_selector "$entry")
+		[ -n "$alt" ] || {
+			printf '            %s does not quote a `grep -cE '\''<alternation>'\'' any more, so its\n' "$entry" >&2
+			printf '            Effect: asks the reader to re-measure with nothing to measure.\n' >&2
+			return 1
+		}
+		want=$(mm_entry_claimed_legs "$entry")
+		# The alternation comes back as ONE line, and a branch is one leg label. Asking `grep -cE` how
+		# many labels the WHOLE alternation matches answers "how many legs does this entry own" -- 9 --
+		# and the leg then refuses its own entries for counting 9 (measured, this leg's first run). So the
+		# `|` becomes a newline before the loop, and each half of the claim is asked separately: does this
+		# branch name one label; does this entry have `want` branches. No leg label in this file holds a
+		# `|`, so the split cannot cut a branch in half.
+		n=0
+		while IFS= read -r branch; do
+			[ -n "$branch" ] || continue
+			n=$((n + 1))
+			printf '%s\n' "$branch" >>"$all" || return 1
+			hits=$(printf '%s\n' "$labels" | grep -cE -- "$branch")
+			[ "$hits" = 1 ] || {
+				printf '            %s quotes branch `%s`, and it matches %s leg labels in this\n' "$entry" "$branch" "$hits" >&2
+				printf '            file -- a selector whose branch names nothing is how `grep\n' >&2
+				printf '            midmerge` got here, and one that names two counts legs twice.\n' >&2
+				return 1
+			}
+		done < <(printf '%s\n' "$alt" | tr '|' '\n')
+		[ "$want" = "$n" ] || {
+			printf '            %s prints `%s legs via` and then quotes %s branch(es). The count and\n' "$entry" "${want:-nothing}" "$n" >&2
+			printf '            the selector are two halves of one claim.\n' >&2
+			return 1
+		}
+	done
+	# A leg label claimed by two entries is one leg counted twice, on two pages.
+	if dup=$(LC_ALL=C sort "$all" | uniq -d) && [ -n "$dup" ]; then
+		printf '            these selector branches are quoted by more than one entry:\n' >&2
+		printf '%s\n' "$dup" | sed 's/^/              /' >&2
+		return 1
+	fi
+	return 0
+}
+mm_leg 'the quoted selectors still select' 'each entry'"'"'s branches name real legs' mm_quoted_selectors_select_their_legs
+
 # ------------------------------------- the run directory holds a stream, not a verdict (#351)
 
 # `factory_worktree`'s stderr goes to a per-PID file so a refusal can be read back by name. Until
