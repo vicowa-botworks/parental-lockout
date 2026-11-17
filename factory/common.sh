@@ -4811,3 +4811,43 @@ factory_notice_unit_quarantine() {
 	rm -f -- "$tmp"
 	return 0
 }
+
+# factory_worktree_err <branch> -> a name for `factory_worktree`'s stderr, on stdout.
+#
+# The stream cannot be a pipe. `die` inside a command substitution dies the subshell, so the refusal
+# sentence reaches nowhere but the file the caller redirected into, and it has to be read AFTER the
+# substitution returns; `2>&1` on that substitution splices the sentence into the value assigned to
+# `$tree` and hands a later `git -C` a path with a period in it. So every caller of `factory_worktree`
+# holds a file, and #364 measured what happens when two of them hold it in two different places: the
+# tick's was `$FACTORY_RUN/worktree-stderr.$$`, inside the directory the pass sweeps by name, while
+# the conflict pass had a bare `mktemp` -- which is `$TMPDIR`, outside every sweep, with a name that
+# says nothing about what it is, on a filesystem a reboot wipes. A conflict pass killed between the
+# refusal and the read lost the only copy of the reason, and the journal printed the fallback sentence
+# over a block that had one.
+#
+# One helper is the fix rather than a second careful line, because the home is what was wrong and a
+# call site that invents its own temporary file can never be swept by a pattern it does not share.
+# The name keeps the PID, so two activations cannot write over each other, and gains the slug, so a
+# directory listing says which branch's tree could not be built: `worktree-stderr.<pid>.<branch>`.
+# The slug is the identical projection `factory_worktree` puts in the tree path (`/` becomes `-`), so
+# the stream and the tree it could not build are named one thing, and neither is stricter than the
+# other. That is enough for a filename because git itself is the gate on the ref: `check-ref-format
+# refs/heads/<name>` refuses a space and `~ ^ : ? * [ \` -- all eight measured -- and every control
+# character tried (tab, newline, carriage return, 0x01, DEL) -- while the punctuation it does allow,
+# `. - _ % # !`, is all safe between two slashes. A branch name therefore cannot aim this path
+# somewhere the sweep does not read, and a branch cannot carry a `/` in what arrives here anyway,
+# because the value has already been through `factory_slug`.
+#
+# The directory is NOT created here, and that is a decision, not an oversight. A function whose whole
+# job is to print a name should not be the thing that changes the filesystem: the harness already
+# makes the directory on the first `log_event` of any pass (`log_event` -> `factory_paths`, above),
+# and `run_action`, `factory_mirror_bytes` and the notice above all journal a refusal rather than
+# `mkdir`-ing past one. So a `$FACTORY_RUN` that cannot be written costs the operator the sentence the
+# arm that holds the name already writes -- `TICK-SKIPPED … common.sh gave no reason`, and
+# `CONFLICT-BLOCKED …` with an empty quote -- rather than a directory silently conjured at the one
+# call site that did not think to ask for one.
+factory_worktree_err() { # <branch>
+	local slug
+	slug=$(factory_slug "${1:-}")
+	printf '%s/worktree-stderr.%s.%s\n' "$FACTORY_RUN" "$$" "${slug:-no-branch}"
+}

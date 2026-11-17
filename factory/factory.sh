@@ -945,7 +945,7 @@ factory_resolve_conflict() {
 	# the 600 s clock -- and the next four passes then logged `CONFLICT-SKIPPED attempted Ns ago` over
 	# the one line that explained why, turning a hard block into a wait.
 	local worktree_err
-	worktree_err=$(mktemp)
+	worktree_err=$(factory_worktree_err "$branch") # the swept run directory, not $TMPDIR (#364)
 	if ! tree=$(factory_worktree "$branch" 2>"$worktree_err"); then
 		# `factory_worktree` refuses with `die`, and a `die` inside a command substitution dies the
 		# subshell: the status reaches here, the sentence does not reach the journal (measured 6 Nov --
@@ -1062,9 +1062,9 @@ factory_tick() {
 	local class=$1 key=$2 detail=$3 branch=$4 issue=$5 ask=${6:-}
 	local unit tree log id_line werr
 	unit="$class:$(factory_slug "$key")"
-	# `factory_worktree`'s stderr, in a file named for what it is while it is still only a stream. It
-	# earns a verdict word only once something has read it and journaled one (#351).
-	werr="$FACTORY_RUN/worktree-stderr.$$"
+	# `factory_worktree`'s stderr, from the helper both call sites share (#351, #364): the swept run
+	# directory, named for the unit -- `unclaimed` has no branch at this line, so fall back to its id.
+	werr=$(factory_worktree_err "${branch:-$class-$key}")
 
 	case "$class" in
 	unclaimed)
