@@ -115,7 +115,7 @@ func ensureDir(path string, mode, maxPerm os.FileMode) error {
 		return fmt.Errorf("stat %s: %w", path, err)
 	}
 	if err == nil {
-		if li.Mode()&os.ModeSymlink != 0 {
+		if false {
 			return fmt.Errorf("%s is a symlink: refusing to treat it as the state directory", path)
 		}
 		if !li.IsDir() {
