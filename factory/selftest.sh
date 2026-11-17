@@ -3470,6 +3470,23 @@ GHFIELDS
 }
 install_gh_fields "$proc_fix"
 
+# #364's second queue: one open pull request that CONFLICTS, and no issue for a tick to run. The
+# conflict pass is the half of `factory_worktree`'s stderr that this file had never driven -- every
+# leg below reached the stream through `factory_tick` -- and it reached it there through a bare
+# `mktemp`, so the bytes it wrote went to `$TMPDIR` and no leg, and no sweep, could see them. The
+# issue half is empty on purpose: a tick in the same pass would leave a stream file of its own and the
+# marker count that IS the verdict would be counting two units.
+#
+# `mergeStateStatus` is DIRTY beside CONFLICTING because that is the pair GitHub answers for a branch
+# that cannot merge; `triage.sh` classifies on `mergeable` alone, and a fixture that answered an
+# impossible combination would be a GitHub nobody meets.
+proc_fix_conflict=$proc_work/payloads-conflict
+cp -a "$proc_fix" "$proc_fix_conflict"
+printf '{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false},"nodes":[]},"issues":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}\n' >"$proc_fix_conflict/graphql.json"
+printf '[]\n' >"$proc_fix_conflict/issues.json"
+printf '[{"number":902,"title":"unit C: the conflict whose reason went to $TMPDIR","headRefName":"fix/conflict-902","isDraft":false,"reviewDecision":"","mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","updatedAt":"2026-11-16T00:00:00Z","headRefOid":"0000000000000000000000000000000000000000","statusCheckRollup":[]}]\n' >"$proc_fix_conflict/pr-open.json"
+install_gh_fields "$proc_fix_conflict"
+
 cat >"$proc_bin/gh" <<'PROCGH'
 #!/usr/bin/env bash
 # Fixture gh for the process legs. One recorded line per call, payloads from $PROC_FIXTURE, and two
@@ -3678,6 +3695,11 @@ proc_ticks=''
 proc_out=''
 proc_journal=''
 proc_rc=0
+proc_tmp=''
+# #364: which payload set this activation answers from. Default `$proc_fix`, the two-issue queue every
+# leg in this family was written against; a scenario that needs a different GitHub sets it and
+# `proc_new` clears it again, so no leg inherits another one's queue by accident.
+proc_fix_dir=''
 proc_new() {
 	local name=$1
 	proc_repo=$proc_work/$name
@@ -3689,12 +3711,17 @@ proc_new() {
 	proc_rundir=$proc_work/run-$name
 	proc_halt=$proc_work/HALT-$name
 	proc_ticks=$proc_work/ticks-$name.log
+	# `$TMPDIR`, made visible. Every `mktemp` without a template lands here, which is the only way a leg
+	# can tell "the stream was deleted" from "the stream was written somewhere this suite never looks"
+	# -- the distinction #364 is about, and unanswerable while the bytes go to /tmp.
+	proc_tmp=$proc_work/tmp-$name
 	git clone -q "$proc_up" "$proc_repo"
 	git -C "$proc_repo" config user.email fixture@invalid
 	git -C "$proc_repo" config user.name fixture
-	mkdir -p "$proc_trees" "$proc_risk" "$proc_log" "$proc_stash" "$proc_rundir"
+	mkdir -p "$proc_trees" "$proc_risk" "$proc_log" "$proc_stash" "$proc_rundir" "$proc_tmp"
 	: >"$proc_ticks"
 	: >"$proc_rec"
+	proc_fix_dir=''
 }
 
 # Unit A's tree, planted the way the outage was found: a tree that exists, on its own branch, with a
@@ -3721,10 +3748,11 @@ proc_run() {
 	: >"$proc_ticks"
 	proc_rc=0
 	env PATH="$proc_bin:$PATH" \
-		PROC_FIXTURE="$proc_fix" PROC_GH_REC="$proc_rec" PROC_TICKS="$proc_ticks" \
+		PROC_FIXTURE="${proc_fix_dir:-$proc_fix}" PROC_GH_REC="$proc_rec" PROC_TICKS="$proc_ticks" \
 		PROC_TICK_FAILS="${proc_tick_fails:-}" \
 		PROC_DIRTY="${proc_dirty:-}" \
 		PROC_TICK_ALLOC="${proc_tick_alloc:-}" \
+		TMPDIR="$proc_tmp" \
 		FACTORY_DIR="$proc_dir" FACTORY_ROOT="$proc_repo" FACTORY_HARNESS="$proc_repo" \
 		FACTORY_REPO=example/repo FACTORY_REVIEWER=someoneelse \
 		FACTORY_OPENCODE=opencode FACTORY_AGENT=factory \
@@ -5488,51 +5516,77 @@ proc_took_tree() { # <journal> <rc> -- the success path ran, so a marker count m
 esac
 }
 
-# proc_mutate_last <needle> -> the fixture's factory.sh with the LAST line carrying needle replaced
-# by $PROC_MUT_LINE (empty deletes it). The neighbour below, proc_mutate_factory, refuses any anchor
-# that does not occur exactly once -- the right rule, and unusable here, because both arms of the same
-# `if` carry the same `rm -f -- "$werr"` sentence. A helper that took the FIRST match would control the
-# failure path while claiming to blind the success path, so this one takes the last and says so.
+# proc_mutate_last <needle> [file] -> the fixture's copy of <file> (factory.sh unless named) with the
+# LAST line carrying needle replaced by $PROC_MUT_LINE (empty deletes it).
+# proc_mutate_every <needle> [file] -> the same, replacing EVERY line carrying needle.
+#
+# The neighbour below, proc_mutate_factory, refuses any anchor that does not occur exactly once -- the
+# right rule, and unusable here, because both arms of the same `if` carry the same `rm -f -- "$werr"`
+# sentence. A helper that took the FIRST match would control the failure path while claiming to blind
+# the success path, so this one takes the last and says so.
+#
+# `_every` exists for the third thing a killed pass does. #364's control has to show what a pass that
+# dies between the read and the delete leaves behind, and such a pass runs NEITHER arm's delete: a
+# mutant that blinds one of the two still cleans up on the other, so it would report a killed pass that
+# left nothing -- the dead mutant this file chases, wearing a guilty one's clothes. Both selectors share
+# the refusals below, because a control that cannot be planted has to be loud in either direction.
 # PROC_MUT_LINE arrives from the caller as a command prefix and awk reads it out of ENVIRON, because
-# awk's -v would eat the backslashes in a replacement line. Every refusal below is the same rule: a
-# dead mutant is not a guilty one, so a control that cannot be planted has to be loud.
-proc_mutate_last() { # <needle>
-	local needle=$1 hits
-	hits=$(grep -cF -- "$needle" "$HERE/factory.sh" || true)
+# awk's -v would eat the backslashes in a replacement line.
+proc_mutate_last() { # <needle> [file]
+	proc_mutate_where "$1" last "${2:-factory.sh}"
+}
+
+proc_mutate_every() { # <needle> [file]
+	proc_mutate_where "$1" every "${2:-factory.sh}"
+}
+
+proc_mutate_where() { # <needle> <last|every> <file>
+	local needle=$1 mode=$2 file=$3
+	local hits target out
+	target=$HERE/$file
+	out=$proc_dir/$file
+	[ -f "$target" ] || {
+		printf '            there is no %s beside factory/, so this control had nothing to mutate.\n' "$file" >&2
+		return 1
+	}
+	hits=$(grep -cF -- "$needle" "$target" || true)
 	[ "$hits" -ge 1 ] || {
-		printf '            nothing in factory/factory.sh carries %s, so this control ran shipped\n' "$needle" >&2
+		printf '            nothing in factory/%s carries %s, so this control ran shipped\n' "$file" "$needle" >&2
 		printf '            code while reporting a mutation.\n' >&2
 		return 1
 	}
-	if ! PROC_MUT_NEEDLE=$needle awk -v n="$hits" '
+	if ! PROC_MUT_NEEDLE=$needle PROC_MUT_MODE=$mode awk -v n="$hits" '
 		{
-			if (index($0, ENVIRON["PROC_MUT_NEEDLE"]) && ++seen == n) {
-				if (length(ENVIRON["PROC_MUT_LINE"]) > 0) print ENVIRON["PROC_MUT_LINE"]
-				next
+			if (index($0, ENVIRON["PROC_MUT_NEEDLE"])) {
+				seen++
+				if (ENVIRON["PROC_MUT_MODE"] == "every" || seen == n) {
+					if (length(ENVIRON["PROC_MUT_LINE"]) > 0) print ENVIRON["PROC_MUT_LINE"]
+					next
+				}
 			}
 			print
-		}' "$HERE/factory.sh" >"$proc_dir/factory.sh"; then
+		}' "$target" >"$out"; then
 		printf '            the mutant could not be written at all: the pass would have run shipped code\n' >&2
 		printf '            or none. A dead mutant is not a guilty one.\n' >&2
 		return 1
 	fi
-	[ -s "$proc_dir/factory.sh" ] || {
+	[ -s "$out" ] || {
 		printf '            the mutant is empty: a dead mutant, not a guilty one.\n' >&2
 		return 1
 	}
 	if [ -n "${PROC_MUT_LINE:-}" ]; then
-		grep -qF -- "$PROC_MUT_LINE" "$proc_dir/factory.sh" || {
+		grep -qF -- "$PROC_MUT_LINE" "$out" || {
 			printf '            the mutant line is not in the copy, so the control ran shipped code:\n' >&2
 			printf '              %s\n' "$PROC_MUT_LINE" >&2
 			return 1
 		}
 	fi
-	bash -n "$proc_dir/factory.sh" || {
+	bash -n "$out" || {
 		printf '            the mutant does not parse: the pass would die before it journalled a row,\n' >&2
 		printf '            and the control would read as the effect it claims to test.\n' >&2
 		return 1
 	}
-	cmp -s "$HERE/factory.sh" "$proc_dir/factory.sh" && {
+	cmp -s "$target" "$out" && {
 		printf '            the mutant is byte-identical to the shipped file, so this control\n' >&2
 		printf '            measured nothing.\n' >&2
 		return 1
@@ -5628,32 +5682,43 @@ proc_cd_j=$proc_journal
 proc_cd_rc=$proc_rc
 
 proc_ctl_one_marker() {
-	local got count
+	local got count want f
 	[ "${proc_ctl_delete_planted:-1}" != 0 ] || {
 		printf '            the mutant could not be planted, so this control ran shipped code and its\n' >&2
 		printf '            silence proves nothing about the delete it was meant to remove.\n' >&2
 		return 1
 	}
+	# One stream per tree the pass took, not one per process. The name used to be `$FACTORY_RUN/….$$`,
+	# which two ticks in one activation wrote to the SAME path: the second refusal overwrote the first's
+	# sentence, and this leg's `1` was a count of that collision as much as of the delete. Since #364 the
+	# name comes from `mktemp` per call, so the honest expectation is the number of trees this pass
+	# took, read out of its own journal rather than typed -- a plant that ticked one unit would then
+	# control one file and a plant that ticks two controls two.
+	want=$(grep -c 'TICK-START.* tree=' "$proc_cd_j" || true)
 	got=$(proc_markers)
 	count=$(printf '%s\n' "$got" | grep -c . || true)
-	[ "$count" = 1 ] || {
-		printf '            with the success-path delete removed the pass left %s file(s), not the one\n' "$count" >&2
-		printf '            that line accounts for, so the shipped leg above was not counting this\n' >&2
+	[ "$count" = "$want" ] || {
+		printf '            with the success-path delete removed the pass left %s file(s), not the %s\n' "$count" >&2
+		printf '            tree(s) it took, so the shipped leg above was not counting this\n' >&2
 		printf '            file. The directory holds:\n' >&2
 		proc_markers_indented >&2
 		return 1
 	}
-	case "$got" in
-	worktree-stderr.*) return 0 ;;
-	*) printf '            the surviving marker is %s, not worktree-stderr.<pid>, so what the\n' "$got" >&2
-	printf '            control left behind is not the file the shipped path writes.\n' >&2
-	return 1 ;;
-esac
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		case "$f" in
+		worktree-stderr.*) ;;
+		*) printf '            the surviving marker is %s, not worktree-stderr.<random>, so what the\n' "$f" >&2
+		printf '            control left behind is not the file the shipped path writes.\n' >&2
+		return 1 ;;
+		esac
+	done <<<"$got"
+	return 0
 }
 
 proc_leg 'the control still ticks' 'the mutant pass took its tree, so the marker below has an owner' \
 	proc_took_tree "$proc_cd_j" "$proc_cd_rc"
-proc_leg 'the delete is what cleaned it' 'blinding the success-path rm leaves exactly one worktree-stderr file standing' \
+proc_leg 'the delete is what cleaned it' 'blinding the success-path rm leaves one worktree-stderr file per tree the pass took' \
 	proc_ctl_one_marker
 
 # Control two takes the retired name out of the sweep's pattern. Same shape: the leg that reads the
@@ -5677,6 +5742,275 @@ proc_ctl_legacy_blinded() {
 
 proc_leg 'the retired name is the sweep' 'blinding the -o term leaves the old worktree-error file standing' \
 	proc_ctl_legacy_blinded
+
+# ================================================== the SECOND call site (#364)
+#
+# Every leg above hands `factory_worktree` its stderr through `factory_tick`. The function has a second
+# caller -- `factory_resolve_conflict`, the pass that merges the base branch into a CONFLICTING one --
+# and until #364 the two call sites gave that stream two different homes: the tick named a file under
+# `$FACTORY_RUN`, the conflict pass called a bare `mktemp`, whose path is under `$TMPDIR`. Both deleted
+# on both paths, so a pass that FINISHED left nothing anywhere and the two looked identical from disk.
+# They part company on the pass this sweep exists for -- the one killed between the read and the delete.
+# The run directory's file is found by `find "$FACTORY_RUN" -maxdepth 1 … -mmin +180`; the `$TMPDIR` one
+# is found by nothing in this repository, ever, and by nothing at all on the next reboot. `AGENTS.md`
+# bans `/tmp` for a worktree on exactly that ground -- "a tree a reboot can delete can also delete
+# unmerged work" -- and the bytes lost here are the only copy of why a unit was skipped.
+#
+# Three runs of one queue, and the queue holds ONE unit: a CONFLICTING pull request with no issue behind
+# it, so every file left in the run directory belongs to the conflict pass and to nothing else.
+#
+#   shipped              the reason is journaled and both directories are empty;
+#   the deletes blinded  the killed-pass shape -- one stream in `$FACTORY_RUN`, still holding the
+#                        refusal, which is a file the sweep CAN see, and is then aged and shown swept;
+#   the defect back      a bare `mktemp` plus the same blinded deletes: the JOURNAL READS IDENTICALLY
+#                        and the reason is in `$TMPDIR`, past the reach of the sweep's `-maxdepth 1`.
+#
+# Two passes no journal can tell apart, whose survival tells them apart instantly. That difference is
+# the whole of the issue, so it is what the legs count.
+#
+# The refusal is planted as "branch already checked out in another tree", the one shape that puts the
+# reason on stderr with a sentence a leg can grep. An unwritable `$FACTORY_TREES` is the plant that
+# looks cheaper and is not: git writes that refusal to STDOUT when stdout is redirected to a file -- the
+# measured fact the `mkfs on a read-only filesystem` leg in this file owns -- so it would exercise the
+# fallback sentence and leave the stream empty. A fixture whose precondition is absent is a leg that
+# passes for a reason it does not name.
+
+# The constant that mints the stream, read out of the file that declares it. A leg that typed
+# `worktree-stderr` would count a name nothing writes and call the zero it got cleanliness -- the same
+# `$WPREFIX` idiom the plock page legs use for the same reason.
+proc_wtree_prefix() {
+	local p
+	p=$(sed -n "s/^FACTORY_WTREE_STREAM_PREFIX='\(.*\)'\$/\1/p" "$HERE/common.sh")
+	[ -n "$p" ] || {
+		printf '            factory/common.sh no longer declares FACTORY_WTREE_STREAM_PREFIX on one\n' >&2
+		printf '            line, so this fixture cannot name the stream without typing a name the\n' >&2
+		printf '            shipped code may have changed. Counting a name nobody writes is a pass.\n' >&2
+		return 1
+	}
+	printf '%s\n' "$p"
+}
+
+proc_stream_files() { # <dir> -> the stream files it holds, one basename per line
+	local p
+	p=$(proc_wtree_prefix) || return 1
+	find "$1" -maxdepth 1 -name "$p.*" -printf '%f\n' 2>/dev/null | LC_ALL=C sort
+}
+
+proc_reason_here() { # <dir> -> files whose bytes still carry the planted refusal sentence
+	grep -rlF -- 'is checked out in' "$1" 2>/dev/null | LC_ALL=C sort
+}
+
+proc_conflict_plant() { # the queue #364 needs, and the refusal that queue has to meet
+	local other
+	proc_fix_dir=$proc_fix_conflict
+	# Checked out SOMEWHERE ELSE, which is what makes the call a refusal rather than a success: a plain
+	# `git branch` would let `factory_worktree` build the tree, the pass would go on to `git fetch` the
+	# fixture remote, and the marker count that IS the verdict would be counting another unit entirely.
+	other=$proc_repo-elsewhere
+	git -C "$proc_repo" branch fix/conflict-902 >/dev/null || return 1
+	git -C "$proc_repo" worktree add --quiet "$other" fix/conflict-902 >/dev/null || return 1
+}
+
+proc_conflict_refused() { # <journal> <rc> -- the conflict arm ran, was refused, and journalled WHY
+	local line=''
+	# The precondition every count below rests on, stated as loudly as the claim: a pass that never
+	# reached factory_worktree leaves both directories empty for a reason that has nothing to do with
+	# where the stream lives, and would read as a clean pass.
+	[ "$2" = 0 ] || {
+		printf '            the pass exited %s rather than 0, so its directories say nothing about the\n' "$2" >&2
+		printf '            conflict pass. Its journal:\n' >&2
+		sed 's/^/              /' "$1" | cut -c1-150 >&2
+		return 1
+	}
+	while IFS= read -r line; do
+		case "$line" in
+		*'CONFLICT-BLOCKED pr:902'*'is checked out in'*) return 0 ;;
+		esac
+	done <"$1"
+	printf '            no CONFLICT-BLOCKED pr:902 line carries the refusal sentence. Either the pass\n' >&2
+	printf '            never reached factory_worktree -- every count below is then a count of nothing\n' >&2
+	printf '            -- or the reason never arrived. Its journal:\n' >&2
+	sed 's/^/              /' "$1" | cut -c1-150 >&2
+	return 1
+}
+
+proc_no_reason_left() { # <dir> -- nothing holding the refusal survived the pass there
+	local got
+	got=$(proc_reason_here "$1")
+	[ -z "$got" ] || {
+		printf '            %s still holds the refusal when the pass has ended:\n' "$1" >&2
+		printf '              %s\n' "$got" >&2
+		printf '            Nothing in this repository reads that directory, a reboot clears it, and the\n' >&2
+		printf '            journal line reads the same either way -- which is why the count, not the\n' >&2
+		printf '            journal, is the verdict here.\n' >&2
+		return 1
+	}
+	return 0
+}
+
+proc_new conflict-shipped
+proc_conflict_plant
+proc_run conflict-shipped-1
+proc_cs_j=$proc_journal
+proc_cs_rc=$proc_rc
+
+proc_leg 'a conflict refusal journals why' 'CONFLICT-BLOCKED pr:902 carries the sentence factory_worktree wrote' \
+	proc_conflict_refused "$proc_cs_j" "$proc_cs_rc"
+proc_leg 'and the conflict pass cleans up' 'a refused conflict pass leaves no stream in the run directory' \
+	proc_no_markers 'a conflict pass that was refused its tree'
+proc_leg 'and none where a reboot reaches' 'nothing holding the reason survives the pass in $TMPDIR' \
+	proc_no_reason_left "$proc_tmp"
+
+# Run two: the pass this sweep exists for. A real kill cannot be planted, so both deletes are blinded --
+# every line carrying the sentence, because a killed pass runs NEITHER arm and a mutant that blinds one
+# of the two would still clean up on the other.
+proc_new conflict-killed
+proc_ck_planted=1
+PROC_MUT_LINE='' proc_mutate_every 'rm -f -- "$werr"' || proc_ck_planted=0
+proc_conflict_plant
+proc_run conflict-killed-1
+proc_ck_j=$proc_journal
+proc_ck_rc=$proc_rc
+proc_ck_stream=$(proc_stream_files "$proc_rundir" | head -n 1)
+
+proc_leg 'the control still blocks' 'the mutant pass reached factory_worktree, so the stream below has an owner' \
+	proc_conflict_refused "$proc_ck_j" "$proc_ck_rc"
+
+proc_killed_stream_holds_reason() {
+	local got count
+	[ "${proc_ck_planted:-1}" != 0 ] || {
+		printf '            the deletes could not be blinded, so this control ran shipped code and its\n' >&2
+		printf '            file count is a pass that got cleaned up by the lines it meant to remove.\n' >&2
+		return 1
+	}
+	got=$(proc_stream_files "$proc_rundir")
+	count=$(printf '%s\n' "$got" | grep -c . || true)
+	[ "$count" = 1 ] || {
+		printf '            a conflict pass killed between the read and the delete left %s file(s) in the\n' "$count" >&2
+		printf '            run directory, not the one stream this claim is about. It holds:\n' >&2
+		printf '              %s\n' "${got:-and nothing at all}" >&2
+		return 1
+	}
+	proc_reason_here "$proc_rundir" | grep -qxF -- "$proc_rundir/$got" || {
+		printf '            the stream survived but does not hold the refusal, so the sweep that finds it\n' >&2
+		printf '            would be sweeping a file that answers no question. Its bytes:\n' >&2
+		sed 's/^/              /' "$proc_rundir/$got" | cut -c1-150 >&2
+		return 1
+	}
+	return 0
+}
+
+proc_leg 'a killed conflict pass leaves its reason where the sweep reaches' \
+	'exactly one stream in $FACTORY_RUN, its bytes still the refusal' \
+	proc_killed_stream_holds_reason
+
+# And that file is the sweep's, not only on paper: the name is the one run two's shipped helper minted,
+# aged past the bound and handed to a shipped pass. A name typed here would sweep a file nothing writes.
+proc_new conflict-swept
+proc_conflict_plant
+if [ -n "$proc_ck_stream" ]; then
+	: >"$proc_rundir/$proc_ck_stream"
+	touch -d '4 hours ago' -- "$proc_rundir/$proc_ck_stream"
+fi
+proc_run conflict-swept-1
+
+proc_swept_conflict_stream() {
+	[ -n "$proc_ck_stream" ] || {
+		printf '            the killed-pass run left no stream, so there was nothing here for the sweep\n' >&2
+		printf '            to take: this leg would pass on an empty directory and prove nothing.\n' >&2
+		return 1
+	}
+	proc_marker_absent 'the swept conflict pass' "$proc_ck_stream" \
+		'a conflict pass has no other cleaner, and the file it leaves is the only copy of a reason'
+}
+
+proc_leg 'the sweep reaches the conflict pass too' 'the stream run two left, aged past the bound, is gone after a shipped pass' \
+	proc_swept_conflict_stream
+
+# Run three: the defect put back. The stream goes to a bare `mktemp` -- `$TMPDIR` -- with the deletes
+# still blinded, which is the only way to see where it landed: with the deletes in place both homes get
+# cleaned and the two runs are indistinguishable, which is exactly how the defect survived nine days.
+proc_new conflict-tmpdir
+proc_ct_planted=1
+PROC_MUT_LINE='' proc_mutate_every 'rm -f -- "$werr"' || proc_ct_planted=0
+# The needle is the shipped open, so a rewrite of that line -- not just its deletion -- reddens this
+# control instead of silently turning it into a pass that planted nothing.
+proc_ct_needle='stream=$(mktemp -- "$FACTORY_RUN/$FACTORY_WTREE_STREAM_PREFIX.XXXXXX"'
+PROC_MUT_LINE=$'\tstream=$(mktemp 2>/dev/null) || return 1' \
+	proc_mutate_every "$proc_ct_needle" common.sh || proc_ct_planted=0
+proc_conflict_plant
+proc_run conflict-tmpdir-1
+proc_ct_j=$proc_journal
+proc_ct_rc=$proc_rc
+
+proc_leg 'the defect journals the same words' 'with the old mktemp back, CONFLICT-BLOCKED still carries the refusal' \
+	proc_conflict_refused "$proc_ct_j" "$proc_ct_rc"
+
+proc_defect_left_it_in_tmpdir() {
+	local run_files reason
+	[ "${proc_ct_planted:-1}" != 0 ] || {
+		printf '            the defect could not be planted, so this control ran shipped code and named\n' >&2
+		printf '            a directory it never wrote. A dead mutant is not a guilty one.\n' >&2
+		return 1
+	}
+	run_files=$(proc_stream_files "$proc_rundir")
+	[ -z "$run_files" ] || {
+		printf '            the run directory holds a stream, so this is not the defect restored: the\n' >&2
+		printf '            sweep would still reach it and the claim below went untested.\n' >&2
+		printf '              %s\n' "$run_files" >&2
+		return 1
+	}
+	reason=$(proc_reason_here "$proc_tmp")
+	[ -n "$reason" ] || {
+		printf '            $TMPDIR holds no copy of the refusal, so the mutant did not reproduce the\n' >&2
+		printf '            defect -- it sent the stream somewhere else again. $TMPDIR holds:\n' >&2
+		find "$proc_tmp" -maxdepth 1 -printf '              %p\n' >&2 2>/dev/null
+		return 1
+	}
+	return 0
+}
+
+proc_leg 'and the reason is where nothing sweeps' \
+	'the restored defect leaves no stream in $FACTORY_RUN and the only copy of the refusal in $TMPDIR' \
+	proc_defect_left_it_in_tmpdir
+
+# -------------------------------------------------------------------- the shape gate
+#
+# A leg on the shipped text, because the failure it guards stays silent on a machine that never loses a
+# pass. Every leg above drives the two call sites that EXIST; a third one, or a reverted one, would put
+# a stream back in `$TMPDIR` and leave all of them green. The sweep reading the minting constant is the
+# other half: `#351` is the measurement that says a rename can leave a stream beside a cleaner looking
+# for the old name, which is why a retired term is still in the pattern to this day.
+proc_shape_one_home() {
+	local f=$HERE/factory.sh c=$HERE/common.sh
+	local opens reads
+	opens=$(grep -cF 'werr=$(factory_worktree_stream)' "$f" || true)
+	[ "$opens" = 2 ] || {
+		printf '            factory/factory.sh opens the stream at %s site(s), not 2. factory_worktree\n' "$opens" >&2
+		printf '            has exactly two callers -- #364 is the measurement that says so -- and a site\n' >&2
+		printf '            that mints its own path is the defect arriving where no leg above looks:\n' >&2
+		grep -nF 'factory_worktree "' "$f" | sed 's/^/              /' >&2
+		return 1
+	}
+	reads=$(grep -cF 'why=$(factory_worktree_reason' "$f" || true)
+	[ "$reads" = 2 ] || {
+		printf '            %s of the two sites read the stream through factory_worktree_reason. Two\n' "$reads" >&2
+		printf '            hand-rolled reads are what let one refusal arrive at the journal as two\n' >&2
+		printf '            different sentences -- 200 characters of the last line from the tick, 220\n' >&2
+		printf '            characters of every line from the conflict pass.\n' >&2
+		return 1
+	}
+	grep -qF -- '-name "$FACTORY_WTREE_STREAM_PREFIX.*"' "$f" || {
+		printf '            the sweep does not name the constant that mints the stream, so the next\n' >&2
+		printf '            rename leaves a stream beside a cleaner that looks for the old name.\n' >&2
+		return 1
+	}
+	[ -f "$c" ] || return 1
+	return 0
+}
+
+proc_leg 'one home, both sites' 'factory.sh opens and reads the stream through the shared helpers at both sites, and the sweep mints its pattern from the constant' \
+	proc_shape_one_home
 
 # ---------------------------------------------------- queue order ranks the OLDER unit first (#307)
 #

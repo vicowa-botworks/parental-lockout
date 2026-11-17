@@ -1404,14 +1404,40 @@ this was written on, which has no `factory/log`, and its `new=` is a scratch dir
 machine answered it because that case only exists where a real tree is missing its log directory.
 
 
-### The run directory holds a stream, not a verdict (#351)
+### The run directory holds a stream, not a verdict (#351, #364)
 
-`factory/run/` holds the pass's lock and, for each tick, one more file: `factory_worktree`'s stderr, under
-`worktree-stderr.<pid>`, so a refusal can be read back by name rather than folded into the tree path —
-`2>&1` on that command substitution splices an error sentence into the value assigned to `tree` and hands a
-later `git -C` a path with a period in it. **Both paths delete it**: the failure arm after reading it into
-the journal line, the success path because a file left by a pass that got its tree asserts a verdict nobody
-reached. Until #351 only the failure arm deleted it, and the file was named `worktree-error.<pid>`.
+`factory/run/` holds the pass's lock and, for each pass that asks for a tree, one more file: `factory_worktree`'s
+stderr, named `worktree-stderr.XXXXXX` by `factory_worktree_stream` (`factory/common.sh`), so a refusal can be read
+back by name rather than folded into the tree path — `2>&1` on that command substitution splices an error sentence
+into the value assigned to `tree` and hands a later `git -C` a path with a period in it. **Both paths delete it**: the
+failure arm after reading it into the journal line through `factory_worktree_reason`, the success path because a file
+left by a pass that got its tree asserts a verdict nobody reached. Until #351 only the failure arm deleted it, and the
+file was named `worktree-error.<pid>`.
+
+**The function has two callers, and since #364 they share one helper for this file.** The tick takes a unit's tree;
+`factory_resolve_conflict`, the pass that merges the base branch into a CONFLICTING pull request, needs one for the
+same reason, and it is the arm a wall-clock ceiling catches most often, because it merges and pushes rather than merely
+building. Until #364 the two named the stream apart: the tick built a file under `factory/run`, and the conflict pass
+called a bare `mktemp`, which answers from `$TMPDIR`. Both deleted on both paths, so the two looked identical on every
+pass that finished — and the file exists for the pass that does not. A conflict pass killed between the read and the
+delete therefore left the only copy of its reason in a directory the sweep cannot see: that sweep reads `factory/run`
+and its `-maxdepth 1` does not climb out, and `grep -n mmin factory/factory.sh` answers exactly one line, then and
+now. `AGENTS.md` bans `/tmp` for a worktree on the ground that "a tree a reboot can delete can also delete unmerged
+work"; the bytes lost here are the one sentence explaining why a unit was skipped, and the journal line reads the same
+whether or not anyone can still read the reason. So the name is one constant, `FACTORY_WTREE_STREAM_PREFIX`, the open
+and the read are two functions, and the sweep's pattern is built from the constant that mints the file — a rename
+renames its cleaner in the same edit, which is the mistake #351 made once and is still paying for.
+
+`factory/selftest.sh` drives the second caller with three runs of a one-unit queue — a CONFLICTING pull request and no
+issue behind it, so every file left in the run directory belongs to the conflict pass and nothing else. The shipped
+code journals the refusal and leaves both directories empty. The same code with both deletes blinded is the killed-pass
+shape: one stream in `factory/run`, its bytes still the refusal, and the next run ages that very name and sweeps it,
+which is what proves the sweep reaches this caller. Then the defect restored — a bare `mktemp`, the deletes still
+blinded — whose journal line is identical and whose reason sits in `$TMPDIR`. Two passes no journal tells apart, whose
+survival tells them apart instantly, and the fixture has to set `$TMPDIR` to a named directory to see the difference at
+all: with the bytes going to `/tmp`, "deleted" and "written where nothing of this repository looks" are the same
+observation. A leg on the shipped text holds both sites to the shared helpers, because every run above can only drive
+the two call sites that exist.
 
 Measured at 00:54Z on 14 Nov: four of those files, all zero bytes, stamped 22:03, 22:59, 23:31 and 00:22Z —
 the last four ticks, every one of them a **success** — while `grep -c 'no worktree' factory/log/supervisor.log`

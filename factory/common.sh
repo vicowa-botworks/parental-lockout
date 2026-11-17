@@ -1455,6 +1455,59 @@ factory_worktree() {
 	printf '%s\n' "$path"
 }
 
+# One home for `factory_worktree`'s refusal sentence. This function refuses with `die`, a `die` inside
+# a command substitution kills the subshell, and the status reaches the caller while the sentence does
+# not (measured 6 Nov -- no `checked out in` line anywhere in the journal for the 01:05 pass), so every
+# caller has to put the stream in a file and read it back before deleting it. Until #364 the two
+# callers put it in two different places: the tick named a file under `$FACTORY_RUN`, and the conflict
+# pass called a bare `mktemp`, so its copy landed in `$TMPDIR`. Both deleted theirs on both paths, so
+# nothing showed on a pass that FINISHED -- and the file exists only for the pass that does not. A
+# conflict pass killed between the open and the delete (the ceiling, an OOM, a reboot) left the only
+# copy of the reason in a directory no sweep of this repository looks at: measured at `eee02ef`, and
+# re-measured at this head, `grep -n mmin factory/factory.sh` answers exactly one line, and that line
+# is scoped to `$FACTORY_RUN`. That is the rule `AGENTS.md` uses to ban `/tmp` for a worktree -- "a
+# tree a reboot can delete can also delete unmerged work" -- applied to the only bytes that explain a
+# skipped unit.
+#
+# So the name is one constant, the open is one function and the read is one function, and the sweep at
+# the head of factory.sh matches the SAME constant: renaming the stream renames its cleaner in the same
+# edit instead of leaving a name nothing looks for. `mktemp`, and not `$FACTORY_RUN/….$$`: the file
+# holds a sentence that is about to be pasted into the journal, so `O_EXCL` at 0600 is the difference
+# between a private stream and a predictable path that anything reaching it first gets to write. Say
+# what that gives up -- the `<pid>` a reader used to match against a live supervisor is gone from the
+# name, and `docs/factory.md` carried it as the way to tell a running pass from a corpse.
+FACTORY_WTREE_STREAM_PREFIX='worktree-stderr'
+
+# usage: factory_worktree_stream
+# stdout: one fresh private path under $FACTORY_RUN, named $FACTORY_WTREE_STREAM_PREFIX.XXXXXX.
+# exit:   0 the path exists | 1 none could be made, so no reason can be kept. A caller that gets this
+#         says so in its own journal line and declines the unit; it does not run the worktree call with
+#         nowhere to send the refusal. Reversing that -- pointing the stream at /dev/null and carrying
+#         on -- is the shape `factory_tree_dirt` refused for the same reason (#232): a pass that cannot
+#         capture a reason cannot tell "refused, and here is why" from "refused for a reason nobody can
+#         ever read", and the second one is the ambiguity that cost hours on 5 Nov.
+factory_worktree_stream() { # -> a path | 1 no stream could be opened
+	local stream
+	stream=$(mktemp -- "$FACTORY_RUN/$FACTORY_WTREE_STREAM_PREFIX.XXXXXX" 2>/dev/null) || return 1
+	printf '%s\n' "$stream"
+}
+
+# usage: factory_worktree_reason STREAM
+# stdout: the sentence the refusal wrote -- the last non-empty line, carriage returns stripped, capped
+#         at 200 characters so one refusal cannot out-shout the rest of the pass. Empty when the stream
+#         held nothing or could not be read, which is what each caller's fallback sentence is for.
+# exit:   0 always. An empty stream is a verdict about the stream, not a failure of this read.
+#
+# Both callers read through this rather than carrying their own, because they used to: the tick took
+# the last non-empty line at 200 characters and the conflict pass joined every line with a space at
+# 220, so one refusal arrived at the journal as two different sentences depending on which arm asked.
+# The read has to happen before the delete at both sites, and `#351`'s legs are what pin that order --
+# they require the stream's own words inside the journal line.
+factory_worktree_reason() { # stream -> the refusal sentence, possibly empty
+	tr -d '\r' <"$1" 2>/dev/null |
+		grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-200 || true
+}
+
 # Is anyone still working in this tree? The verb that lets a removal ask, added for #361: AGENTS.md
 # tells a session to remove a merged branch's tree, and on 13 Nov one did, seven minutes into a
 # 2700 s tick. That session was not careless -- it ran `pgrep -af 'opencode run --auto --agent
@@ -2000,9 +2053,9 @@ factory_path_list() { # stdin: paths -> at most three, plus "(+N more, M in all)
 factory_tree_dirt() {
 	local errf rc=0
 	# One scratch file for git's stderr, opened here and removed here, because the reads have several
-	# exits and a `rm` on only one of them leaks a file per tree per pass. factory.sh already made this
-	# bargain for the same reason (its `CONFLICT-BLOCKED` line keeps `factory_worktree`'s stderr in an
-	# mktemp and journals it).
+	# exits and a `rm` on only one of them leaks a file per tree per pass. `factory_worktree`'s stderr
+	# made the same bargain first -- since #364 both its call sites take the path from
+	# `factory_worktree_stream`, which is the sentence this file's refusal below is about.
 	#
 	# When `mktemp` fails there is nowhere to keep a reason, and since #232 a reason is also evidence:
 	# the only thing that distinguishes a clean tree from one whose reads silently came back unfinished

@@ -319,9 +319,13 @@ if factory_halted; then
 	fi
 fi
 
-# `factory_worktree`'s stderr goes to a per-PID file so a refusal can be read back by name, and both
-# paths delete it now (#351). This sweep is the backstop for the one pass that cannot delete anything: a
-# tick killed by the wall-clock ceiling dies between the write and the delete.
+# `factory_worktree`'s stderr goes to a private file in this directory so a refusal can be read back by
+# name, and both paths delete it (#351). This sweep is the backstop for the pass that cannot delete
+# anything: one killed between the write and the delete. Since #364 that covers BOTH call sites -- the
+# tick and the conflict pass, which used to put its copy in `$TMPDIR` through a bare `mktemp`, where
+# this line could not reach it. The name comes from `FACTORY_WTREE_STREAM_PREFIX` (common.sh), the same
+# constant that mints the file, so a rename cannot leave a stream beside a cleaner that looks for the
+# old one.
 #
 # The reason written here until #351 was wrong, and it is worth keeping the correction rather than
 # silently replacing it, because the wrong reason is what made the sweep the repair. It claimed eight
@@ -338,7 +342,7 @@ fi
 # program, which fails with `command not found` every real pass -- and a failing `!` arm is exactly
 # what a dry run is supposed to skip, so --dry-run deleted the sweep's files instead of sparing them.
 if [ "$DRY_RUN" != "1" ]; then
-	find "$FACTORY_RUN" -maxdepth 1 \( -name 'worktree-stderr.*' -o -name 'worktree-error.*' \) -mmin +180 -delete 2>/dev/null || true
+	find "$FACTORY_RUN" -maxdepth 1 \( -name "$FACTORY_WTREE_STREAM_PREFIX.*" -o -name 'worktree-error.*' \) -mmin +180 -delete 2>/dev/null || true
 fi
 
 # --------------------------------------------------------------------------- handlers
@@ -944,19 +948,30 @@ factory_resolve_conflict() {
 	# sit above the worktree call, which meant a branch this supervisor cannot even reach still started
 	# the 600 s clock -- and the next four passes then logged `CONFLICT-SKIPPED attempted Ns ago` over
 	# the one line that explained why, turning a hard block into a wait.
-	local worktree_err
-	worktree_err=$(mktemp)
-	if ! tree=$(factory_worktree "$branch" 2>"$worktree_err"); then
+	#
+	# The stream comes from `factory_worktree_stream` (common.sh), the one home of this sentence. Until
+	# #364 this line was a bare `mktemp`, so the conflict pass's copy of the reason lived in `$TMPDIR`
+	# while the tick's lived in `$FACTORY_RUN` -- and a conflict pass killed between the open and the
+	# delete therefore lost the only copy of the reason in a directory the sweep at the head of this
+	# file cannot see. A reboot clears `$TMPDIR`; nothing clears it in three hours, because nothing
+	# looks.
+	local werr why
+	if ! werr=$(factory_worktree_stream); then
+		log_event "CONFLICT-BLOCKED pr:$pr no stream could be opened under $FACTORY_RUN, so a refusal could not have been kept"
+		return 2
+	fi
+	if ! tree=$(factory_worktree "$branch" 2>"$werr"); then
 		# `factory_worktree` refuses with `die`, and a `die` inside a command substitution dies the
 		# subshell: the status reaches here, the sentence does not reach the journal (measured 6 Nov --
 		# no `checked out in` line anywhere in the journal for the 01:05 pass), and the caller printed
 		# "not a merge a model can settle" over a block that had nothing to do with a model. Keep the
 		# reason where a person reads the queue.
-		log_event "CONFLICT-BLOCKED pr:$pr $(tr '\n' ' ' <"$worktree_err" | cut -c1-220)"
-		rm -f -- "$worktree_err"
+		why=$(factory_worktree_reason "$werr")
+		rm -f -- "$werr"
+		log_event "CONFLICT-BLOCKED pr:$pr ${why:-common.sh gave no reason}"
 		return 2
 	fi
-	rm -f -- "$worktree_err"
+	rm -f -- "$werr"
 	factory_ledger_now "pr:$pr" conflict-at
 	# Content, not stat data, and one guard shared with the tick -- see `factory_tree_dirt` and
 	# `factory_tree_halt` in common.sh (#228, H-0044). What the halt says is what the verdict actually
@@ -1060,11 +1075,12 @@ factory_maybe_notice() {
 
 factory_tick() {
 	local class=$1 key=$2 detail=$3 branch=$4 issue=$5 ask=${6:-}
-	local unit tree log id_line werr
+	local unit tree log id_line werr why
 	unit="$class:$(factory_slug "$key")"
-	# `factory_worktree`'s stderr, in a file named for what it is while it is still only a stream. It
-	# earns a verdict word only once something has read it and journaled one (#351).
-	werr="$FACTORY_RUN/worktree-stderr.$$"
+	# `werr` is `factory_worktree`'s stderr, in a file named for what it is while it is still only a
+	# stream (#351). It earns a verdict word only once something has read it and journaled one, so the
+	# path is minted at the call below rather than here: a unit that returns before the worktree call
+	# never had a stream, and must not leave the name of one behind either.
 
 	case "$class" in
 	unclaimed)
@@ -1179,6 +1195,10 @@ Inventing the ask is the failure this repository has written up more often than 
 		log_event "TICK-SKIPPED $unit no branch to work on"
 		return 5
 	fi
+	if ! werr=$(factory_worktree_stream); then
+		log_event "TICK-SKIPPED $unit no stream could be opened under $FACTORY_RUN, so a refusal could not have been kept"
+		return 5
+	fi
 	if ! tree=$(factory_worktree "$branch" 2>"$werr"); then
 		# The reason belongs in the journal line, not only in common.sh's stderr. `die` writes to
 		# stderr, and stderr here goes to the terminal when a person runs the script and to the unit's
@@ -1191,9 +1211,10 @@ Inventing the ask is the failure this repository has written up more often than 
 		# It is a separate file rather than a `2>&1` on the command substitution on purpose: the
 		# function prints the tree path on stdout, and folding the two together would splice an error
 		# sentence into the value assigned to `tree` and hand a later `git -C` a path with a period in
-		# it. The `$$` keeps two supervisors from writing the same file; the run directory is ours.
-		why=$(tr -d '\r' <"$werr" 2>/dev/null |
-			grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-200)
+		# it. `factory_worktree_stream` mints a fresh name per call (`mktemp`, `O_EXCL`, 0600), so two
+		# supervisors, and the two call sites inside one activation, cannot write the same file; the
+		# run directory is ours, and it is the directory the sweep at the head of this file reads.
+		why=$(factory_worktree_reason "$werr")
 		rm -f -- "$werr"
 		log_event "TICK-SKIPPED $unit no worktree for $branch :: ${why:-common.sh gave no reason}"
 		return 5
