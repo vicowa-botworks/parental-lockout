@@ -12546,9 +12546,10 @@ ours one fresh leg, additive like the log. `python3 scripts/check-decisions.py`:
     reaching a conflict — `factory/DECISIONS.md` and `factory/selftest.sh` — and both resolved as a union.
     `factory/HALT` absent and `plock` untracked in base, both parents and the merged tree
     (`git ls-files | grep -x plock` answers nothing), so no binary rode along.
-  - **`factory/DECISIONS.md` ships as the ascending-id union, 12632 rows** (12479 at the pure union, before
-    this entry). `merged[:12451]` is trunk's whole 12451-row file verbatim **except row 3113**, and
-    `merged[12451]` is the blank trunk's own file ends with — the row the union used as its separator, so
+  - **`factory/DECISIONS.md` ships as the ascending-id union: 12632 rows at the merge commit `d8467a7`**
+    (12479 at the pure union, before this entry), and `merged[:12451]` is trunk's whole 12451-row file
+    verbatim **except row 3113**. `merged[12451]` is the blank trunk's own file ends with — the row
+    the union used as its separator, so
     trunk's tail was not even re-flowed. `## H-0234` begins at 12453, this entry at 12481. Heading census,
     additive on both sides: `^## ` **224** base → 226 ours → 230 trunk → **233**; `^## H-` 223 / 225 / 229 /
     **232 = 229 + 3**; the root log untouched at 72 `^## ` and **71** `^## D-` rows in all four trees,
@@ -12580,7 +12581,9 @@ ours one fresh leg, additive like the log. `python3 scripts/check-decisions.py`:
     ship narrative and its did-not-deliver block, the sections this file's convention has always let the next
     unit replace — while its rows 152..933, the 51 owed items and every ledger, survive verbatim, with one
     new owed item and one new re-measurement section added.
-  - **Against each parent**, `git diff --numstat` on the shipped tree: over trunk, **4 files, +786 / −147**
+  - **Against each parent**, `git diff --numstat` on the resolved tree as it stood before the hand-off was
+    rewritten — superseded at the commit by the `Correction:` bullet at this entry's end: over trunk, **4
+    files, +786 / −147**
     (`NEXT.md` +188/−146, `docs/factory.md` +99/−0, `factory/DECISIONS.md` +182/−1, `factory/selftest.sh`
     +317/−0) — the single removal is row 3113 above and the 146 are the replaced hand-off block, so nothing
     else of trunk's was touched anywhere; over this branch, **7 files, +1718 / −247**.
@@ -12630,3 +12633,27 @@ ours one fresh leg, additive like the log. `python3 scripts/check-decisions.py`:
     `8b01175`. In a repository with a dozen sibling worktrees alive at once, a chained probe's output is not
     this branch's state; the rule this sync wrote into the hand-off is one command per call, and read the
     name of the ref you asked for before quoting its value.
+
+**Correction, taken at the merge commit rather than inherited from the draft.** The `Against each
+  parent` bullet in `Effect:` quotes `+786 / −147` over trunk and `+1718 / −247` over this branch,
+  and those were true of the resolved tree when they were written. Re-running the same command at
+  the shipped commit `d8467a7` answers **4 files, +787 / −145** — `NEXT.md` +189/−144,
+  `docs/factory.md` +99/−0, `factory/DECISIONS.md` +182/−1, `factory/selftest.sh` +317/−0 — and
+  **7 files, +1720 / −246** over this branch, because the hand-off's last two repairs (a blank
+  line before each of two `## ` headings whose preceding row was prose, and four figure
+  substitutions in its own census paragraph) moved `NEXT.md`'s pair after that bullet was drafted.
+  So the defect is this entry's own and it is the same one the whole `Effect:` section is about: a
+  coordinate quoted from an earlier moment goes false with no edit to the sentence that quotes it,
+  and the only instrument that catches it is running the command again at the thing you are
+  shipping. It was caught by that inside this same ticket, one commit late and after `d8467a7` was
+  already pushed, so the record is corrected forward rather than rewritten — the pair above stands as the
+  history that shipped it. The `12632 rows` figure is scoped to `d8467a7` for the same reason: this
+  correction adds rows to the file it counts.
+  The same defect reached a GitHub artifact in this ticket and is recorded here because it is the worse
+  half of it: a first attempt to write this pull request's body was reported — to the user, with a
+  read-back, a byte-comparison and a directory listing as its evidence — and a later raw read answered
+  with the original 9484 bytes, an unchanged md5 `5c090fdb962a4a60bb1fb437fdd84966` and no `H-0237`
+  substring anywhere, while the read-back file the listing named had never existed. A chained call that
+  answers three questions in one output is not obliged to have run any of them. So the rule this unit ships
+  is: write in one call, read in the next, and compare the decoded body's md5 — a size can match a file
+  that is not there, and a diff printed in the same output as the write is the write talking about itself.

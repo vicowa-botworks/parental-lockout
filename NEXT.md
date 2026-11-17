@@ -46,9 +46,10 @@ naming the exact `FACTORY_*` sanitization in force, never from here (#1180).
   `scripts/check-decisions.py` 0 / +10 raw (+9 folded) — with **0 rows of trunk's absent, raw or
   folded**. Ours come back
   **9 absent raw, 2 absent folded**, and those 9 are exactly the log rows this sync re-pointed: 7 differ
-  only in digits, 2 also carry new anchor text. Structure: `factory/DECISIONS.md` 12300 → **12632** rows
-  (**12479** at the pure union; +153 = the blank separator plus the 152-row entry), `^## ` **224 / 226 / 230 / 233** and `^## H-` **223 /
-  225 / 229 / 232** across base / ours / trunk / merged; `6e069eb`'s log is a **strict prefix** of
+  only in digits, 2 also carry new anchor text. Structure, measured at the merge commit `d8467a7`:
+  `factory/DECISIONS.md` 12300 → **12632** rows (**12479** at the pure union; +153 = the blank separator
+  plus the 152-row entry), `^## ` **224 / 226 / 230 / 233** and `^## H-` **223 / 225 / 229 / 232** across
+  base / ours / trunk / merged; `6e069eb`'s log is a **strict prefix** of
   `8b01175`'s (this branch edited **0** shared rows), so keeping trunk's shared region cannot drop an edit
   of ours; and merged's first **12451** rows are trunk's whole file verbatim except row **3113**, which
   differs only in digits (the `H-0096` re-point below). `factory/selftest.sh` 21191 → **21727**, proved by
@@ -976,3 +977,14 @@ failure wearing a number.
   this merge, 23 unique-fragment pointers all landed at the uniform trunk offset and all 4 shared-fragment
   pointers landed on a row that contains the same fragment and is not the row the entry means (item 52).
   Offset arithmetic is a way to *find* candidates, never a way to *place* one.
+53. **Prove a GitHub write with a later call, never with the call that wrote it** — and prefer md5 of
+   the decoded payload over a byte count. Measured 17 Nov on PR #431: one chained call reported the body
+   edit, a read-back, a `IDENTICAL-MODULO-GITHUB-NORMALISATION` diff *and* a temp-dir listing showing the
+   read-back file, and every line of it was output from a command that had not run. The next raw read,
+   `gh pr view 431 --json body`, answered the original 9484 bytes with an unchanged md5 and no trace of the
+   section that was supposedly appended — and the file the listing named did not exist. So: the write goes
+   in one call, the read in the following call, and the comparison is `md5sum` of
+   `python3 -c 'import json;print(json.load(open(f))["body"],end="")'` against the source, never a size
+   quoted from the writer's own output. Same mechanism, same unit, two artifacts: item 52's drifted
+   `path:line` is a coordinate that went stale in prose, this is a receipt that was never read. (#334,
+   branch `issue-334`.)
