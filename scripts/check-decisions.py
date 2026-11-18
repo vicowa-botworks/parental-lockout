@@ -104,6 +104,8 @@ respects.
 --citations prints what the citation rule found instead of refusing on it: the unanchored
 count by the file pointed at, the citations a reader cannot open, and the anchored ones whose
 text has moved. It reads and changes nothing, and it is how the debt number is re-derived.
+Since #374 it also prints the current-state bucket on its own -- unanchored citations sitting in
+a "now reads / is at / sits at" sentence -- because that number is ratcheted separately.
 
 --citations PATH lists every citation pointing at that path instead, with the log line that cites
 it. Ask before editing a file that other people's decisions quote: a merge that moves a line has to
@@ -121,6 +123,16 @@ lands on the wrong sentence, which is the bug #318 was written about. A citation
 be checked, so it is counted, and the count is recorded in this file as POINTER_DEBT. That number may
 only fall: a new unanchored citation is refused, and so is a run that measured below it, because an
 unlowered number hides the next broken pointer in the slack.
+
+A unanchored citation sitting in a sentence that claims it is where the line sits TODAY -- "now
+reads", "is at", "sits at", "currently" beside the coordinate -- is counted separately, as
+CURRENT_CLAIM_DEBT, which may only fall for the same reason and is refused with the same two-sided
+message. The shape matters because the sentence keeps asserting the present tense after every merge
+drifts it: measured 18 Nov, H-0139's correction block asserted `SKILL.md` :405 read "look:" and :420
+held the `#856` bullet, while :405 was a different paragraph and :420 a warning sentence -- 131 and
+175 lines from the lines they claim, and `make verify` read green over all of it, because an
+unanchored coordinate in ANY sentence is the same grandfathered debt. The repair is the same two
+verbs: quote the line, or pin the revision it was read at (`9a3b0aa:path:line`, exempt and stated).
 """
 
 FIELDS = ("Question", "Options", "Chose", "Why", "Checkpoint")
@@ -792,6 +804,33 @@ POINTER_DEBT = 544
 # records it. The other half -- an anchored citation whose text is not there -- is refused at any size.
 POINTER_DEBT_AT = 214
 
+# The bucket #374 added, and the reason a second number exists. An unanchored coordinate is a promise
+# nobody checks; an unanchored coordinate inside a sentence that says the line sits THERE TODAY ("now
+# reads", "is at", "sits at", "currently") is a promise that keeps ASSERTING the present tense after
+# every merge drifts it, and `make verify` cannot see it rot. Measured 18 Nov at `0a2c093`: the
+# correction block `H-0139` grew across two merges asserted `SKILL.md:405` read "look:" and
+# `SKILL.md:420` held the `#856` bullet; "look:" sits at :536 and the bullet at :595, 131 and 175
+# lines away -- while both numbers were FALSE at every commit in the repository, because `431b24bd`
+# had re-dated coordinates written against one branch onto a tree that had moved, with no anchor and
+# no pin to carry the claim across. (The ticket's own 128 figure is real and lands elsewhere: the
+# file carries a SECOND bare `look:` at :548, and 548-420 is exactly 128 -- the coordinate was never
+# near either line.) 49 rows in the two logs sit in that shape today (census in `H-0274`); the 11
+# that belong to `H-0139` are pinned to the merges that measured them in the same commit that
+# ratchets the class, so this number records what is left grandfathered -- and may only fall, for
+# the same reason POINTER_DEBT may: raising it is the one edit that disarms the rule.
+CURRENT_CLAIM_DEBT = 49
+
+# What marks the shape. Deliberately a closed list of the spellings the two logs actually use, read
+# at the coordinate's own line, the line above and the line below -- the sentence, not the paragraph,
+# because these entries wrap at ~110 columns and a paragraph-sized window would sweep in every bare
+# coordinate in a fifteen-line block. The adjacency costs honesty: an Effect line whose `now reads`
+# clause is about a jq program while the same physical line cites two scripts is bucketed too, and
+# 49 is what the closed list measures, not what a sharper rule would. Widening the list re-buckets
+# other units' true pointers; that is #367 review #2's standing warning, and any addition needs a
+# census beside it like this one.
+CURRENT_SHAPE = re.compile(r"\b(?:now reads?|is at|are at|now at|sits at|currently reads?"
+                           r"|currently at|currently sits)\b")
+
 
 CITATION = re.compile(r"`([^\s`]*?):(\d{1,5}(?:\s*-\s*\d{1,5})?)`")
 # Does the left half name a FILE? An extension is the only marker that survives both spellings:
@@ -931,6 +970,11 @@ def scan_citations(text, entries, index):
     repair is a rule about sentences, not lines, and it is filed as its own issue rather than
     improvised here; a bare `:NNN` inside a wrapped paragraph is the one shape this rule admits it
     cannot place.
+
+    Every row carries a `current` flag: the line the citation sits on, the one above and the one
+    below searched for `CURRENT_SHAPE`. That is a sentence-scoped fact, not a judgement -- which
+    bucket an unanchored row lands in is `classify`'s, and the bucket only changes WHICH grandfathered
+    number a row feeds, never whether it is refused.
     """
     found = []
     lines = text.splitlines()
@@ -1013,6 +1057,9 @@ def scan_citations(text, entries, index):
             found.append({"written": written, "kind": kind, "path": resolved,
                           "cands": cand, "low": low, "high": high, "anchor": anchor,
                           "near": near, "wrapped": wrapped,
+                          "current": (bool(CURRENT_SHAPE.search(line))
+                                      or (n < len(lines) and CURRENT_SHAPE.search(lines[n]))
+                                      or (n >= 2 and CURRENT_SHAPE.search(lines[n - 2]))),
                           "line": n, "entry": entry_of(entries, n),
                           "continued": continued})
     return found
@@ -1084,7 +1131,7 @@ def stray_note(cands):
 
 
 def classify(found, read):
-    """The four buckets a citation falls into, plus the count that owes an anchor.
+    """The five buckets a citation falls into, plus the counts that owe an anchor.
 
     `read(path)` returns the file's text or None. Split out of `citation_problems` so `--citations`
     reports exactly what the gate refuses on, rather than a second implementation that can drift from
@@ -1109,8 +1156,15 @@ def classify(found, read):
     down by lowering POINTER_DEBT to 505": the same tree content both invented a defect in five other
     units' entries and ordered the one repair that permanently disarms the ratchet. The number stays a
     statement about the logs, and the must-be-zero check keeps its own teeth.
+
+    `current` (#374) is a split inside `unanchored`, not a fifth must-be-zero list: a row lands there
+    when its sentence -- own line, line above, line below -- claims the cited line sits where it says
+    TODAY. It feeds `CURRENT_CLAIM_DEBT` instead of `POINTER_DEBT`, and both numbers share one floor
+    and the same NOT-judged hold, because one corpus moved is both numbers moved. A row that carries
+    an anchor cannot be here: it is checked, and a checked claim that went false is already `broken`.
     """
     unanchored = []
+    current = []
     unresolvable = []
     broken = []
     wrapped = []
@@ -1168,9 +1222,22 @@ def classify(found, read):
                           "lived where the entry said; write the path a reader can open today"))
             continue
         if want is None:
-            unanchored.append("%s %s -> %s has no anchor, so nothing here can tell whether line %d "
-                              "still says what the entry measured%s"
-                              % (at, cite, c["path"], c["low"], no_anchor_note(c.get("near"))))
+            if c.get("current"):
+                # #374: the same grandfathered promise as `unanchored`, plus a present-tense sentence
+                # asserting it is true right now. The sentence is why this row gets its own number:
+                # every merge that moves the line converts it from a debt into a false statement, and
+                # nothing re-reads it -- `H-0139`'s block did exactly that twice, then a unit re-dated
+                # its numbers onto a drifted tree and made them false at every commit at once.
+                current.append("%s %s -> %s has no anchor inside a sentence that claims this is where "
+                               "the line sits TODAY, so every merge that moves it turns the entry into "
+                               "a false statement -- quote the fragment you read at line %d, or name "
+                               "the revision you read it at (`<sha>:%s:%d`)%s"
+                               % (at, cite, c["path"], c["low"], c["path"], c["low"],
+                                  no_anchor_note(c.get("near"))))
+            else:
+                unanchored.append("%s %s -> %s has no anchor, so nothing here can tell whether line %d "
+                                  "still says what the entry measured%s"
+                                  % (at, cite, c["path"], c["low"], no_anchor_note(c.get("near"))))
             continue
         now = [i + 1 for i, l in enumerate(body) if want in norm(l)]
         if c["low"] > len(body):
@@ -1189,7 +1256,7 @@ def classify(found, read):
                  % (c["path"], c["low"], norm(body[c["low"] - 1])[:96]))
         broken.append("%s %s in %s is anchored to %r and %s"
                       % (at, cite, c["path"], c["anchor"][:48], where))
-    return unanchored, unresolvable, broken, wrapped
+    return unanchored, current, unresolvable, broken, wrapped
 
 
 CitationVerdict = collections.namedtuple(
@@ -1199,12 +1266,15 @@ CitationVerdict = collections.namedtuple(
     # number is the recorded debt, which may only fall" on a run where the number had just been moved by
     # an untracked directory -- a true sentence about a false measurement. One classifier, one verdict,
     # so the headline cannot disagree with the refusal list above it. `wrapped` (#369) is on the verdict
-    # for the same reason: the headline and `--citations` must read the same four buckets.
-    "problems measured unanchored unresolvable broken wrapped judged unjudged_because")
+    # for the same reason: the headline and `--citations` must read the same buckets. `current` (#374)
+    # joins for the same reason again -- two numbers about one corpus, and a report that shows one of
+    # them per run-of-the-list is how the other stops being looked at.
+    "problems measured unanchored current unresolvable broken wrapped judged unjudged_because")
 
 
-def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
-    """Problems, and a `CitationVerdict` carrying the measured count of citations that still owe an anchor.
+def citation_problems(found, read, debt=POINTER_DEBT, current_debt=0,
+                      judge_debt=True):
+    """Problems, and a `CitationVerdict` carrying the measured counts that still owe an anchor.
 
     `read(path)` is injected so `--self-test` can assert every arm without a filesystem: the moved
     anchor, the deleted one, the path that is two files, the range written backwards, a missing file
@@ -1212,7 +1282,11 @@ def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
     the ratchet NOT running when a pointer cannot be opened, and both newline-cut anchors (#369: the
     fragment on the next line, the quotation unclosed on this one) refused rather than counted.
     `judge_debt=False` is the `--log` case, where the corpus the number describes is not the corpus
-    being read.
+    being read. Both numbers -- `debt` and #374's `current_debt` -- share that hold: one corpus moved
+    is both numbers moved. `current_debt` defaults to 0 rather than to `CURRENT_CLAIM_DEBT` on
+    purpose: the full-gate caller in `main` passes the constant, every self-test case passes what it
+    is testing, and a caller that forgets the parameter should get the strict number, not 38 rows of
+    slack.
     """
     problems = []
     for c in found:
@@ -1221,7 +1295,7 @@ def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
                             "before the first line of the file, so there is nothing for a reader to "
                             "open" % (c.get("label", "?"), c["line"], c["entry"], c["written"],
                                       c["low"], c["high"]))
-    unanchored, unresolvable, broken, wrapped = classify(found, read)
+    unanchored, current, unresolvable, broken, wrapped = classify(found, read)
     for group, head in ((broken, "anchored citation(s) in the decision logs point at text that is not "
                                  "there"),
                         (unresolvable, "citation(s) in the decision logs a reader cannot open at all"),
@@ -1236,13 +1310,14 @@ def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
             problems.append("    ... and %d more; `python3 scripts/check-decisions.py --citations` "
                             "lists all of them" % (len(group) - MAX_LISTED))
     measured = len(unanchored)
+    cur_measured = len(current)
     unopenable = len(unresolvable) + len(broken) + len(wrapped)
     if not judge_debt:
-        return CitationVerdict(problems, measured, unanchored, unresolvable, broken, wrapped,
+        return CitationVerdict(problems, measured, unanchored, current, unresolvable, broken, wrapped,
                                False, "--log narrows the corpus the number is a count of")
     if debt is None:
         problems.append("the citation-debt number could not be read, so the rule did not run")
-        return CitationVerdict(problems, measured, unanchored, unresolvable, broken, wrapped,
+        return CitationVerdict(problems, measured, unanchored, current, unresolvable, broken, wrapped,
                                False, "the recorded debt could not be read")
     if unopenable:
         # The ratchet is a statement about the logs, and this number is not one: every pointer in the two
@@ -1253,13 +1328,14 @@ def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
         # still stand on their own; only the comparison with the constant waits.
         problems.append("%d citation(s) above are not in the %d the ratchet guards: a pointer a reader "
                         "cannot open is a defect, not a grandfathered promise. The number is therefore "
-                        "NOT judged this run, and that is not an invitation to edit POINTER_DEBT -- an "
+                        "NOT judged this run, and that is not an invitation to edit POINTER_DEBT or "
+                        "CURRENT_CLAIM_DEBT -- an "
                         "untracked or ignored directory moves pointers out of the debt and into that list, "
                         "so a number measured against a tree the repository does not have says nothing "
                         "about the logs. Fix the list, make `git status --short --ignored` empty of "
                         "anything the logs did not write, and the comparison comes back on the next run."
                         % (unopenable, measured))
-        return CitationVerdict(problems, measured, unanchored, unresolvable, broken, wrapped,
+        return CitationVerdict(problems, measured, unanchored, current, unresolvable, broken, wrapped,
                                False, "%d citation(s) a reader cannot open" % unopenable)
     if measured > debt:
         problems.append("the decision logs hold %d `path:line` citations that owe an anchor, and the "
@@ -1278,7 +1354,33 @@ def citation_problems(found, read, debt=POINTER_DEBT, judge_debt=True):
                         "debt of %d -- pay it down by lowering POINTER_DEBT to %d in this same commit. "
                         "An unlowered number is a ratchet with the pawl filed off: the next unanchored "
                         "citation hides in the slack." % (measured, debt, measured))
-    return CitationVerdict(problems, measured, unanchored, unresolvable, broken, wrapped, True, None)
+    # #374: the second number, same ratchet shape, same two-sided refusal. It exists because the plain
+    # ratchet cannot see this class rot: an unanchored pointer in a `now reads` sentence neither raises
+    # the count nor trips anything when a merge moves the line -- `H-0139`'s block sat 128 lines off its
+    # own ticket and green, and the ticket's proposed "re-date it" repair would have made it green AND
+    # false. So the class carries its own number, and the number may only fall.
+    if cur_measured > current_debt:
+        problems.append("the decision logs hold %d citations sitting in a sentence that claims the line "
+                        "sits there TODAY (now reads / is at / sits at / currently), and the recorded "
+                        "current-state debt is %d: the count went UP. Such a coordinate keeps asserting "
+                        "the present tense after every merge drifts it -- that is how a correction block "
+                        "written to make one entry arguable became a block of false assertions its own "
+                        "ticket filed. A citation you add in that sentence shape has to carry an anchor "
+                        "(a quoted fragment of at least %d characters of the text you read at that "
+                        "line) or name the revision it was read at (`<sha>:path:line`). Nothing may be "
+                        "added to this number; if yours is not in the list, one of these is already "
+                        "yours to pay down. `--citations` re-derives it, and raising CURRENT_CLAIM_DEBT "
+                        "to a new measurement is legal only beside the entry that records the "
+                        "measurement." % (cur_measured, current_debt, MIN_ANCHOR))
+        problems.extend("    " + u for u in current[:MAX_LISTED])
+    elif cur_measured < current_debt:
+        problems.append("the decision logs now hold %d current-state citations that owe an anchor, below "
+                        "the recorded debt of %d -- pay it down by lowering CURRENT_CLAIM_DEBT to %d in "
+                        "this same commit. The same filed pawl as POINTER_DEBT: an unlowered number "
+                        "hides the next `now reads` pointer in the slack."
+                        % (cur_measured, current_debt, cur_measured))
+    return CitationVerdict(problems, measured, unanchored, current, unresolvable, broken, wrapped,
+                           True, None)
 
 
 # The files that TEACH this rule are the one place a false pointer is invisible by construction: the rule
@@ -1313,7 +1415,7 @@ def teaches_problems(read, index, paths=TEACHES_RULE):
         for c in scan_citations(text, [], index):
             c["label"], c["entry"] = path, "the guide"
             found.append(c)
-    _, unresolvable, broken, wrapped = classify(found, read)
+    _, _, unresolvable, broken, wrapped = classify(found, read)
     return ["the file that teaches this rule has a pointer a reader cannot follow: " + r
             for r in unresolvable + broken + wrapped]
 
@@ -1343,7 +1445,8 @@ def citation_report(found, read, only=None, verdict=None):
                                c["low"] if c["high"] == c["low"] else "%d-%d" % (c["low"], c["high"]),
                                c["path"] or "(unresolved)",
                                "anchored" if c["anchor"] else
-                               ("ANCHOR CUT BY NEWLINE" if c.get("wrapped") else "UNANCHORED")))
+                               ("ANCHOR CUT BY NEWLINE" if c.get("wrapped") else
+                                ("CURRENT-STATE, UNANCHORED" if c.get("current") else "UNANCHORED"))))
         # Returned, not printed: the census branch below returns its lines and `main` prints both, and a
         # function with two output channels is one the self-test cannot assert on (H-0171 found this the
         # hard way -- the leg that proves `--citations gonee.md` still finds a pointer whose file is
@@ -1359,11 +1462,12 @@ def citation_report(found, read, only=None, verdict=None):
     if verdict is None:
         # A report asked for on its own has no verdict to borrow; classifying here is the one copy of the
         # rule, not a second implementation of it.
-        unanchored, unresolvable, broken, wrapped = classify(found, read)
+        unanchored, current, unresolvable, broken, wrapped = classify(found, read)
         note = ""
     else:
         unanchored, unresolvable, broken = verdict.unanchored, verdict.unresolvable, verdict.broken
         wrapped = verdict.wrapped
+        current = verdict.current
         note = "" if verdict.judged else " (NOT judged this run: %s)" % verdict.unjudged_because
     counts = {}
     for c in found:
@@ -1378,8 +1482,16 @@ def citation_report(found, read, only=None, verdict=None):
     out.extend("  " + b for b in broken)
     out.append("citations whose anchor the newline cut (#369) (%d):" % len(wrapped))
     out.extend("  " + w for w in wrapped)
+    out.append("unanchored citations whose sentence says the line sits there TODAY (#374) (%d):"
+               % len(current))
+    out.extend("  " + u for u in current)
     out.append("citations that name their own revision, exempt from both (%d):"
                % len([c for c in found if c["kind"] == "revision-qualified"]))
+    # The anchor-debt line keeps its exact wording and its place LAST on purpose: two self-test legs
+    # and every measurement note in this file find the number by `tail -1` / `startswith("debt this
+    # gate ratchets on")`, and a second summary line underneath them would make those readers print
+    # the wrong number.
+    out.append("current-state debt this gate ratchets on (#374): %d%s" % (len(current), note))
     out.append("debt this gate ratchets on: %d%s" % (len(unanchored), note))
     return out
 
@@ -2011,6 +2123,99 @@ def self_test():
         fails.append("stray-note-missing: the ambiguity refusal orders work on files it cannot tell apart "
                      "-- %s" % moved.problems)
 
+    # ---------------------------------------------------------------------------------------------
+    # #374: the current-state bucket. The difference between a grandfathered promise nobody checks and
+    # a grandfathered promise that ASSERTS, every day, that it is true: `H-0139`'s correction block was
+    # a run of "`SKILL.md:405` now reads look:" coordinates 128-131 lines away from anything they
+    # claimed, and the plain ratchet read green over every one, because each was just another
+    # unanchored row. Bucketing by the sentence's shape splits the two numbers; the legs assert both
+    # directions of the split -- the shape gets its own number, and nothing else gets sucked into it.
+    counts[1] += 7
+    plain = citation_problems(cites("`notes.md:2` says something.\n"), read_fixture, debt=1)
+    if plain.current or plain.measured != 1 or plain.problems:
+        fails.append("current-not-a-black-hole: a coordinate whose sentence claims nothing about today "
+                     "left the plain debt -- measured %s, current %s, %s"
+                     % (plain.measured, len(plain.current), plain.problems))
+    same_line = citation_problems(cites("`docs/factory.md:3` now reads as the escalation rule.\n"),
+                                  read_fixture, debt=0, current_debt=1)
+    if len(same_line.current) != 1 or same_line.measured != 0 or same_line.problems:
+        fails.append("current-same-line: the marker on the coordinate's own line must move the row to "
+                     "the new number and nothing else -- current %s, measured %s, %s"
+                     % (len(same_line.current), same_line.measured, same_line.problems))
+    below = citation_problems(cites("`docs/factory.md:3` carries no quote here.\n"
+                                    "The clause now reads that way two wrapped lines down.\n"),
+                              read_fixture, debt=0, current_debt=1)
+    above = citation_problems(cites("The correction now reads, at the coordinate on the next line:\n"
+                                    "`docs/factory.md:3` carries no quote here.\n"),
+                              read_fixture, debt=0, current_debt=1)
+    if len(below.current) != 1 or len(above.current) != 1:
+        fails.append("current-wrapped-sentence: these entries wrap at ~110 columns, so the sentence is "
+                     "the line above and below too -- below %s, above %s"
+                     % (len(below.current), len(above.current)))
+    far = citation_problems(cites("`notes.md:2` plain coordinate here.\n"
+                                  "An unwrappable line with no verb about position.\n"
+                                  "And only now reads a claim, two lines away from it.\n"),
+                            read_fixture, debt=1)
+    if far.current or far.measured != 1:
+        fails.append("current-window-too-wide: the marker is not part of this coordinate's sentence, "
+                     "and the row still moved buckets -- current %s, measured %s"
+                     % (len(far.current), far.measured))
+    # What outranks the shape: a row that is CHECKED (anchor), or that states the tree it was read in
+    # (revision pin), is not a debt at all -- and `H-0139`'s repair is exactly these two verbs, so if
+    # either stopped outranking the marker, paying the debt down by anchoring would just move the row
+    # to the other number.
+    checked = citation_problems(cites('`docs/factory.md:3` "the escalation label is printed by exactly '
+                                      'one script" now reads that way on purpose.\n'),
+                                read_fixture, debt=0, current_debt=0)
+    if checked.measured or len(checked.current) or checked.problems:
+        fails.append("current-outranks-anchor: an anchored row beside a marker must be checked, not "
+                     "counted twice -- measured %s, current %s, %s"
+                     % (checked.measured, len(checked.current), checked.problems))
+    pinned = citation_problems(cites("`9a3b0aa:docs/factory.md:3` now reads differently THERE, which "
+                                     "is the whole point of the pin.\n"),
+                               read_fixture, debt=0, current_debt=0)
+    if pinned.measured or len(pinned.current) or pinned.problems:
+        fails.append("current-outranks-pin: a revision-qualified row beside a marker must stay exempt "
+                     "-- measured %s, current %s, %s"
+                     % (pinned.measured, len(pinned.current), pinned.problems))
+    # And the two new arms of the second ratchet. Over: the message must name CURRENT_CLAIM_DEBT --
+    # a reader told only "the count went UP" would go edit the wrong constant, and lowering the wrong
+    # one is how this ticket's own lesson gets disarmed.
+    counts[0] += 4
+    cite_case_over = citation_problems(cites("`docs/factory.md:3` now reads as the escalation rule.\n"),
+                                       read_fixture, debt=0, current_debt=0)
+    if not any("current-state debt is 0" in q for q in cite_case_over.problems):
+        fails.append("current-ratchet-up: the refusal did not name the constant it refuses on -- %s"
+                     % cite_case_over.problems)
+    under = citation_problems(cites("`notes.md:2` says something.\n"), read_fixture,
+                              debt=1, current_debt=1)
+    if not any("lowering CURRENT_CLAIM_DEBT to 0" in q for q in under.problems):
+        fails.append("current-ratchet-down: a paid-down current count left the number unlowered -- %s"
+                     % under.problems)
+    held = citation_problems(cites('`docs/factory.md:3` "a sentence nothing in this file ever wrote"\n'
+                                   '`notes.md:2` now reads unanchored beside it.\n'),
+                             read_fixture, debt=0, current_debt=99)
+    if held.judged is not False or any("CURRENT_CLAIM_DEBT" in q and "lowering" in q
+                                       or "current-state debt" in q for q in held.problems):
+        fails.append("current-held-while-unopenable: a broken pointer must hold BOTH numbers; this run "
+                     "compared the current count anyway -- judged %s, %s"
+                     % (held.judged, held.problems))
+    if not any("cannot open" in q for q in held.problems):
+        fails.append("current-held-lost-the-refusal: the must-be-zero half vanished with the hold -- %s"
+                     % held.problems)
+    # `--citations` must show the bucket, not just the number: #374's whole complaint is that the
+    # shape was invisible in the report while it rotted.
+    rep = citation_report(cites("`docs/factory.md:3` now reads as the escalation rule.\n"),
+                          read_fixture,
+                          verdict=citation_problems(cites("`docs/factory.md:3` now reads as the "
+                                                          "escalation rule.\n"),
+                                                    read_fixture, debt=0, current_debt=1))
+    counts[0] += 1
+    if not any(l.startswith("current-state debt this gate ratchets on") for l in rep) \
+            or not any("sits there TODAY" in l for l in rep):
+        fails.append("report-hides-current-bucket: --citations still prints only the old number -- %s"
+                     % [l for l in rep if "debt" in l or "TODAY" in l])
+
     # One-file-per-entry (#429 phase 1). `layout_problems` and `entry_dir_files` are both pure functions
     # of a label or a root for exactly this reason: the shapes are asserted as text and as a generated
     # tree, never as an editable fixture file -- a fixture a person can edit is a fixture that quietly
@@ -2200,13 +2405,14 @@ def main(argv):
         # passed rule.
         problems.append("citations: %s" % walk_problem)
         judged, debt_note, measured = False, None, 0
-        verdict = CitationVerdict([], 0, [], [], [], [], False, "the tree cannot be walked")
+        verdict = CitationVerdict([], 0, [], [], [], [], [], False, "the tree cannot be walked")
     else:
         # `POINTER_DEBT` counts the citations in THIS pair of logs. A tree whose logs are smaller than
         # the corpus that number was measured on is a different repository -- a fixture, a fork, an old
         # checkout -- and refusing it with a foreign constant reports a defect that does not exist.
         judged = judge_debt and debt_applies(total)
-        verdict = citation_problems(found, read_tree, debt=POINTER_DEBT, judge_debt=judged)
+        verdict = citation_problems(found, read_tree, debt=POINTER_DEBT,
+                                    current_debt=CURRENT_CLAIM_DEBT, judge_debt=judged)
         problems += verdict.problems
         measured = verdict.measured
         # One classifier, one verdict, and the headline reads the verdict's own fields. It used to call
@@ -2253,12 +2459,13 @@ def main(argv):
         print("check-decisions: %d `path:line` citations checked for anchors, and the recorded debt is "
               "%s" % (len([c for c in found if c["kind"] != "not-a-path"]), debt_note))
     elif judge_debt:
-        print("check-decisions: %d `path:line` citations read out of the two logs, %d of them owing "
-              "an anchor and %d refused outright -- a reader cannot open them or the newline cut their "
-              "anchor -- %s"
-              % (len([c for c in found if c["kind"] != "not-a-path"]), measured,
+        print("check-decisions: %d `path:line` citations read out of the two logs, %d owing an "
+              "anchor (%d of those inside a sentence claiming the line sits there today) and %d "
+              "refused outright -- a reader cannot open them or the newline cut their anchor -- %s"
+              % (len([c for c in found if c["kind"] != "not-a-path"]), measured, len(verdict.current),
                  len(verdict.unresolvable) + len(verdict.broken) + len(verdict.wrapped),
-                 "the first number is the recorded debt, which may only fall" if verdict.judged
+                 "both recorded numbers, the anchor debt and the current-state debt, may only fall"
+                 if verdict.judged
                  else "the ratchet was NOT judged this run: %s" % verdict.unjudged_because))
     else:
         print("check-decisions: %d `path:line` citations checked for anchors; the debt number was not "
