@@ -718,6 +718,39 @@ def entry_of(entries, line):
     return owner or "the log's own preamble"
 
 
+# A backticked file MENTION: `` `factory/selftest.sh` `` with no coordinate on it. The prose shape this
+# exists for is "defined TWICE in `factory/selftest.sh`, at `:2766`" -- a bare `:NNN` whose sentence names
+# the file and never numbers it, so a rule that inherits only the last NUMBERED citation has nothing to
+# inherit and aims the token at whatever file was last numbered on the line, which there is a different
+# file (#365, measured on `main` at 54610ca: 2 rows aimed at the wrong file and 199 named by nothing).
+MENTION = re.compile(r"`([^`\s]+)`")
+
+
+def antecedent_of(line, before, index):
+    """The file a bare `:NNN` inherits: the nearest earlier backtick span naming exactly ONE tree file.
+
+    The scope is unchanged and deliberately so -- the continuation's own physical line, which is where
+    H-0153 stopped and where `gate_reads_no_refs` keeps this a fact about the text (#365 asked for a
+    sentence rule; a sentence rule was measured on the two logs to refuse 5 aims the tree honours in
+    order to re-point 2 it does not, so the sentence is not the useful boundary -- the LINE is, once the
+    antecedent can be a mention). Widening past the line break was measured too: 106 rows newly checked
+    against 22, and it invented aims the prose contradicts.
+
+    What a mention must clear is the same bar a path clears: the no-guess guard, so a name two files
+    answer to is not an antecedent. There is no extension test here on purpose -- `pr`, `verify`,
+    `STATE_PROPS` and `D-0033` name no file in any tree, so they fall out by answering to nothing rather
+    than by failing a shape test, and a file genuinely called `Makefile` stays a valid antecedent.
+    """
+    aim = None
+    for m in MENTION.finditer(line):
+        if m.end() > before:
+            continue
+        cand = resolve_citation(m.group(1).partition(":")[0], index)
+        if cand and len(cand) == 1:
+            aim = cand[0]
+    return aim
+
+
 def scan_citations(text, entries, index):
     """Every `path:NNN` citation in a log, as a dict the checker can judge.
 
@@ -725,9 +758,9 @@ def scan_citations(text, entries, index):
 
       * `` `triage.sh:122` `` -- a file, by full path or by a basename nothing else owns.
       * `` `:661-662` `` -- the same file again ("`README.md:588` and the table at `:661-662`"), so it
-        inherits the last file resolved on the same line and never the last line read: a continuation
-        is a property of its sentence, and inheriting across sentences would silently re-aim a
-        pointer at a different file.
+        inherits the nearest file NAMED on the same line -- a coordinate or a bare mention -- and never
+        the last line read: a continuation is a property of the line it sits on, and reaching past that
+        line to find a file was measured to invent aims the prose contradicts.
       * `` `gonee.md:3` `` -- a bare name WITH an extension is a path, and a file that is not in the tree
         is refused, not skipped: the anchor or the coordinate promised a reader something to open.
       * `` `pr:209` ``, `` `STATE_PROPS:1040` `` -- a triage `class:PR` pair and a symbol. Not
@@ -736,25 +769,32 @@ def scan_citations(text, entries, index):
 
     Known limit, measured rather than discovered later. "The same line" is a physical line, and an entry
     in these logs is markdown wrapped at ~110 columns, so one physical line is often a whole paragraph
-    naming several files. Four continuations in `factory/DECISIONS.md` are aimed by a file that is not
-    the one the prose means: `H-0110` writes "`emit()` is defined TWICE in `factory/selftest.sh`, at
-    `:2766` ... and `:3731`" on a line whose earlier citation is `scripts/check-decisions.py:161`, and
-    `H-0111` writes the PROCESS/CLAIM shim plants as `:2853` and `:3833` on a line whose earlier
-    citation is `factory/triage.sh:600`. All four land in `unanchored`, where they cost nothing today --
-    and all four would be refused as past-EOF by the length check #318's option 3 proposes, which is a
-    fourth reason that option is out: it refuses four true sentences to catch zero false ones. The
-    repair is a rule about sentences, not lines, and it is filed as its own issue rather than
-    improvised here; a bare `:NNN` inside a wrapped paragraph is the one shape this rule admits it
-    cannot place.
+    naming several files. What survives that is a bare `:NNN` on a line that names no file at all: 177
+    rows of these logs, left unplaced exactly as H-0153 ruled. What no longer survives is a bare `:NNN`
+    aimed by a file the prose does not mean. `antecedent_of` reads MENTIONS, so `H-0110`'s "defined TWICE
+    in `factory/selftest.sh`, at `:2766` and `:3731`" lands in `factory/selftest.sh`, the file the
+    sentence names, even though the last numbered citation on that physical line is a citation into
+    `scripts/check-decisions.py`; and `H-0111`'s `:2853` and `:3833`, which the old rule aimed at the
+    1266-line `factory/triage.sh` on its way past the end of, are declined by `classify` instead of
+    counted as citations of a file that has no such lines. Measured on `main` at 54610ca: 2 aims
+    re-pointed onto the file the sentence names, 2 aims the tree overruled, 20 rows moved from
+    checked-by-nothing to counted, 0 aim the tree honours refused. That arithmetic is why the rule stops
+    at the line rather than the sentence: cutting the inheritance at a sentence terminator, the shape
+    #365 proposed, was measured on the same corpus to refuse 5 aims the tree honours in order to re-point
+    the same 2 -- and it cannot re-point either of them, because in both flagged cases the antecedent the
+    prose uses carries no coordinate for a coordinate-only rule to inherit.
     """
     found = []
     for n, line in enumerate(text.splitlines(), 1):
-        last = None
         for m in CITATION.finditer(line):
             written, span = m.group(1), m.group(2)
             continued = False
-            if not written and last:
-                written, continued = last, True
+            if not written:
+                # Rescanning the line per continuation is the cheap answer: a log line is ~110 columns
+                # and both logs together still census in well under a second.
+                aim = antecedent_of(line, m.start(), index)
+                if aim:
+                    written, continued = aim, True
             anchor = None
             near = None
             am = ANCHOR_AFTER.match(line[m.end():])
@@ -772,21 +812,19 @@ def scan_citations(text, entries, index):
             low, high = bounds[0], bounds[-1]
             malformed = high < low or low < 1
             if continued:
-                # A continuation inherits the FILE, not the spelling. `last` is already a resolved
-                # tree-relative path; re-resolving it by NAME can answer two candidates, and the
-                # no-guess guard below then turned the continuation into "no file at all" -- which is how
-                # `./DECISIONS.md:2706` and `:2986` left the continuation checked by nothing, because
-                # `DECISIONS.md` is also `factory/DECISIONS.md` (#367 review #2, found by measuring the
-                # reviewer's own repro: 4 rows in the two logs, all of them a `./`-prefixed parent whose
-                # basename is ambiguous with a nested copy).
-                written, cand = last, [last]
+                # A continuation inherits the FILE, not the spelling. `antecedent_of` has already resolved
+                # it; re-resolving by NAME can answer two candidates, and the no-guess guard below then
+                # turned the continuation into "no file at all" -- which is how `./DECISIONS.md:2706` and
+                # `:2986` left the continuation checked by nothing, because `DECISIONS.md` is also
+                # `factory/DECISIONS.md` (#367 review #2, found by measuring the reviewer's own repro:
+                # 4 rows in the two logs, all of them a `./`-prefixed parent whose basename is ambiguous
+                # with a nested copy).
+                cand = [written]
             else:
                 cand = resolve_citation(written, index)
             if cand:
                 kind = "ambiguous" if len(cand) > 1 else ("bad-range" if malformed else "file")
                 resolved = cand[0] if kind == "file" else None
-                if kind == "file":
-                    last = resolved
             elif written and revision_qualified(written):
                 # `origin/main:factory/selftest.sh:4120` and `refs/heads/sibling:11` are in these logs.
                 # They name the revision they were read at, which is the other half of the same promise
@@ -917,8 +955,46 @@ def classify(found, read):
             cache[path] = body.splitlines() if body is not None else None
         return cache[path]
 
+    # A continuation's file is INFERRED, so the tree may overrule it: when the inherited file has no line
+    # that high, the guess aimed the token at the wrong file, which is the class #365 was filed for.
+    # Declining is not refusing. A spelled-out coordinate is its author's own claim about a file they
+    # named and is never overruled here -- #318's option 3 died because refusing past-EOF claims was
+    # measured to refuse 5 true sentences to catch 0 false ones, and that arithmetic is exactly why this
+    # pass only touches rows carrying `continued`. What it does touch goes back on the limit list rather
+    # than being aimed at a file the tree says cannot hold the line: `kind` becomes `declined-aim`, the
+    # row feeds neither the ratchet nor a refusal, and `declined` keeps the refused aim so `--citations`
+    # can print it instead of the reader guessing where 2 coordinates went.
+    #
+    # An ANCHORED continuation is exempt from this pass, and that is the same distinction, one level up:
+    # the quoted fragment is the author's own verification, so the tree does not get to say the sentence
+    # names no file -- it says the sentence is wrong, which is the `broken` refusal and stays must-be-zero.
+    # H-0171's leg pins it: `./SKILL.md:1` "…", again at `:2` "…" has to be refused, not shelved.
+    #
+    # The exemption is the audit shape. An entry that REPORTS a dead pointer numbers the same file past
+    # its end on the same line, and there the inherited aim is the one the prose means -- declining it
+    # would delete the evidence the entry is holding. Measured on `main` at 54610ca: the `README.md:725`
+    # pair keeps its aim on that test, the `docs/factory.md:7281` pair is declined, and 0 true aim is
+    # refused either way.
+    dead = set()
     for c in found:
-        if c["kind"] in ("not-a-path", "revision-qualified"):
+        if not c["continued"] and c["kind"] == "file":
+            body = lines_of(c["path"])
+            if body is not None and c["low"] > len(body):
+                dead.add((c["line"], c["path"]))
+    for c in found:
+        if c["kind"] != "file" or not c["continued"] or c["anchor"] is not None:
+            continue
+        body = lines_of(c["path"])
+        if body is None or c["low"] <= len(body) or (c["line"], c["path"]) in dead:
+            continue
+        c["declined"] = "%s:%d (%s) `:%s` was aimed at %s, which has %d lines" % (
+            c.get("label", "?"), c["line"], c["entry"],
+            c["low"] if c["high"] == c["low"] else "%d-%d" % (c["low"], c["high"]),
+            c["path"], len(body))
+        c["kind"], c["written"], c["path"], c["cands"] = "declined-aim", "", None, []
+
+    for c in found:
+        if c["kind"] in ("not-a-path", "revision-qualified", "declined-aim"):
             continue
         at = "%s:%d (%s)" % (c.get("label", "?"), c["line"], c["entry"])
         cite = "`%s:%s`" % (c["written"], c["low"] if c["high"] == c["low"]
@@ -1137,6 +1213,9 @@ def citation_report(found, read, only=None, verdict=None):
     out.extend("  " + u for u in unresolvable)
     out.append("anchored citations whose text has moved or gone (%d):" % len(broken))
     out.extend("  " + b for b in broken)
+    out.append("bare `:NNN` coordinates the tree overruled, declined rather than aimed (%d):"
+               % len([c for c in found if c["kind"] == "declined-aim"]))
+    out.extend("  " + c["declined"] for c in found if c["kind"] == "declined-aim")
     out.append("citations that name their own revision, exempt from both (%d):"
                % len([c for c in found if c["kind"] == "revision-qualified"]))
     out.append("debt this gate ratchets on: %d%s" % (len(unanchored), note))
