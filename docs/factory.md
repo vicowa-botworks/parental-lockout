@@ -2549,8 +2549,8 @@ under factory/log; oldest 20261110T134828Z.unclaimed:213.log 6d13h` -- the footp
 `factory_log_footprint` prints, which is also #334's premise measured forward: the issue opened at
 "20 MB across 100 files" in three days and this is seven.
 
-That block is now a tool, and the tool is gated: `factory/retention-census.sh`, whose
-`--self-test` runs on every `make verify` as the `==> journal retention census` step. `--help` is
+That block is now a tool, and the tool is gated: `factory/retention-census.sh` and its battery,
+`factory/retention-census-mutants.sh`, both on every `make verify`. `--help` is
 the whole surface -- `--dir DIR`, `--days N`, `--bytes N`, `--now STAMP`, `--self-test` -- and
 what it prints is the six rows above: one cut taken once into one variable, the directory's own
 total on the line above them, and the `refuse:` footer that says the run priced a number and chose
@@ -2594,3 +2594,18 @@ At 00:03:41Z the same tool with `--bytes 20000000`, the figure the issue itself 
 70 of the 240 and evicts 170 of them -- 41,151,232 B of the audit trail, a kept set the size of
 2.4 days at the directory's own measured rate. Both are readings of one minute, and the tool
 re-derives both in the time it takes to ask.
+
+The battery is there because a green suite proves nothing on its own. Each mutant breaks one
+expression in the census -- a comparison, a glob, a verdict line's name, a refusal's exit code --
+and the harness requires the self-test to go red, so a guard that cannot fire is a failure of the
+harness rather than an empty claim about coverage. It bites in both directions: a pattern matching
+the source more than once is reported as the harness's own defect, and a mutant byte-identical to
+the source is a `NO-OP`, never a pass. Those two rules are what made it useful rather than
+decorative. They turned four would-be green mutants into errors and retired one that could never be
+caught, because the arm it narrowed is one no shell here can reach. The survivors then found two
+real holes: clause 5's `zone:` line was asserted nowhere, and the refusal that stops a self-test
+running under `bash -x` had no leg either. Both are legs now, and the `zone:` leg requires the line
+absent as well as present, because a verdict printed either way says nothing. The `bash -x` leg took
+two attempts, and the first was a check that could not fail: it read the traced child's merged
+output, where the sentence it hunted arrives as a trace line describing a command that prints
+nothing.

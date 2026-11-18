@@ -13404,8 +13404,9 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
   The checkpoint is empty by design, so `git revert` points at a tree rather than at a diff: it is the
   tree whose escalation asks for a retention number priced only in prose.
 
-- Effect: `factory/retention-census.sh`, 751 lines, 32 functions counting with
-  `grep -cE '^[a-z_0-9-]+\(\)' factory/retention-census.sh`, whose `--self-test` is one `make verify`
+- Effect: `factory/retention-census.sh`, 841 lines, 34 functions counting with
+  `grep -cE '^[a-z_0-9-]+\(\)' factory/retention-census.sh`, and the falsification battery
+  `factory/retention-census-mutants.sh`, 167 lines, both of them one `make verify`
   step at `Makefile:125` "journal retention census"; 46 lines in `docs/factory.md` beginning at
   `docs/factory.md:2552` "That block is now a tool, and the tool is gated"; NEXT.md's header and owed
   items 5-7; and this entry. Every one of the six clocks disagrees on live data at
@@ -13413,13 +13414,24 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
   the name, 19 by pinned `mtime`, 66 by the day-string `<=`, 0 by `find -mtime +7` and 28 by an
   unqualified stamp read in `-0500`, a 3.3x spread between the cheapest and dearest spelling of one
   policy -- which is clause 5's claim measured by the tool instead of asserted by prose. The self-test is
-  falsified, not merely green: a seventeen-mutant battery -- row E's `>`, the transcript glob, row C's
-  `<=`, the eviction sort's direction, a renamed `quiet:` line, a renamed `pinned:` line, the
-  empty-directory refusal's exit code, the deleted `--days`/`--bytes` guard, a stray warning on stderr,
-  the un-pinned zone on row F, the `differ:` arithmetic and the xtrace guard's uppercase `$-` arm --
-  forces a non-zero `--self-test` on every mutant while the unmutated control stays green, and two of the
-  seventeen were rebuilt after first shipping as no-ops that mutated nothing (an anchor replacing itself,
-  an insertion leaving the value it claimed to overwrite in place). Seven `rc_clock` row assertions and
+  falsified, not merely green: a nineteen-mutant battery, `factory/retention-census-mutants.sh`, run by
+  the step above it -- row E's `>`, the transcript glob, row C's `<=` and row D's `<`, the eviction sort's
+  direction, each verdict line renamed (`quiet:`, `pinned:`, `zone:`, `differ:`), the empty-directory
+  refusal's exit code, the deleted `--days`/`--bytes` guard, a stray warning on stderr, the un-pinned zone
+  on row F, the `differ:` arithmetic, the `spread:` count, a planted byte count, the total line's field
+  index, the pin's comparison, and two mutants of the xtrace guard -- forces a non-zero `--self-test` on
+  every mutant while the unmutated control stays green. It is the part of this commit that found things
+  the author had missed: `zone:` was asserted nowhere, so a census could stop naming the zone silently
+  and the suite would not notice, and the xtrace refusal had no leg at all. Both are legs now, and the
+  `zone:` leg asserts the line's ABSENCE in a UTC census beside its presence in a `-05` one, because a
+  verdict that prints either way carries no information. Six mutants had to be rebuilt or retired before
+  the battery meant anything: four shipped as no-ops that mutated nothing (an anchor replacing itself, an
+  insertion leaving the value it claimed to overwrite, and two patterns matching the source more than
+  once, which the applier now refuses out loud instead of reporting a pass); one targeted an arm of the
+  xtrace guard that no shell measured here can reach, so it could not be caught by construction; and one
+  shipped as a check that could not fail, because it read the traced child's merged output -- under
+  `bash -x` the line `+ : 'retention-census.sh: --self-test refuses to run under xtrace'` is the trace
+  describing a command that prints nothing, and the sentence was in the capture all the same. Seven `rc_clock` row assertions and
   four `rc_rows-differ` controls sit on a fixture whose planted total is asserted before any clock is
   read, so a glob drift moves the precondition rather than passing underneath it. The leg pins its own
   wiring at `factory/retention-census.sh:388` "rc_leg_makefile() { # <path to Makefile>", which refuses
@@ -13428,8 +13440,11 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
   on the row each now names: root `DECISIONS.md` `Makefile:153` "fixture window guard", `H-0190`'s
   `Makefile:134` "python3 scripts/attack-manifest-self-test.py" and `H-0229`'s
   `Makefile:153` "fixture window guard", each digits-only and re-opened on the row it now names.
-  Cost measured: the `--self-test` in 0.51 s and a live census of 240 transcripts in 0.04 s, so
-  the step belongs in `verify`; `POINTER_DEBT = 546` unchanged at
+  Cost measured, three runs each on this machine: the `--self-test` 0.56 s, 0.57 s, 0.58 s; the
+  battery 12.24 s, 12.31 s, 12.24 s -- nineteen mutants, so roughly 0.6 s per guard, most of it one
+  `--self-test` per mutant -- and a live census of 240 transcripts in 0.04 s. Twelve seconds is the
+  most expensive thing `verify` had before this step, and it buys the only statement about this gate that
+  is worth making: that it fails. `POINTER_DEBT = 546` unchanged at
   `scripts/check-decisions.py:595` "POINTER_DEBT = 546".
 - Decision: H-0249
 - What lost: option (c)'s single source. The six arithmetic spellings now live in two artifacts, the page
@@ -13438,9 +13453,24 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
   fixture whose mtimes it stamps from the real clock, so drift in a predicate is caught and drift in the
   page's prose is not. `H-0248`'s probe stays in the page for that reason, and a unit that retires it
   should carry the comparison, not only the pointer. What also lost is a `--self-test` under `bash -x`,
-  refused at `factory/retention-census.sh:738` "rc_refuse_xtrace() {" before `rc_self_test` runs: a
-  traced function returns its trace on stdout, because `rc_row` and `rc_find_cut` are command
-  substitutions, so the legs read trace lines as rows -- measured 13 legs failing 67 of 79 row
-  assertions under `bash -x` in the same minute the untraced run read green. A census under `bash -x` is
-  still unguarded, so the assertion is refused, not the tool.
+  refused at `factory/retention-census.sh:817` "rc_refuse_xtrace() {" before `rc_self_test` runs, because
+  the legs capture the census's stderr to prove those captures stay empty and an xtrace is written on that
+  same descriptor -- measured on a copy with the guard's case arm made unreachable
+  (`sed 's/^\tcase \$- in$/\tcase "" in/'`, then `bash -x factory/retention-census.sh --self-test`):
+  EIGHTEEN assertions go red while the untraced run reads green in the same minute. Seventeen are one
+  sentence -- a census wrote N byte(s) on stderr where a census writes nothing, the largest capture 8439
+  bytes of trace -- and the eighteenth is the guard's own leg. The failure report itself lands in the trace
+  stream, stdout empty, which is the whole argument for refusing rather than reporting. What that
+  measurement also corrected is the mechanism this entry first named: the red legs are the empty-stderr
+  captures, not rows read from a trace, so a unit chasing "trace lines parse as rows" would be debugging a
+  theory the fixture does not exhibit. A census under `bash -x` is still unguarded, so the assertion is
+  refused, not the tool. An earlier draft of this entry
+  justified the guard's uppercase `X` arm with the claim that bash spells a command-line `-x` as uppercase
+  in `$-`. That was a mis-read of `hxBc`, whose only capital is the `B`: re-measured, xtrace is lowercase
+  `x` in every shape tried -- `bash -x -c` and `bash -c 'set -x'` both answer `hxBc`, `bash -x FILE`
+  answers `hxB`, dash answers `x`, and `SHELLOPTS` is readonly so it cannot be injected -- and the pattern
+  that actually failed while the guard was being written was one anchored at the end of the word list,
+  `*x)` against `hxB`. The uppercase arm is kept as defence against a shell that capitalises its flags and
+  is labelled as nothing more than that, because a citation that cannot be opened is the debt this
+  repository already counts.
 

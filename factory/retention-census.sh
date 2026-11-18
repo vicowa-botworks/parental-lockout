@@ -385,8 +385,8 @@ inr && /^[^ \t]/ { inr = 0 }
 END { printf "%d\n", self + 0 }
 '
 
-rc_leg_makefile() { # <path to Makefile>
-	local makefile=$1 n
+rc_leg_makefile() { # <path to Makefile> [expected count, default 1]
+	local makefile=$1 n expect=${2:-1}
 	if [ ! -f "$makefile" ]; then
 		rc_fail "no $makefile: the pin cannot be read, and a census whose arithmetic nothing runs is not pinned -- this leg fails closed rather than reporting an absence it did not look for"
 		return
@@ -395,8 +395,8 @@ rc_leg_makefile() { # <path to Makefile>
 		rc_fail "reading the verify recipe in $makefile failed: same rule, fail closed"
 		return
 	fi
-	if [ "$n" != 1 ]; then
-		rc_fail "make verify runs this file's --self-test in $n places, expected 1. The line to keep in the verify recipe is: bash factory/retention-census.sh --self-test -- without it the six-clock arithmetic is prose again, which is the state #334 was filed against"
+	if [ "$n" != "$expect" ]; then
+		rc_fail "make verify runs this file's --self-test in $n places, expected $expect. The line to keep in the verify recipe is: bash factory/retention-census.sh --self-test -- without it the six-clock arithmetic is prose again, which is the state #334 was filed against"
 	fi
 }
 
@@ -414,7 +414,7 @@ rc_leg_makefile() { # <path to Makefile>
 # controls nothing. So the census's own total line is asserted to name the six planted files and to
 # exclude the two decoys, and four pairs of readings are asserted to DISAGREE.
 rc_self_test() {
-	local t now
+	local t now xout xrc
 	t=$(mktemp -d "${TMPDIR:-/tmp}/retention-census-selftest.XXXXXX") || return 1
 	# shellcheck disable=SC2064
 	trap "rm -rf -- '$t'" EXIT
@@ -422,6 +422,17 @@ rc_self_test() {
 
 	# Wiring first: the arithmetic below is only a gate while `make verify` runs it.
 	rc_leg_makefile "$_here/../Makefile"
+
+	# Both directions of that pin, because a one-way leg passes by being blind. The real recipe is read
+	# against an expectation of 0 as well as 1: the same awk over the same file must refuse `expected 0`,
+	# and a comparison mutated so it can never fire -- `[ "$n" -lt 0 ]`, which is the mutant this leg
+	# exists for -- is caught here rather than shipping a pin that reads green while counting nothing.
+	if sed '/retention-census\.sh --self-test/d' "$_here/../Makefile" >"$t/mk-no-step"; then
+		rc_leg_makefile "$t/mk-no-step" 0
+	else
+		rc_fail "the pin's negative fixture could not be built from $_here/../Makefile, so the pin is untested"
+	fi
+	rc_pin-refuses "$_here/../Makefile" 0 'a recipe that does run the step accepted as running it zero times'
 
 	# 2026-01-15T12:00:00Z, so a 7-day cut lands at 2026-01-08T12:00:00Z -- inside the 20260108
 	# transcripts: 3 minutes after one of them started, 4 h before another, 5 h before a third.
@@ -436,6 +447,12 @@ rc_self_test() {
 	rc_census UTC "$t/log" --days 7 --now "$now" >"$t/total.out" 2>"$t/total.err"
 	rc_assert-total '6 2400' "$t/total.out"
 	rc_stderr-quiet "$t/total.err" 'the fixture census'
+
+	# `spread:` is the sentence clause 5 exists to produce, so its number is asserted too: the planted
+	# fixture separates the six readings into five distinct answers (A 4, B 3, C 5, D 2, E 0, F 3 -- B
+	# and F agree because row F is read in UTC here), and a young directory into one. A count mutated to
+	# answer 6 always, or 1 always, keeps the prose and loses the claim.
+	rc_assert-spread 5 "$t/total.out"
 
 	# The six clocks at one pinned instant. Expected, straight off the planted table in rc_fixture:
 	#   A name-stamp  4 files 1100 B   three cut-day names plus the late-append name
@@ -460,6 +477,45 @@ rc_self_test() {
 	rc_rows-differ A B "$t" "$t/log" UTC 7 "$now"
 	rc_rows-differ C D "$t" "$t/log" UTC 7 "$now"
 	rc_rows-differ B F "$t" "$t/log" '<-05>5' 7 "$now"
+
+	# Clause 5's other named requirement is the ZONE, so the line that names it is asserted in both
+	# directions: a census whose two readings of one stamp disagree must say which zone produced which
+	# number, and a census with nothing ambiguous must NOT print it, because a line that prints either
+	# way carries no information. Neither half was asserted until a mutant renamed `zone:` and this
+	# self-test stayed green -- the battery found the hole, not the author.
+	rc_census '<-05>5' "$t/log" --days 7 --now "$now" >"$t/zone.out" 2>"$t/zone.err"
+	rc_stderr-quiet "$t/zone.err" 'the -05 census'
+	if ! grep -q '^zone:' "$t/zone.out"; then
+		rc_fail 'one stamp read two ways printed no zone: line, so its two numbers arrived without the fact that separates them'
+	fi
+	if grep -q '^zone:' "$t/total.out"; then
+		rc_fail 'the zone: line printed for a census taken in UTC, where no reading is ambiguous'
+	fi
+
+	# The xtrace guard had no leg at all: the battery's first attempt at one reported a survivor, and
+	# what it had actually found was that nothing anywhere asserted the guard. The refusal is asserted
+	# against `${BASH_SOURCE[0]}`, the file actually executing, so a mutant tests itself rather than the
+	# pristine copy beside it. `RC_XTRACE_PROBE` bounds the nesting: the probe runs this same file under
+	# `bash -x`, and a BROKEN guard would have every level spawn another, because the recursion only
+	# stops at a guard that fires. The exit code is the verdict -- a guard that does not fire lets the
+	# traced run fail six legs and exit 1 on its own wrecked captures, which is not 2 -- and the sentence
+	# is checked as well, so a refusal for some other reason cannot borrow this leg's green.
+	if [ -z "${RC_XTRACE_PROBE:-}" ]; then
+		xrc=0
+		# Refusal and trace share a descriptor -- the refusal is a stderr message, like every other
+		# refusal in this tool, and an xtrace is written on stderr too. So the discriminator is the column,
+		# not the stream: a printed message starts at column 1 and a traced command line starts with `+ `.
+		# The first version of this check searched the capture for the sentence and passed on the silenced
+		# mutant, because `bash -x` prints `+ : 'retention-census.sh: --self-test refuses to run under
+		# xtrace …'` while executing the very command that no longer prints it. Anchored, that mutant is
+		# caught: 0 matches against the mutant, 1 against the intact file, both re-run by the battery.
+		xout=$(RC_XTRACE_PROBE=1 bash -x "${BASH_SOURCE[0]}" --self-test 2>&1) || xrc=$?
+		if [ "$xrc" != 2 ]; then
+			rc_fail "a self-test run under bash -x exited [$xrc], expected 2: the guard that refuses a traced run is not firing, and a traced function returns its trace on the descriptor the legs read as rows"
+		elif ! printf '%s\n' "$xout" | grep -q '^retention-census\.sh: --self-test refuses'; then
+			rc_fail "a self-test under bash -x exited 2 without printing the refusal at column 1: the sentence may only be present as a trace line, which is a command being described, not a message being sent"
+		fi
+	fi
 
 	# The clock the census was given is pinned, so row E did not come from find at all -- and the leg
 	# above cannot tell a faithful emulation from one that merely agrees with itself. This fixture's
@@ -525,6 +581,8 @@ rc_self_test() {
 		rc_fail 'a directory of one young transcript was refused instead of priced'
 	elif ! grep -q '^quiet:' "$t/quiet.out"; then
 		rc_fail 'the all-zero census printed no quiet: line -- clause 5 names the quiet zero its worst answer'
+	else
+		rc_assert-spread 1 "$t/quiet.out"
 	fi
 
 	if [ "$rc_fails" -gt 0 ]; then
@@ -601,6 +659,26 @@ rc_stderr-quiet() { # <err file> <what the run was>
 	n=$((n))
 	if [ "$n" != 0 ]; then
 		rc_fail "$2 wrote $n byte(s) on stderr where a census writes nothing: [$(tr '\n' ' ' <"$1" | cut -c1-160)]"
+	fi
+}
+
+rc_pin-refuses() { # <Makefile path> <expected count> <what a pass would mean>
+	local out
+	# The refusal is the pass, so the leg's own rc_fail must not be counted: run it in a command
+	# substitution, which takes the increment with it, and read the sentence back instead.
+	out=$( { rc_leg_makefile "$1" "$2"; } 2>&1 )
+	if [ -z "$out" ]; then
+		rc_fail "the verify pin accepted what it must refuse: $3"
+	elif [ "${out#*"expected $2"}" = "$out" ]; then
+		rc_fail "the verify pin refused, but not for the reason owed ($3): [$out]"
+	fi
+}
+
+rc_assert-spread() { # <distinct answers expected> <file>
+	local got
+	got=$(awk '/^spread:/ { print $6; exit }' "$2")
+	if [ "$got" != "$1" ]; then
+		rc_fail "spread: reported [$got] distinct answers, expected [$1] -- that line is clause 5's whole point, and a number nobody checks is prose"
 	fi
 }
 
@@ -733,12 +811,19 @@ rc_refuse-assert() { # <code> <what> <dir> <TZ> <args...>
 # empty. An xtrace is written on that same descriptor, so tracing this script writes the trace INTO the
 # captures and every row is then read out of trace noise -- measured, and the noise arrives as a FAILED
 # fixture assertion rather than as a warning, which is the failure shape clause 5 refuses. Measured on
-# `bash -x factory/retention-census.sh --self-test`: three legs fail and the messages quote lines like
-# `[+ '\']`, so the refusal says the real cause instead of leaving a red gate whose symptom is elsewhere.
+# a copy with this guard disabled: `bash -x factory/retention-census.sh --self-test` fails SIX legs and
+# the messages quote lines like `[+ '\']` and one capture carrying 8203 bytes of trace, so the refusal
+# names the real cause instead of leaving a red gate whose symptom is elsewhere.
 rc_refuse_xtrace() {
 	case $- in
-		# bash spells a command-line `-x` as UPPER_CASE X in $- and a `set -x` as lowercase x, measured:
-		# `bash -x -c 'echo $-'` answers `hxBc`. Matching only `*x*` misses the invocation that matters.
+		# `xtrace` sets lowercase `x` in `$-` in every shape measured: `bash -x -c 'echo $-'` and
+		# `bash -c 'set -x; echo $-'` both answer `hxBc`, `bash -x FILE` answers `hxB`, and dash answers
+		# `x`. The uppercase `X` half of this class matches nothing measured and is kept only because a
+		# shell that capitalised its trace flag would otherwise run the unreliably-traced assertions this
+		# guard exists to stop. What actually broke while this guard was being written was a pattern
+		# anchored at the end of the word list -- `*x)` against `hxB`, which does not match -- and the
+		# first version of this comment blamed the case of the letter. That claim was a mis-read of
+		# `hxBc`: the uppercase letter in it is the `B`.
 		*[xX]*)
 			printf '%s\n' "retention-census.sh: --self-test refuses to run under xtrace (\$- is '$-'): the legs capture the census's stderr to prove it stays empty, and a trace is written into exactly those captures. Run it plain, and trace a census instead: bash -x $0 --days 7 --dir <dir>" >&2
 			exit 2

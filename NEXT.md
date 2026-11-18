@@ -1,17 +1,33 @@
 # NEXT — issue-334 unit (the retention census becomes a tool: `factory/retention-census.sh`)
 
-State read before this file wrote a byte, at **2026-11-18T00:08:17Z**, raw JSON counted in python and never
-a `-q` template: issue **334** `OPEN`, labels `bug,area:ops,blocked`, `updatedAt 2026-11-17T23:37:31Z`,
-**11** comments, and a `^retention:` answer line among them: **0** — the twentieth dispatch's paste-ready
-line is still the newest thing on the ticket and `H-0188`'s `Awaiting:` stands unanswered. **0** open pull
-requests on the whole repository (`--limit 1000`, and `--json number -q length` agrees at 0); **50** open
-issues; `gh label list --limit 200` **18** labels, `needs-human` among them: **no**. `origin/main` at
-`3c09d6b`, which is the merge of this branch's own #438, so this branch is **1** commit ahead of it and
-**1** behind until the sync commit. Two corrections to what an earlier hand-off said, both re-measured
+State read before this file wrote a byte, and re-read at **2026-11-18T00:26:44Z** (an earlier pass at
+00:14Z had truncated `factory/triage.sh --table` at 60 lines and miscounted its classes, and a third pass
+corrected the shape of the pull-request read below), raw JSON counted in python and never a `-q`
+template: issue **334** `OPEN`, labels
+`bug,area:ops,blocked`, `updatedAt 2026-11-17T23:37:31Z`,
+**11** comments, and a `^retention:` answer line among them: **0** — `grep -c 'TICK-START unclaimed:334'
+factory/log/supervisor.log` reads **23** dispatches with the newest at `2026-11-17T23:49:15Z`, and the
+paste-ready answer line the last unit posted is still the newest thing on the ticket, because
+`H-0188`'s `Awaiting:` stands unanswered. **0** open pull
+requests on the whole repository (`--state open --limit 1000`, counted in python from raw JSON, and
+`--state all` agrees by carrying 221 rows whose newest is 438 `MERGED`). All three pull requests this
+branch has ever opened — #401, #431, #438 — read `MERGED`, and `git ls-remote origin
+'refs/heads/issue-33*'` prints **nothing**: the ref has never been pushed, so the 952 insertions that
+`git diff --stat origin/main...HEAD` reports are invisible to every queue that reads pull requests, which
+is `factory/triage.sh`'s `branch_without_pr` class wearing this unit's own number. **50** open
+issues; `gh label list --limit 200` **18** labels, the escalation label among them: **no** (its name is
+written in exactly one file, `factory/common.sh:242`, and `factory/escalation-label.sh` is how anyone else
+reads it -- `factory/selftest.sh`'s `esc_one_home` fails a hand-off that spells it out a second time).
+`origin/main` at
+`3c09d6b`, which is the merge of this branch's own #438; `git rev-list --left-right --count
+origin/main...HEAD` reads **2** ahead and **1** behind at the commit that ships this file, and the commit
+behind is that merge itself — `git diff --stat HEAD...origin/main` prints nothing, so the ancestry gap
+carries no content and no sync commit was invented to move lines nobody changed. Two corrections to what an earlier hand-off said, both re-measured
 rather than inherited: `gh issue list` shows **0** issues carrying an `unclaimed:*` label because
 `unclaimed` has never been a label — it is `factory/triage.sh`'s own class (`factory/triage.sh:71`
 `unclaimed | parked | delivered | branch_without_pr`), and the live table at this instant reads **43**
-`unclaimed` issue rows, **8** `delivered`, **8** `branch_without_pr`; and **#311 now reads `delivered`**
+`unclaimed` issue rows, **7** `delivered` issue rows, **25** `delivered` branch rows and **12**
+`branch_without_pr` across **87** rows; and **#311 now reads `delivered`**
 (merged PR #382, `Refs #311`, 14 Nov) while its GitHub state is `OPEN` with `blocked` and the marker name
 still does not exist — so the label creation that would park both escalations is still a withheld verb,
 not a dropped ball. Read all of it again before acting: #334 is dispatched by every tick that has nothing
@@ -19,23 +35,30 @@ else, because nothing parks a waiting escalation (#437).
 
 ## What this unit shipped
 
-`factory/retention-census.sh`, one `verify` step, four paragraphs in the contract's own section, and
-nothing else. The script is clause 5's block turned into a tool: six clocks named and priced in one pass
+`factory/retention-census.sh` and `factory/retention-census-mutants.sh`, one `verify` step that runs
+both, five paragraphs in the contract's own section, and nothing else. The script is clause 5's block turned into a tool: six clocks named and priced in one pass
 of one directory, `total` before any cut, `zone:` naming the offset a bare stamp parses at, `differ:`
 counting the rows two policies disagree about, and refusals where the block used to print zeroes —
 exit 2 for no number and for a `--now` that would price row E off a clock it has not pinned, exit 3 for a
 directory that holds no transcripts. `Decision: H-0249`.
 
 Two things about it a reader should know before trusting a row. The self-test is **falsified, not just
-green**: a battery of single-line mutants — the `>` of row E's age compare, the widened transcript glob,
-the `<=` of row C, the newest-first sort that chooses what a byte cap evicts, a renamed `quiet:` line, a
-stray warning on stderr, the deleted `--days`/`--bytes` guard — each forces a non-zero self-test, and the
-control run stays green; the leg itself is pinned by `rc_leg_makefile`, which reads `Makefile` and refuses
-a `verify` that lost the step or carries it twice. And `bash -x` is refused for `--self-test` at the top
-of `main`, before `rc_main`, because a traced function returns its trace on stdout and the legs read rows
-with `awk`: measured 13 legs failing 67 of 79 row assertions while the untraced run was green in the same
-minute. `bash -x` on an ordinary census still traces normally, so it is the assertion that is guarded, not
-the tool.
+green**: `factory/retention-census-mutants.sh` breaks one expression at a time — the `>` of row E's age
+compare, the widened transcript glob, the `<=` of row C and the `<` of row D, the newest-first sort that
+chooses what a byte cap evicts, each renamed verdict line, a stray warning on stderr, a refusal's exit
+code, the deleted `--days`/`--bytes` guard, the xtrace guard — nineteen mutants, every one of which forces
+a non-zero self-test while the control stays green. It is gated by the same `make verify` step, so the
+claim is re-run rather than remembered. The harness refuses to grade itself on a mutant that changed
+nothing (`NO-OP`) or on a pattern matching the source more than once, and it was that refusal plus two
+survivors that found the real holes: clause 5's `zone:` line had no assertion anywhere, and the xtrace
+refusal had no leg. Both are legs now, and `zone:` is asserted absent as well as present. And `bash -x` is
+refused for `--self-test` at the top of `main`, before `rc_main`, because the legs capture the census's
+stderr to prove it stays empty and an xtrace is written on that same descriptor: measured on a copy with
+the guard's case arm made unreachable, eighteen assertions go red -- seventeen of them one sentence, "a
+census wrote N byte(s) on stderr where a census writes nothing", the largest capture 8439 bytes of trace --
+while the untraced run reads green in the same minute, and the failure report itself arrives inside the
+trace with stdout empty. `bash -x` on an ordinary census still traces normally, so it
+is the assertion that is guarded, not the tool.
 
 What it does **not** do, so nobody reaches for it and finds a hole: it prices transcripts only, never a
 `supervisor.log` rotation (that is owed item 2 — the script prints the journal's bytes and line count on
@@ -107,15 +130,20 @@ so no `docs/factory.md:NNNN` pointer moved.
    this script rather than write a second instrument, or the two will disagree in production the way the
    six clocks disagree in the fixture.
 6. **A `bash -x` self-test is refused, and the refusal is the only thing that keeps that leg honest.**
-   If a future unit finds the guard inconvenient, the fix is not to widen it: a traced function returns
-   its trace on stdout (`rc_row` and `rc_find_cut` are command substitutions), so the legs read rows that
-   are not rows — measured at 13 failed legs and 67 of 79 row assertions, all of them naming the leading
-   `+ local tz=…` line as a row whose first field was not one of A–F. Run `bash factory/retention-census.sh
-   --self-test`, or `bash -B`/`set -u`, both of which stay allowed and stay green.
+   If a future unit finds the guard inconvenient, the fix is not to widen it: the legs capture the
+   census's stderr to prove those captures stay empty, and an xtrace is written on that same descriptor —
+   measured by neutralising the guard's case arm (`sed 's/^\tcase \$- in$/\tcase "" in/'` on the file,
+   then `bash -x factory/retention-census.sh --self-test`): eighteen assertions red, seventeen of them "a
+   census wrote N byte(s) on stderr where a census writes nothing" with the largest capture at 8439 bytes
+   of trace beginning `+ local tz=UTC dir=…`, the eighteenth the guard's own leg. An earlier hand-off
+   recorded this as "13 failed legs, 67 of 79 row assertions" from a run nobody has since reproduced, and
+   named the mechanism as trace parsed as rows; neither figure nor mechanism is what the fixture does, so
+   both are replaced here rather than carried. Run `bash factory/retention-census.sh --self-test`, or
+   `bash -B`/`set -u`, both of which stay allowed and stay green.
 7. **The park is still #437's, and #311's merged PR did not create the marker.** Re-measured at
-   `00:08:17Z`: 18 labels, no `needs-human`; `blocked` on exactly 334 and 311; triage's own stderr —
-   `nothing is parked, and `needs-human` is not a label in this repository, so no issue can be parked at
-   all -- #311`. Creating the label is a human verb and no unit here ran it; until it happens, expect this
+   `00:08:17Z`: 18 labels, the escalation label among them no; `blocked` on exactly 334 and 311; and
+   triage's own stderr saying nothing is parked because that label is not in this repository, so no issue
+   can be parked at all -- #311. Creating the label is a human verb and no unit here ran it; until it happens, expect this
    ticket to be dispatched again, and read the ticket's eleven comments before measuring anything — the
    last five units each found something the previous one missed, and none of them chose the number.
 
