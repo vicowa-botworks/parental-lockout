@@ -718,43 +718,207 @@ def entry_of(entries, line):
     return owner or "the log's own preamble"
 
 
+# A bare `:NNN` is a continuation, and a continuation is a property of a SENTENCE (#365). These logs
+# are markdown wrapped at ~110 columns, so one sentence spans several physical lines and one physical
+# line is often a whole paragraph naming several files. Aiming by the line gets both wrong, measured on
+# `3c09d6b` (the parent of this commit's checkpoint): of 294 bare continuations, 199 inherited nothing
+# because their file had been named on a previous line, and 95 that did inherit sometimes inherited
+# the wrong file -- `H-0110` writes "`emit()` is defined TWICE in `factory/selftest.sh`, at `:2766`
+# ... and `:3731`" on a physical line whose earlier coordinate is `scripts/check-decisions.py:161`, so
+# both coordinates were aimed at a file neither names and sat in `unanchored`, where a wrong aim costs
+# nothing and a wrong aim is the defect: a reader who opens line 2766 of the checker reads a sentence
+# about something else and trusts it.
+#
+# The unit is the paragraph -- a blank line ends it, and so does a new list item, because a bullet is a
+# new claim rather than a wrap of the one above (measured: treating a bullet as a continuation of the
+# previous bullet's unit moves no aim in the two logs, and keeping items separate is what stops a
+# coordinate in `H-0111`'s fourth bullet inheriting the first bullet's file). Inside the unit the
+# antecedent is the LAST file named before the token in the SAME sentence. Two shapes name a file:
+#
+#   * a written coordinate whose path resolves, `` `README.md:588` ``;
+#   * a bare backticked name that resolves, `` `factory/selftest.sh` `` with no coordinate after it.
+#
+# The second is not generosity, it is the corpus: `H-0110`'s pair above names its file that way, and so
+# does the coordinate that means `factory/triage.sh` in `H-0111` -- "Main's 45 new `triage.sh` lines
+# moved the `requested_reviewers` read to **`:336`**" -- where the only earlier coordinate in that
+# sentence is `factory/DECISIONS.md:3500`. Refusing to read a bare name aims that pointer at the log.
+# What does NOT name a file: a path that resolves to nothing (its own row is already a refusal, and a
+# continuation must not inherit a broken aim) and a coordinate that names its own revision (it points
+# into another tree, and this rule is a rule about this one).
+#
+# A period ends a sentence only OUTSIDE inline code, and that is load-bearing rather than tidy: every
+# path in these logs carries a dot, so the first version of this rule, which masked nothing, cut a
+# sentence at `manifest.` and left 0 of the corpus's 294 continuations with an antecedent. Masking is
+# by backtick span, which is the same shape `ANCHOR_AFTER` reads; an unbalanced backtick therefore
+# merges two sentences and can offer a farther antecedent. That is the known limit, and it errs toward
+# inheriting a file that is at least named in the paragraph, which is what the debt row then names too.
+#
+# Two weaker terminators and one stronger rule were measured against the two logs and refused:
+#   * `;` and ` -- ` as sentence ends, because both occur mid-sentence here: `D-0023` writes
+#     "`manifest.py:31` states and `manifest.py:314` implements; `record` writes the field at `:480`",
+#     and a semicolon there orphans the one coordinate that has a referent in its paragraph. Cutting at
+#     ` -- ` orphans `H-0107`'s pair the same way. Three true sentences refused to catch zero false ones
+#     is the trade #318's option 3 was rejected for, and this rule is #318's option 4.
+#   * the FIRST file of the sentence instead of the last: `H-0111`'s sentence names three files before
+#     `:97` and a first-wins rule reads it as the first; last-wins is what the prose means by "and".
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s)")
+SENTENCE_END = re.compile(r"\.(?=\s|$)")
+BACKTICK = re.compile(r"`[^`]*`")
+# A bare backticked name: no space, no colon. The colon is excluded so a coordinate cannot match twice
+# under two names -- `` `x.py:12` `` is read by `CITATION`, and this regex reads only what has no line
+# number after it.
+BARE_NAME = re.compile(r"`([^`\s:]+)`")
+
+
+def paragraph_units(lines):
+    """[(first_lineno, joined_text, {lineno: offset_into_it})], one per markdown paragraph.
+
+    The join is a single space, and a space is one character, so a physical line's offset inside the
+    unit is the sum of the earlier lines' lengths plus one each -- which is what lets `scan_citations`
+    carry a column from the line it matched on into the text it reasons over. Nothing is normalised
+    here: the offsets have to be true to the byte, or the antecedent is chosen at the wrong column.
+    """
+    units, i, n = [], 0, len(lines)
+    while i < n:
+        if not lines[i].strip():
+            i += 1
+            continue
+        start, parts, offs, pos = i, [], {}, 0
+        while i < n and lines[i].strip() and (i == start or not LIST_ITEM.match(lines[i])):
+            offs[i + 1] = pos
+            parts.append(lines[i])
+            pos += len(lines[i]) + 1
+            i += 1
+        units.append((start + 1, " ".join(parts), offs))
+    return units
+
+
+def sentence_spans(text):
+    """[(start, end)] for each sentence of a paragraph's joined text.
+
+    The masking is the whole function -- see the note above `LIST_ITEM` for what it costs to skip it.
+    A masked character becomes `\\x00`, which is neither a period nor a run boundary, so a path's dot
+    cannot end a sentence and a quote can still be read out of the unmasked text later.
+    """
+    keep = [True] * len(text)
+    for m in BACKTICK.finditer(text):
+        for i in range(m.start(), m.end()):
+            keep[i] = False
+    masked = "".join(ch if keep[i] else "\x00" for i, ch in enumerate(text))
+    cuts, i = [0], 0
+    while i < len(masked):
+        if SENTENCE_END.match(masked, i):
+            cuts.append(i + 1)
+            i += 1
+        else:
+            i += 1
+    cuts.append(len(text))
+    return [(a, b) for a, b in zip(cuts, cuts[1:]) if b > a]
+
+
+def file_mentions(text, index):
+    """[(offset, candidates, spelling)] for every backticked name in a sentence that could be a file.
+
+    Sorted, because a continuation takes the LAST one before itself. A coordinate and a bare name are
+    collected here together so the two shapes cannot drift apart into two rules with two ideas about
+    what a file is; both go through `resolve_citation`, so both obey the exact-path-then-basename order
+    and neither can invent a file.
+    """
+    out = []
+    for m in CITATION.finditer(text):
+        if not m.group(1):
+            continue
+        cand = resolve_citation(m.group(1), index)
+        if cand:
+            out.append((m.start(), cand, m.group(1)))
+    for m in BARE_NAME.finditer(text):
+        name = m.group(1)
+        if not ("/" in name or FILENAME_SHAPE.match(name)):
+            continue
+        cand = resolve_citation(name, index)
+        if cand:
+            out.append((m.start(), cand, name))
+    out.sort()
+    return out
+
+
+def antecedent(unit, spans, mentions, offset):
+    """The file a bare `:NNN` at `offset` belongs to: the last one named before it, same sentence.
+
+    Returns `(candidates, spelling)` or `(None, None)`. Candidates may hold more than one path, and the
+    caller lets the ordinary ambiguity refusal handle that -- a continuation whose antecedent is a bare
+    `README.md` is exactly as unopenable as the coordinate spelled that way, and #367 counted 10 of
+    those. It does NOT silently take the first.
+    """
+    span = None
+    for (a, b) in spans:
+        if a <= offset < b:
+            span = (a, b)
+            break
+    if span is None:
+        return None, None
+    hit = None
+    for (off, cand, spelling) in mentions:
+        if span[0] <= off < offset:
+            hit = (cand, spelling)
+        elif off >= offset:
+            break
+    return hit if hit else (None, None)
+
+
 def scan_citations(text, entries, index):
     """Every `path:NNN` citation in a log, as a dict the checker can judge.
 
     Three shapes are in these logs and they are not the same claim:
 
       * `` `triage.sh:122` `` -- a file, by full path or by a basename nothing else owns.
-      * `` `:661-662` `` -- the same file again ("`README.md:588` and the table at `:661-662`"), so it
-        inherits the last file resolved on the same line and never the last line read: a continuation
-        is a property of its sentence, and inheriting across sentences would silently re-aim a
-        pointer at a different file.
+      * `` `:661-662` `` -- the same file again ("`README.md:588` and the table at `:661-662`"). It takes
+        the last file named before it in its own SENTENCE, which is what makes it a continuation at all:
+        see `antecedent` above for the two shapes that name a file, for the paragraph that bounds the
+        search, and for the two rules that were measured and refused. A continuation with no antecedent
+        in its sentence is `unplaced` -- it names a line and nothing to open it in -- and that is counted
+        in the debt rather than refused outright, for the reason H-0171 gave for the four #367 left
+        behind: a citation checked by nothing is not a citation that passed.
       * `` `gonee.md:3` `` -- a bare name WITH an extension is a path, and a file that is not in the tree
         is refused, not skipped: the anchor or the coordinate promised a reader something to open.
       * `` `pr:209` ``, `` `STATE_PROPS:1040` `` -- a triage `class:PR` pair and a symbol. Not
         citations. They fall out because their left half carries no extension, so it names no file in
         this tree and could not be made to without reading git for what used to be tracked.
 
-    Known limit, measured rather than discovered later. "The same line" is a physical line, and an entry
-    in these logs is markdown wrapped at ~110 columns, so one physical line is often a whole paragraph
-    naming several files. Four continuations in `factory/DECISIONS.md` are aimed by a file that is not
-    the one the prose means: `H-0110` writes "`emit()` is defined TWICE in `factory/selftest.sh`, at
-    `:2766` ... and `:3731`" on a line whose earlier citation is `scripts/check-decisions.py:161`, and
-    `H-0111` writes the PROCESS/CLAIM shim plants as `:2853` and `:3833` on a line whose earlier
-    citation is `factory/triage.sh:600`. All four land in `unanchored`, where they cost nothing today --
-    and all four would be refused as past-EOF by the length check #318's option 3 proposes, which is a
-    fourth reason that option is out: it refuses four true sentences to catch zero false ones. The
-    repair is a rule about sentences, not lines, and it is filed as its own issue rather than
-    improvised here; a bare `:NNN` inside a wrapped paragraph is the one shape this rule admits it
-    cannot place.
+    A token's column is carried from the physical line it was matched on into the paragraph unit it is
+    reasoned over, so the join in `paragraph_units` has to stay one character per line break.
     """
     found = []
-    for n, line in enumerate(text.splitlines(), 1):
-        last = None
+    lines = text.splitlines()
+    # A citation's context is its paragraph, so every paragraph's sentences and file mentions are
+    # derived once and shared by the lines inside it. This is a reading of the log, not of git:
+    # `gate_reads_no_refs` still witnesses that from the outside on every `make verify`.
+    context = {}
+    for (first, joined, offs) in paragraph_units(lines):
+        spans, mentions = sentence_spans(joined), file_mentions(joined, index)
+        for ln in offs:
+            context[ln] = (joined, offs[ln], spans, mentions)
+    for n, line in enumerate(lines, 1):
         for m in CITATION.finditer(line):
             written, span = m.group(1), m.group(2)
-            continued = False
-            if not written and last:
-                written, continued = last, True
+            continued = unplaced = False
+            if not written:
+                continued = True
+                joined, base, spans, mentions = context.get(n, (line, 0, [(0, len(line))], []))
+                cand, spelling = antecedent(joined, spans, mentions, base + m.start())
+                if cand is None:
+                    written, cand, unplaced = "", [], True
+                elif len(cand) == 1:
+                    # Inherit the FILE, not the spelling: `last` used to be the resolved path for this
+                    # exact reason (#367 review #2) -- re-resolving a `./`-prefixed parent by name can
+                    # answer two candidates, and the no-guess guard below then turned the continuation
+                    # into no file at all. A resolved antecedent is already a path a reader can open.
+                    written, cand = cand[0], [cand[0]]
+                else:
+                    # More than one file answers to it. Keep the spelling so the ordinary ambiguity
+                    # refusal below names the candidates; a continuation is not licensed to guess just
+                    # because the coordinate it leans on did not spell the path out.
+                    written = spelling
             anchor = None
             near = None
             am = ANCHOR_AFTER.match(line[m.end():])
@@ -772,46 +936,48 @@ def scan_citations(text, entries, index):
             low, high = bounds[0], bounds[-1]
             malformed = high < low or low < 1
             if continued:
-                # A continuation inherits the FILE, not the spelling. `last` is already a resolved
-                # tree-relative path; re-resolving it by NAME can answer two candidates, and the
-                # no-guess guard below then turned the continuation into "no file at all" -- which is how
-                # `./DECISIONS.md:2706` and `:2986` left the continuation checked by nothing, because
-                # `DECISIONS.md` is also `factory/DECISIONS.md` (#367 review #2, found by measuring the
-                # reviewer's own repro: 4 rows in the two logs, all of them a `./`-prefixed parent whose
-                # basename is ambiguous with a nested copy).
-                written, cand = last, [last]
+                # A continuation inherits the FILE, not the spelling. #365 moved that inheritance out of
+                # the physical line and into the sentence, and settled it above; what is left here is the
+                # malformed range, which belongs to the coordinate rather than to its file, and the one
+                # class the new rule adds -- `unplaced`, a coordinate whose sentence names no file to
+                # open it in.
+                if unplaced:
+                    kind, resolved, cand = ("bad-range" if malformed else "unplaced"), None, []
+                elif len(cand) > 1:
+                    kind, resolved = "ambiguous", None
+                else:
+                    kind = "bad-range" if malformed else "file"
+                    resolved = cand[0] if kind == "file" else None
             else:
                 cand = resolve_citation(written, index)
-            if cand:
-                kind = "ambiguous" if len(cand) > 1 else ("bad-range" if malformed else "file")
-                resolved = cand[0] if kind == "file" else None
-                if kind == "file":
-                    last = resolved
-            elif written and revision_qualified(written):
-                # `origin/main:factory/selftest.sh:4120` and `refs/heads/sibling:11` are in these logs.
-                # They name the revision they were read at, which is the other half of the same promise
-                # an anchor makes, so they owe no anchor -- and they cannot be checked here, because
-                # checking them means reading another revision and this rule reads no git at all. The
-                # pinned spelling is a sha; a branch name is the loose one, and `--citations` counts
-                # them so the loose half stays visible.
-                kind, resolved, cand = "revision-qualified", None, []
-            elif written and ("/" in written or FILENAME_SHAPE.match(written)):
-                # A path with a directory in it is a path even when nothing answers to it: the file was
-                # renamed, or the entry misremembered where it lived. So is a bare name that carries an
-                # extension -- `gonee.md:3` promised a reader a line in a file, and before #367 that
-                # promise was checked by nothing whenever the file was gone, because this arm could only
-                # be reached by a written value containing `/`. What stays exempt is a left half with no
-                # extension: `pr:209` (a triage `class:PR` pair, common in both logs), `STATE_PROPS:1040`
-                # (a symbol), `D-0033:236` and `H-0153:45` (an entry id and a line of prose about one),
-                # `verify:1` and `make:2`. The cost is honest and measured: an ILLUSTRATIVE coordinate in
-                # prose -- `x.md:9` written to explain a shape -- is refused too, and has to be spelled
-                # without the colon or aimed at a real file. That is one edit in this log today. The read
-                # that would separate the two for free is `git ls-files`, which says whether a name was
-                # ever tracked; this rule reads no git at all (`gate_reads_no_refs`), deliberately.
-                kind = "bad-range" if malformed else "file-missing"
-                resolved, cand = written, [written]
-            else:
-                kind, resolved, cand = "not-a-path", None, []
+                if cand:
+                    kind = "ambiguous" if len(cand) > 1 else ("bad-range" if malformed else "file")
+                    resolved = cand[0] if kind == "file" else None
+                elif written and revision_qualified(written):
+                    # `origin/main:factory/selftest.sh:4120` and `refs/heads/sibling:11` are in these logs.
+                    # They name the revision they were read at, which is the other half of the same promise
+                    # an anchor makes, so they owe no anchor -- and they cannot be checked here, because
+                    # checking them means reading another revision and this rule reads no git at all. The
+                    # pinned spelling is a sha; a branch name is the loose one, and `--citations` counts
+                    # them so the loose half stays visible.
+                    kind, resolved, cand = "revision-qualified", None, []
+                elif written and ("/" in written or FILENAME_SHAPE.match(written)):
+                    # A path with a directory in it is a path even when nothing answers to it: the file was
+                    # renamed, or the entry misremembered where it lived. So is a bare name that carries an
+                    # extension -- `gonee.md:3` promised a reader a line in a file, and before #367 that
+                    # promise was checked by nothing whenever the file was gone, because this arm could only
+                    # be reached by a written value containing `/`. What stays exempt is a left half with no
+                    # extension: `pr:209` (a triage `class:PR` pair, common in both logs), `STATE_PROPS:1040`
+                    # (a symbol), `D-0033:236` and `H-0153:45` (an entry id and a line of prose about one),
+                    # `verify:1` and `make:2`. The cost is honest and measured: an ILLUSTRATIVE coordinate in
+                    # prose -- `x.md:9` written to explain a shape -- is refused too, and has to be spelled
+                    # without the colon or aimed at a real file. That is one edit in this log today. The read
+                    # that would separate the two for free is `git ls-files`, which says whether a name was
+                    # ever tracked; this rule reads no git at all (`gate_reads_no_refs`), deliberately.
+                    kind = "bad-range" if malformed else "file-missing"
+                    resolved, cand = written, [written]
+                else:
+                    kind, resolved, cand = "not-a-path", None, []
             found.append({"written": written, "kind": kind, "path": resolved,
                           "cands": cand, "low": low, "high": high, "anchor": anchor,
                           "near": near,
@@ -905,11 +1071,35 @@ def classify(found, read):
     down by lowering POINTER_DEBT to 505": the same tree content both invented a defect in five other
     units' entries and ordered the one repair that permanently disarms the ratchet. The number stays a
     statement about the logs, and the must-be-zero check keeps its own teeth.
+
+    #365 adds one thing to that scheme and takes nothing away: a citation whose FILE the gate inferred,
+    rather than read off the page, cannot fail into the must-be-zero buckets. See `report` below for why
+    an inference is not a verdict and for the 14 rows that proved the difference is not academic.
     """
     unanchored = []
     unresolvable = []
     broken = []
     cache = {}
+
+    def report(c, bucket, row):
+        """Where a citation's problem row lands -- and the answer depends on who chose the aim.
+
+        A coordinate the author wrote out is a promise, and #367 made an unopenable one must-be-zero. A
+        coordinate this rule INVENTS -- a bare `:NNN` aimed by its sentence, which is #365's addition --
+        is the gate's inference about somebody else's sentence, and the corpus says what happens when an
+        inference is given a refusal: 14 rows arrive on a clean trunk in one step (10 from `H-0139`, 3
+        from `H-0217`, 1 from `H-0200`), every one of them a pointer that was always false and never
+        checked, and none of them a repair this unit owns. So an inferred aim reports into the debt:
+        visible in `--citations`, inside the ratchet, impossible to add to, and its row names the file
+        the sentence supplied and the line the number chose. The written promise keeps its teeth, because
+        `continued` is False for it and both must-be-zero buckets still fill.
+        """
+        if c["continued"]:
+            unanchored.append(row + " -- the aim is inherited from the sentence (#365), so it is counted "
+                                    "and not refused; name the file and the line the entry means, and "
+                                    "the row leaves")
+        else:
+            {"broken": broken, "unresolvable": unresolvable}[bucket].append(row)
 
     def lines_of(path):
         if path not in cache:
@@ -924,32 +1114,82 @@ def classify(found, read):
         cite = "`%s:%s`" % (c["written"], c["low"] if c["high"] == c["low"]
                             else "%d-%d" % (c["low"], c["high"]))
         if c["kind"] == "ambiguous":
-            unresolvable.append("%s %s names %d files (%s) -- a pointer the reader has to guess at is "
-                                "not a pointer; write the path you mean, or `./%s` for one at the root%s"
-                                % (at, cite, len(c["cands"]), ", ".join(sorted(c["cands"])),
-                                   os.path.basename(c["written"]), stray_note(c["cands"])))
+            report(c, "unresolvable",
+                   "%s %s names %d files (%s) -- a pointer the reader has to guess at is "
+                   "not a pointer; write the path you mean, or `./%s` for one at the root%s"
+                   % (at, cite, len(c["cands"]), ", ".join(sorted(c["cands"])),
+                      os.path.basename(c["written"]), stray_note(c["cands"])))
+            continue
+        if c["kind"] == "unplaced":
+            # #365: the continuation this rule cannot place. It goes in the debt, not in a refusal of its
+            # own, and the reason is the same one H-0171 gave for the four #367 left behind -- measure
+            # first. Folding it into `unanchored` costs nothing to do and makes the row say the true
+            # thing; making it a must-be-zero refusal was measured at 86 rows in other units' entries
+            # (60 of them distinct entry lines), which is not a repair this unit owns and would spend a
+            # merge conflict per entry to demand. What it does fix is the silence: before this row
+            # existed an unplaced continuation was `not-a-path` and appeared in no list at all.
+            note = ("the sentence it sits in names no file, so there is nothing to open line %d in%s"
+                    % (c["low"],
+                       " -- the quotation is kept, and it becomes checkable the moment the sentence "
+                       "names the file" if c["anchor"] else ""))
+            unanchored.append("%s %s names a line and no file: %s. Name the file in that sentence -- a "
+                              "bare `path/to/file.ext` counts -- or move the coordinate beside one that "
+                              "does" % (at, cite, note))
             continue
         body = lines_of(c["path"])
         want = norm(c["anchor"]) if c["anchor"] is not None else None
         if body is None:
-            row = broken if c["anchor"] else unresolvable
-            row.append("%s %s cites %s, which is not in the tree being gated -- %s"
-                       % (at, cite, c["path"],
-                          "an anchored citation promises the reader a line and there is no file to "
-                          "read it in" if c["anchor"] else "the file was renamed, deleted, or never "
-                          "lived where the entry said; write the path a reader can open today"))
+            # A continued citation cannot reach this with a real path -- `antecedent` only ever hands
+            # back a path that resolved in this tree -- so the bucket here is the written promise's, and
+            # `report` keeps that true rather than assuming it.
+            report(c, "broken" if c["anchor"] else "unresolvable",
+                   "%s %s cites %s, which is not in the tree being gated -- %s"
+                   % (at, cite, c["path"],
+                      "an anchored citation promises the reader a line and there is no file to "
+                      "read it in" if c["anchor"] else "the file was renamed, deleted, or never "
+                      "lived where the entry said; write the path a reader can open today"))
             continue
         if want is None:
+            if c["continued"] and c["low"] > len(body):
+                # The one case where the gate can prove its own aim wrong before it claims anything: a
+                # line past the end of the file the sentence named. #365's whole complaint is that a
+                # mis-aimed pointer reads like an authority, so this row must not print the aim it is
+                # refuting. Measured on `3c09d6b`: 4 rows are this shape, all continuations (`H-0163` at
+                # 7281/7331/7341, `H-0159` at 5985) whose sentences name a 2550-line guide while the
+                # numbers they carry belong to a 7-thousand-line script.
+                report(c, "unanchored",
+                       "%s %s cites line %d, which is past the end of %s (%d lines) -- the sentence names "
+                       "that file, so the rule aimed here, and a line that does not exist is not a "
+                       "pointer; name the file line %d is really in, beside the number"
+                       % (at, cite, c["low"], c["path"], len(body), c["low"]))
+                continue
             unanchored.append("%s %s -> %s has no anchor, so nothing here can tell whether line %d "
                               "still says what the entry measured%s"
                               % (at, cite, c["path"], c["low"], no_anchor_note(c.get("near"))))
             continue
         now = [i + 1 for i, l in enumerate(body) if want in norm(l)]
         if c["low"] > len(body):
-            broken.append("%s %s cites line %d of %s, which has %d lines, anchored to %r -- %s"
-                          % (at, cite, c["low"], c["path"], len(body), c["anchor"][:48],
-                             "it is at line %s" % ", ".join(str(x) for x in now[:6]) if now
-                             else "it is nowhere in the file"))
+            if c["continued"]:
+                # The one case where the gate can PROVE its own aim wrong: a line number past the end of
+                # the file the sentence named. #365's whole complaint is that a mis-aimed pointer reads
+                # like an authority, so this row must not assert the aim it is refuting -- it names the
+                # file the sentence offered, says what it cannot hold, and leaves the reader to name the
+                # file the prose meant. Measured on `3c09d6b`: 6 rows land here, in two entries --
+                # `H-0159` three times (`docs/factory.md:5985`, `README.md:725`, `README.md:1005`) and
+                # `H-0163` three times (`docs/factory.md:7281`, `:7331`, `:7341`) -- numbers in the
+                # 725..7341 range aimed at a 2550-line guide and a 349-line README, which is what a
+                # paragraph that names a guide and quotes a script does to a continuation.
+                report(c, "broken",
+                       "%s %s cites line %d, which is past the end of %s (%d lines) -- the sentence "
+                       "names that file, so the rule aimed here, and a line that does not exist is not a "
+                       "pointer; name the file line %d is really in, beside the number"
+                       % (at, cite, c["low"], c["path"], len(body), c["low"]))
+                continue
+            report(c, "broken",
+                   "%s %s cites line %d of %s, which has %d lines, anchored to %r -- %s"
+                   % (at, cite, c["low"], c["path"], len(body), c["anchor"][:48],
+                      "it is at line %s" % ", ".join(str(x) for x in now[:6]) if now
+                      else "it is nowhere in the file"))
             continue
         if want in norm(" ".join(body[c["low"] - 1:c["high"]])):
             continue
@@ -959,8 +1199,8 @@ def classify(found, read):
                 ("it is nowhere in %s -- the sentence was deleted, or the entry never quoted it "
                  "faithfully; line %d reads: %s"
                  % (c["path"], c["low"], norm(body[c["low"] - 1])[:96]))
-        broken.append("%s %s in %s is anchored to %r and %s"
-                      % (at, cite, c["path"], c["anchor"][:48], where))
+        report(c, "broken", "%s %s in %s is anchored to %r and %s"
+               % (at, cite, c["path"], c["anchor"][:48], where))
     return unanchored, unresolvable, broken
 
 
@@ -1128,7 +1368,13 @@ def citation_report(found, read, only=None, verdict=None):
         note = "" if verdict.judged else " (NOT judged this run: %s)" % verdict.unjudged_because
     counts = {}
     for c in found:
-        if c["kind"] in ("file", "file-missing") and c["anchor"] is None:
+        if c["kind"] == "unplaced":
+            # No path to group by, and a group of its own is the point: this is the count #365 made
+            # visible, and a reader who wants the rows can take them from the refusal list or from
+            # `--citations` on the log that holds them.
+            key = "(a line with no file named in its sentence)"
+            counts[key] = counts.get(key, 0) + 1
+        elif c["kind"] in ("file", "file-missing") and c["anchor"] is None:
             counts[c["path"]] = counts.get(c["path"], 0) + 1
     out = ["citations that owe an anchor, by the file they point at (%d):" % sum(counts.values())]
     for path in sorted(counts, key=lambda p: (-counts[p], p)):
@@ -1485,18 +1731,109 @@ def self_test():
     if [c for c in prose if c["kind"] != "not-a-path"]:
         fails.append("not-a-citation: class:PR and clock spans were read as citations -- %s"
                      % [c for c in prose if c["kind"] != "not-a-path"])
-    # A continuation ("`README.md:588` and the table at `:661-662`") inherits the file named earlier in
-    # the SAME LINE. Inheriting across lines would silently re-aim a pointer at whatever file the
-    # previous sentence happened to name.
-    counts[0] += 2
+    # A continuation ("`README.md:588` and the table at `:661-662`") inherits the last file named before
+    # it in its own SENTENCE (#365). The sentence is the unit because these logs are markdown wrapped at
+    # ~110 columns, so a physical line is a paragraph naming several files and one sentence is routinely
+    # several lines. The first two legs below are each other's control: the same sentence across a line
+    # break MUST inherit, the same physical line across a period must NOT.
+    counts[0] += 6
     cont = cites('`notes.md:3` "the third line is long enough" and the row at `:1` agree.\n')
     tail = [c for c in cont if c["continued"]]
     if len(tail) != 1 or tail[0]["path"] != "notes.md":
-        fails.append("continuation: `:1` did not inherit notes.md from its own line -- %s" % cont)
-    orphan = cites("and the row at `:1` agrees, in a sentence naming no file.\n")
-    if [c for c in orphan if c["kind"] != "not-a-path"]:
-        fails.append("continuation-orphan: a bare `:1` with no file on its line resolved to something "
-                     "anyway -- %s" % orphan)
+        fails.append("continuation: `:1` did not inherit notes.md from its sentence -- %s" % cont)
+    # The #365 defect, in the shape the ticket measured: the file is named on the line above and the
+    # coordinates are on this one. Aiming by the physical line found no file and dropped both tokens as
+    # `not-a-path` -- checked by nothing, in no list. This leg is also the masking control: the sentence
+    # had to survive the antecedent's own dot, and a rule that cut at `notes.` would leave these two in
+    # the debt with no antecedent instead.
+    wrapped = cites("`notes.md` names the row once at\n`:3` and again at `:2`, and both are neighbours.\n")
+    w = [c for c in wrapped if c["continued"]]
+    if [c["path"] for c in w] != ["notes.md", "notes.md"]:
+        fails.append("continuation-across-a-wrap: the file one line up was not the antecedent for the "
+                     "coordinates one line down -- %s" % wrapped)
+    # The control's control: a period DOES end it, even on one physical line, and a file named in the
+    # sentence before is then no antecedent. Without this the rule would be "the paragraph", which is how
+    # `H-0111`'s `:2853` would have gone on inheriting `factory/triage.sh` from the bullet above it.
+    period = cites("`notes.md:3` is the anchor. The row at `:2` sits in a sentence naming no file.\n")
+    p = [c for c in period if c["continued"]]
+    if len(p) != 1 or p[0]["kind"] != "unplaced":
+        fails.append("continuation-across-a-period: a new sentence inherited the last one's file -- %s"
+                     % period)
+    # A blank line ends the unit, so a coordinate in the next paragraph inherits nothing...
+    parab = cites("`notes.md:3` holds the anchor\n\nand `:2` opens a new paragraph, which names no file\n")
+    pb = [c for c in parab if c["continued"]]
+    if len(pb) != 1 or pb[0]["kind"] != "unplaced":
+        fails.append("continuation-across-a-paragraph: a new paragraph inherited the last one's file "
+                     "-- %s" % parab)
+    # ...and so does a new list item, which is the bound that keeps `H-0111`'s fourth bullet from
+    # inheriting the first bullet's file.
+    bullet = cites("- `notes.md:3` holds the anchor\n- and `:2` is a second bullet, a new claim\n")
+    bl = [c for c in bullet if c["continued"]]
+    if len(bl) != 1 or bl[0]["kind"] != "unplaced":
+        fails.append("continuation-across-a-bullet: a new bullet inherited the last bullet's file -- %s"
+                     % bullet)
+    # The corpus shape that forced a bare name to count as an antecedent (`H-0110`, at `:3742`): the file
+    # is named WITHOUT a coordinate and two continuations lean on it. Reading only written coordinates
+    # leaves them unplaced, and the same rule applied to `H-0111`'s "Main's 45 new `triage.sh` lines
+    # moved the read to `:336`" aims that pointer at the log instead of the script.
+    named = cites("`emit()` is defined twice in `docs/factory.md`, at `:3` and at `:4`.\n")
+    nm = [c for c in named if c["continued"]]
+    if [c["path"] for c in nm] != ["docs/factory.md", "docs/factory.md"]:
+        fails.append("continuation-of-a-bare-name: a file named without a coordinate was not an "
+                     "antecedent -- %s" % named)
+    # The sink. An aim the author wrote out is a promise and fails into `broken`, which must be zero; an
+    # aim this rule inferred from a sentence is the gate's own guess about somebody else's prose, and it
+    # fails into the debt. Measured on `3c09d6b`: 14 rows land in the must-be-zero buckets on a clean
+    # trunk the moment the inference exists (10 in `H-0139`, 3 in `H-0217`, 1 in `H-0200`), none of them
+    # this unit's to repair, which is the same reason #367 left four rows in the debt rather than refuse
+    # another unit's sentence. The two bodies below differ only in whether the coordinate was written, so
+    # the pair says the rule is about the aim's author, not about the text.
+    counts[0] += 2
+    counts[1] += 1
+    WRONG_TEXT = "the text the entry says it read is not anywhere near line three"
+    inferred = citation_problems(cites("`notes.md` names the row at `:3` \"%s\".\n" % WRONG_TEXT),
+                                 read_fixture, debt=1)
+    if inferred.broken or inferred.unresolvable or inferred.measured != 1:
+        fails.append("inferred-aim-is-debt: an aim this rule chose was refused as a broken pointer, or "
+                     "not counted -- %s" % (inferred,))
+    explicit = citation_problems(cites("`notes.md:3` \"%s\".\n" % WRONG_TEXT), read_fixture, debt=1)
+    if not explicit.broken:
+        fails.append("written-aim-still-refused: the sink swallowed a promise the author wrote out -- %s"
+                     % explicit.problems)
+    # The sink has to hold for the other must-be-zero bucket too, and 10 of the 14 rows that arrive on a
+    # clean trunk are this shape: a sentence whose file is `README.md`, which five files in this tree
+    # answer to. A written coordinate spelled that way still refuses -- that leg is `cite_case` above and
+    # the pair below is what keeps it true.
+    counts[0] += 2
+    counts[1] += 1
+    amb_inferred = citation_problems(cites("Both readings live in `SKILL.md`, so `:1` is one of them.\n"),
+                                     read_fixture, debt=1)
+    if amb_inferred.unresolvable or amb_inferred.measured != 1:
+        fails.append("inferred-ambiguous-is-debt: an ambiguous aim this rule chose was refused outright "
+                     "-- %s" % (amb_inferred,))
+    amb_written = citation_problems(cites("Both readings are in `SKILL.md:1`, so pick one.\n"),
+                                    read_fixture, debt=1)
+    if not amb_written.unresolvable:
+        fails.append("written-ambiguous-still-refused: a bare name the author wrote out stopped being a "
+                     "defect -- %s" % amb_written.problems)
+    # The one aim the gate can disprove: past the end of the file its own sentence named. The row has to
+    # say the file cannot hold the line rather than repeat the aim as if it were a pointer -- 4 rows of
+    # the two logs are this shape (a 2550-line guide cited at lines 5985..7341), and a row that printed
+    # "-> docs/factory.md has no anchor" would send a reader to open a file they already know is short.
+    counts[0] += 1
+    counts[1] += 1
+    past = citation_problems(cites("`notes.md` also carries the row at `:99`, which is elsewhere.\n"),
+                             read_fixture, debt=1)
+    if past.broken or len(past.unanchored) != 1:
+        fails.append("inferred-past-eof-named: an aim disproved by the file's length was refused, or not "
+                     "reported at all -- %s" % (past,))
+    if past.unanchored and "past the end of notes.md" not in past.unanchored[0]:
+        fails.append("inferred-past-eof-unhonest: the row stated the inherited aim instead of naming it "
+                     "impossible -- %s" % past.unanchored)
+    # An ambiguous antecedent stays ambiguous. The continuation is not licensed to pick one, and the
+    # refusal is the same one #367 wrote for a coordinate spelled that way.
+    cite_case('Both readings live in `SKILL.md`, so `:1` is one of them.\n',
+              "continuation-of-ambiguous-basename", "names 3 files")
     # A short quote is not an anchor: `notes` and `Chose: a` match half the tree, and an anchor that
     # matches anything is a check that cannot fail. It falls into the debt instead, which the ratchet
     # then refuses -- the loophole closes itself.
@@ -1541,8 +1878,12 @@ def self_test():
     counts[0] += 3
     counts[1] += 1
     ROOT_SKILL = "the root skill file is the one a bare name must not silently choose"
+    # #365 moves this row's class, not its existence: the continuation is aimed by its sentence at the
+    # root `SKILL.md` -- which is where the entry meant it, and the proof is that the file is one line
+    # long and the number is 2 -- and an inherited aim is counted rather than refused. The sentence the
+    # row prints now names the aim impossible instead of pointing at it.
     cite_case('`./SKILL.md:1` "%s", again at `:2` "%s".\n' % (ROOT_SKILL, ROOT_SKILL),
-              "continuation-of-ambiguous-parent-is-checked", "which has 1 lines")
+              "continuation-of-ambiguous-parent-is-checked", "past the end of SKILL.md")
     cite_ok('`./SKILL.md:1` "%s", again at `:1` "%s".\n' % (ROOT_SKILL, ROOT_SKILL),
             "continuation-of-ambiguous-parent-resolves")
     # A bare name with an extension is a promise about a file. Before #367 the absent-file arm could
@@ -1566,16 +1907,28 @@ def self_test():
                          "debt -- %s" % (name, verdict.problems))
         else:
             counts[1] += 1
-    # A bare `:NNN` with no file named earlier on its own line names no file at all, and is still NOT
-    # refused: that is the documented limit of the inheritance rule (H-0153 -- the same physical line,
-    # never the last line read) and 158 rows of these logs are that shape, so refusing them refuses
-    # 158 true sentences. Pinned as a must-pass so the widening cannot swallow it by accident.
+    # A continuation the sentence cannot place names a line and no file. It is DEBT, not a refusal --
+    # H-0171's rule, applied to the class #365 made visible: measure before you refuse, because a citation
+    # checked by nothing is not a citation that passed. Measured on `3c09d6b`: 199 continuations had no
+    # file on their physical line, the sentence rule gives 113 of them an antecedent, and 86 still name no
+    # file in their sentence. Those 86 are other units' prose and cannot be repaired here, so the row has
+    # to make them visible and stay under the ratchet rather than turn the gate red on arrival. Both
+    # directions are pinned: at debt=1 the row is clean and counted, and at debt=0 the ratchet refuses it
+    # in words that name the sentence, not a file the reader never wrote.
+    counts[0] += 1
     counts[1] += 1
-    verdict = citation_problems(cites("`:19` continues nothing on this line and stays a limit.\n"),
-                                read_fixture, debt=0)
-    if verdict.problems or verdict.measured:
-        fails.append("orphan-continuation-still-a-limit: the sentence-limit became a defect -- %s"
-                     % verdict.problems)
+    orphan_body = "`:19` continues nothing in a sentence that names no file.\n"
+    at_debt = citation_problems(cites(orphan_body), read_fixture, debt=1)
+    if at_debt.problems or at_debt.measured != 1:
+        fails.append("orphan-continuation-is-debt: an unplaced continuation was refused outright, or not "
+                     "counted -- %r" % (at_debt,))
+    over = citation_problems(cites(orphan_body), read_fixture, debt=0)
+    if not any("went UP" in q for q in over.problems):
+        fails.append("orphan-continuation-free: the ratchet let a pointer nobody can check through at its "
+                     "own floor -- %s" % over.problems)
+    if not any("names a line and no file" in q for q in over.problems):
+        fails.append("orphan-continuation-unnamed: the refusal blamed a file instead of saying the "
+                     "sentence names none -- %s" % over.problems)
     # ---------------------------------------------------------------------------------------------
     # #367 review #3: the files that teach the rule were the one place a false pointer could not be seen,
     # because the rule read only the two logs. Three legs refuse a bad pointer in a guide, four hold the
@@ -1717,9 +2070,13 @@ def self_test():
           "checkpoint existence, the out-of-order refusal in both logs and in a file holding both, and "
           "the `path:line` citation rule (anchor exact, moved, absent, past EOF, ambiguous, absent "
           "file, revision-qualified, class:PR prose and the extension line, inherited ranges and the "
-          "continuation that inherits a file, the ratchet both ways, the ratchet held shut while a "
-          "pointer cannot be opened, and the refusal that names which anchor floor it applied), each "
-          "asserted both ways" % (counts[0], counts[1]))
+          "continuation aimed by its sentence -- across a wrap, not across a period, a paragraph or a "
+          "bullet, and from a file named without a coordinate -- the sink that counts an inferred aim "
+          "instead of refusing it, names an aim the file's own length disproves instead of pointing at "
+          "it, and still refuses a written promise, the continuation whose sentence "
+          "names no file as debt rather than as silence, the ratchet both ways, the ratchet held shut "
+          "while a pointer cannot be opened, and the refusal that names which anchor floor it applied), "
+          "each asserted both ways" % (counts[0], counts[1]))
     return 0
 
 

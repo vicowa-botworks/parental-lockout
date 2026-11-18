@@ -2280,7 +2280,7 @@ Shapes that are understood and are not the same claim:
 | `./DECISIONS.md:1847` | the root's copy — `./` is root-relative and is never matched by basename |
 | `schedule.go:171` | a basename, allowed only while exactly one file answers to it |
 | `gonee.md:3` | a bare name carrying an extension is a path, so a file that is gone is refused, not skipped — the extension is what tells it from the row below |
-| `` `README.md:588` and the table at `:661-662` `` | a bare `:NNN` inherits the file named earlier **on the same line** — and "line" is physical, so inside a wrapped paragraph that is a known limit, not a guarantee: see the third finding below |
+| `` `README.md:588` and the table at `:661-662` `` | a bare `:NNN` inherits the file named earlier **in the same sentence** — the sentence, not the physical line, because in a wrapped paragraph the line break is where the typesetter ran out of room, not where the thought ended (#365) |
 | `origin/main:factory/selftest.sh:4120` | names the revision it was read at, so it owes no anchor and is not checked here |
 | `pr:209`, `unclaimed:263`, `STATE_PROPS:1040` | a triage `class:PR` pair and a symbol: not citations, because the left half carries no extension, so nothing in the tree could ever answer to it |
 
@@ -2314,12 +2314,12 @@ direction the ratchet permits a rise and the diff is the audit. A citation absen
 ambiguous across two files, is refused outright rather than grandfathered: 54 were made resolvable by
 writing the path, 17 of them delivered by that same merge, and folding that class into the baseline would
 have hidden 54 dead pointers inside 517 with the headline green. A citation that points past the end of a
-file is *not* refused on its own, and that is a choice, not an oversight: the 539 unanchored pointers
+file is *not* refused on its own, and that is a choice, not an oversight: the 745 unanchored pointers
 cannot be length-checked without refusing sentences that are true on their own terms, so the length check
-holds only where an anchor already proves what the line should say — measured on this head, 7 citations sit
-past the end of the file they name, all 7 unanchored, and every one of them is either a continuation a
-wrapped paragraph mis-aimed (4) or a row an entry is *reporting* as past the end (3). Fixing the first four
-needs a rule about sentences, not lines, and that is filed as its own issue.
+holds only where an anchor already proves what the line should say — plus the one case #365 added, where a
+bare `:NNN` is aimed by its sentence at a file too short to hold the number. There the gate can disprove
+its own aim rather than print it, so the row says which file cannot hold the line instead of pointing at
+it: 6 on this head (`H-0159` x3, `H-0163` x3). EOF rows an entry is merely *reporting* stay unmeasured.
 
 **The files that teach this rule are checked by it, and that is a separate pass.** The rule reads the two
 decision logs, so a false coordinate in the instruction that tells a unit what to write was invisible by
@@ -2340,11 +2340,11 @@ verb). The extension is the only marker that survives both `triage.sh` and `inte
 and it is a weaker test than the one that would be free — `git ls-files` answers "was this name ever
 tracked?" in one read — but this rule reads no git, deliberately, so the weaker test is the price of a
 verdict that is the same in CI, in a merge preview and at a branch head. The cost lands on prose that
-*names a shape*: an illustrative `x.md:9` is refused too and has to be spelled without the colon. The
-limit that remains, stated because it is the one a reader will hit: a bare `:NNN` with no file named
-earlier on the same physical line names no file at all and is not refused, because 158 rows of these
-logs are that shape inside wrapped paragraphs and refusing them refuses 158 true sentences (H-0153 sets
-the same-line rule; the repair is a rule about sentences, and it is filed).
+*names a shape*: an illustrative `x.md:9` is refused too and has to be spelled without the colon. What
+#365 replaced the same-line limit with is a sentence: a bare `:NNN` takes the last file its own sentence
+names, so `H-0110`'s wrapped "`emit()` is defined TWICE in `factory/selftest.sh`, at `:2766`" aims at the
+file that defines `emit()` rather than at the last path printed earlier in the paragraph. A coordinate in a
+sentence that names no file is debt, not a refusal — 86 rows, and refusing them refuses 86 true sentences.
 
 **The floor.** `POINTER_DEBT` is a number about a corpus, so it is a statement only about a tree whose
 logs are that corpus. `POINTER_DEBT_AT` records how many entries the two logs held when it was measured,
@@ -2375,16 +2375,16 @@ Three findings came from the tool being wrong rather than the log, and all three
   `DECISIONS.md`, matched by basename, and answered "two files". Advice that does not work is worse than
   none: the reader follows it and cannot tell what broke. `./` is now looked up as a path and nothing else,
   pinned by a self-test case.
-- A bare `:NNN` is aimed by the last file resolved *on the same physical line*, and an entry in these logs
-  is markdown wrapped at ~110 columns, so a physical line is often a whole paragraph naming several files.
-  Four continuations are aimed by the wrong file: `H-0110`'s "`emit()` is defined TWICE in
-  `factory/selftest.sh`, at `:2766` … and `:3731`" sits on a line whose earlier citation is
-  `scripts/check-decisions.py:161`, and `H-0111`'s shim plants at `:2853` and `:3833` sit on a line whose
-  earlier citation is `factory/triage.sh:600`. All four land in the debt, where they cost nothing today —
-  and all four are why the length check is anchor-only: applied to every citation the rule would
-  refuse 7 sentences that are each true on their own terms to catch zero false ones (these four, plus
-  three rows an entry is itself reporting as past the end of the file it names). Fixing it is a rule
-  about sentences, not lines, and it is filed as its own issue rather than improvised inside this one.
+- A bare `:NNN` is aimed by the last file named *in its own sentence* (#365). It used to be aimed by the
+  physical line, and an entry in these logs is markdown wrapped at ~110 columns, so a physical line is
+  often a whole paragraph naming several files. `H-0110`'s "`emit()` is defined TWICE in
+  `factory/selftest.sh`, at `:2766` … and `:3731`" sat on a line whose earlier citation is
+  `scripts/check-decisions.py:161`, and `H-0111`'s shim plants at `:2853` and `:3833` on a line whose
+  earlier citation is `factory/triage.sh:600` — four coordinates in two files that hold neither number.
+  Both entries mean `factory/selftest.sh`, which defines `emit()` at 3533 and 7584; the sentence now names
+  it for `H-0110`, and `H-0111`, whose sentence names no file at all, becomes a debt row that says so
+  rather than a pointer at a 1266-line script. The length check stays anchor-only: applied everywhere it
+  refuses 7 true sentences to catch no false one, yet names the aim when the sentence's file is too short.
 
 Re-derive any of it:
 
