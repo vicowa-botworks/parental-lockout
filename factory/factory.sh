@@ -1320,8 +1320,34 @@ Inventing the ask is the failure this repository has written up more often than 
 	# `factory_decision_provenance` below reads that journal at the end of the tick. A session that
 	# sanitises its own environment loses the journalling and gains an `UNEARNED` report -- the
 	# report is the point; the allocator answers exactly the same either way.
+	#
+	# #390: `OPENCODE_CONFIG_CONTENT` is the MCP fence, and it is why a tick's cgroup holds no
+	# desktop. A session merges the operator's user-global OpenCode config, and on this machine that
+	# file declares four MCP servers -- `Roblox_Studio`, `browse`, `chrome-devtools`, `comfy-mcp` --
+	# so the tick's own server connects them as its children, inside `parental-lockout-factory`'s
+	# cgroup. Measured 19 Nov from inside the cgroup of the session that shipped this line: pid
+	# 1540569, whose `/proc/<pid>/exe` resolves to `.../lib/wine/x86_64-unix/wine-preloader` hosting
+	# `StudioMCP.exe`, started 09:46:20 -- the same second as the `TICK-START` above -- beside
+	# `comfy-mcp` (1540576) and `browse mcp` (1540578). None of those is the CLI's `opencode-pty`,
+	# which `Cgroup` accounts for and `factory_reap_line` reports; they are third-party servers that
+	# outlive the session, and the device host one of them leaves behind is what held `stop-sigterm`
+	# open for the whole `TimeoutStopSec` on 29 of 33 activations on 14 Nov and 24 of 48 on 17 Nov --
+	# activations the journal had already called `Completed successfully` and the unit reported as
+	# failed. One policy on the last document the CLI reads denies every server the merged configs
+	# declare, so nothing is ever exec'd to connect one: measured against fixture servers named
+	# exactly as the real ones, each touching a file when started, `debug agents` started three
+	# without the fence and zero with it, and an `allow`, or a resource naming nothing, started three
+	# again. It rides on `env` rather than in a file this repository ships for two reasons. A tool
+	# shell inherits this environment, so the fence reaches every `opencode` the tick shells out to
+	# as well -- `make verify` runs `scripts/check-denies.py`, which asks `debug agent`, and that does
+	# connect servers; and a policy in this tree would deny the same servers to the operator's own
+	# sessions in this directory, where they are the point. Not a knob, for the reason the deny rules
+	# are not one: it bounds what a headless session can start, and the thing that sets it is the
+	# supervisor that started the session. H-0308.
+	local mcp_fence='{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"}]}'
 	timeout --signal=TERM --kill-after="$FACTORY_TICK_KILL_AFTER" "$FACTORY_TICK_TIMEOUT" \
 		env PWD="$FACTORY_HARNESS" \
+		OPENCODE_CONFIG_CONTENT="$mcp_fence" \
 		FACTORY_LOG="$FACTORY_LOG" \
 		FACTORY_TICK_UNIT="$unit" \
 		FACTORY_TICK_BRANCH="$branch" \

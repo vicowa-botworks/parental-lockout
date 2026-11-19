@@ -908,6 +908,36 @@ a planted `trap '' TERM` descendant, so the stop path is no longer a reading of 
 | the real unit, 11 Nov 00:56 (`winedevice.exe` again) | 0 | **60.18 s** | `timeout` |
 | the real unit, 8 Nov 22:18 -- the 91-minute outage | 4 | **4084 s**, ended by a hand-escalated kill | `exit-code` |
 
+**The grandchild has had a name since 19 Nov, and every activation was starting it: the tick's own MCP
+servers (#390).** A session merges the operator's user-global OpenCode config, and on the box that
+ships the loop that file declares four MCP servers -- `Roblox_Studio`, `browse`, `chrome-devtools`,
+`comfy-mcp` -- so the tick's private server connected them as its own children, inside the service's
+cgroup. Measured 19 Nov from inside that cgroup, in the session that shipped the fence: the
+`/proc/<pid>/exe` of 1540569 is a Wine preloader hosting `StudioMCP.exe`, started 09:46:20, which is
+the same second as the `TICK-START` above it, beside `comfy-mcp` (1540576) and `browse mcp` (1540578).
+None of those is `opencode-pty`, which `Cgroup` has always counted and the `reaping:` line names; they
+are third-party servers that outlive the session that started them, and the device host one of them
+leaves behind is the same `winedevice.exe` as the row above. It held `stop-sigterm` for the full 60 s
+on 29 of 33 activations on 14 Nov and 24 of 48 on 17 Nov, and every one of those activations ends in
+the journal with `Completed successfully` -- so twice a day the unit reported `failed` over a pass the
+journal had called clean, and `Result=timeout` was the only thing that said so. That the count was 0
+on 19 Nov is neither a repair nor luck: the box's `wineserver` (626781) and both device hosts had been
+running since 18 Nov inside `app-org.kde.konsole-…scope`, where a person started them, so a tick that
+morning had nothing new to start and systemd had nothing of the unit's to wait for.
+
+The fence is one `mcp.use` policy on `OPENCODE_CONFIG_CONTENT`, put on the tick's `env` by
+`factory_tick` (H-0308). A deny there stops the exec rather than only the tools: measured against
+fixture servers named exactly as the four real ones, each touching a file the moment it is started,
+`opencode debug agents` started three with no fence and zero with it, and three again for an `allow`
+and for a resource naming nothing. Two reasons it rides on `env` instead of in a file this repository
+ships. A tool shell inherits the tick's environment, so the fence reaches every `opencode` the tick
+shells out to as well -- `make verify` runs `scripts/check-denies.py`, which asks `debug agent`, and
+that does connect servers -- and a policy in this tree would deny the same servers to the operator's
+own sessions in this directory, where being able to use them is the point. What the bound still buys
+is everything a fence does not cover: it names servers somebody declared, and a tick that starts a
+daemon of its own still holds the cgroup, which is what `TimeoutStopSec=60` is for and what the legs
+above keep distinct from the start ceiling.
+
 Where the numbers on `factory.sh --status`'s `reaping:` line come from, since one of them is a
 subtraction and the word beside it is not what most people reach for:
 

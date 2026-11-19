@@ -3713,8 +3713,8 @@ chmod +x "$proc_bin/gh"
 
 # The model runtime. `factory_preflight` asks for `$FACTORY_OPENCODE` on PATH and `factory_tick` execs
 # it through `timeout … env PWD=…`, so this stub is the thing the tick's exit status comes from. It
-# records the unit it was started for -- which is the second, independent proof that a tick started:
-# the journal line says the supervisor decided to, this file says a session was actually opened.
+# records the unit it was started for -- the second, independent proof that a tick started: the journal
+# line is the supervisor's word that it decided to, this file says a session was actually opened.
 cat >"$proc_bin/opencode" <<'PROCRT'
 #!/usr/bin/env bash
 set -eu
@@ -3725,7 +3725,7 @@ for a in "$@"; do
 	prev=$a
 done
 tree=$(printf '%s' "$*" | sed -n 's/.*Work only in this directory: \([^ ]*\).*/\1/p')
-printf 'tick title=%s tree=%s\n' "${title:-none}" "${tree:-none}" >>"${PROC_TICKS:?PROC_TICKS names the tick record}"
+printf 'tick title=%s tree=%s mcpfence=%s\n' "${title:-none}" "${tree:-none}" "${OPENCODE_CONFIG_CONTENT:-none}" >>"${PROC_TICKS:?PROC_TICKS names the tick record}"
 # A control needs a session that FAILS. The title carries the unit (`factory unclaimed:900`), the same
 # string the journal's TICK-START names, so this refuses one named unit's session and not a coin flip.
 if [ -n "${PROC_TICK_FAILS:-}" ] && printf '%s' "$title" | grep -qF -- "$PROC_TICK_FAILS"; then
@@ -25777,6 +25777,116 @@ locksk_leg_ctl_noclose() {
 	return 1
 }
 proc_leg 'control: the closes keep the probe honest' 'drop both and the refused pass reports itself as a surplus opener' locksk_leg_ctl_noclose
+
+# ------------------------------------------------------------------------------------------------
+#
+# #390 -- the tick's MCP fence. A session merges the operator's user-global OpenCode config, so every
+# MCP server that desktop has configured was connected by the tick's OWN server process, as its
+# child, inside `parental-lockout-factory.service`'s cgroup. Measured 19 Nov from inside that cgroup:
+# `StudioMCP.exe` under a Wine preloader, started in the same second as the `TICK-START`, beside
+# `comfy-mcp` and `browse mcp`. Those servers outlive the session -- and the device host one of them
+# leaves behind held `stop-sigterm` for the whole `TimeoutStopSec` on 29 of 33 activations on 14 Nov,
+# so systemd reported a FAILED activation over a pass the journal had already called `Completed
+# successfully`. The fence is one `mcp.use` policy on `OPENCODE_CONFIG_CONTENT` (H-0308).
+#
+# What the legs read is the environment of a session that was actually started, recorded by the
+# fixture's `opencode` stub, and not this file's text: the assignment can be deleted, or left in
+# place and pointed at a policy that permits, and only a read of the running value tells those apart.
+# The value is parsed for its three parts rather than grepped, because `"effect":"allow"` is the same
+# sentence-shaped text as `"effect":"deny"` and the opposite policy.
+
+# mcp_fence_denies <record> -> the `mcpfence=` the stub recorded denies mcp.use on every resource.
+mcp_fence_denies() {
+	local rec=$1 value
+	[ -s "$rec" ] || {
+		printf '            the tick record is empty, so no session was started and this leg is\n' >&2
+		printf '            reading the absence of a tick as the presence of a fence:\n' >&2
+		printf '              %s\n' "$rec" >&2
+		return 1
+	}
+	value=$(sed -n 's/.*mcpfence=\(.*\)$/\1/p' "$rec" | tail -1)
+	[ -n "$value" ] || {
+		printf '            the session was started with no OPENCODE_CONFIG_CONTENT at all; the\n' >&2
+		printf '            record line is:\n              %s\n' "$(tail -1 "$rec")" >&2
+		return 1
+	}
+	if ! MCP_FENCE_VALUE=$value awk '
+		BEGIN {
+			v = ENVIRON["MCP_FENCE_VALUE"]
+			if (v !~ /"action"[[:space:]]*:[[:space:]]*"mcp\.use"/) exit 1
+			if (v !~ /"resource"[[:space:]]*:[[:space:]]*"\*"/) exit 1
+			if (v !~ /"effect"[[:space:]]*:[[:space:]]*"deny"/) exit 1
+		}'; then
+		printf '            the value the tick session was handed does not deny mcp.use on *:\n' >&2
+		printf '              %s\n' "$value" >&2
+		return 1
+	fi
+	return 0
+}
+
+# Shipped code first: a fixture of its own, because each leg below needs an activation whose
+# factory.sh differs from everyone else's.
+proc_new mcpfence
+proc_plant
+proc_run mcpfence-shipped
+mcp_rec=$proc_ticks
+proc_leg 'the tick session is fenced' 'its env denies mcp.use on every resource' \
+	mcp_fence_denies "$mcp_rec"
+
+# Control one: the fence taken off the exec line. The record must then say `mcpfence=none`, and a leg
+# that still passed would be reading a constant out of the source rather than the session's own
+# environment -- which is the difference between this leg and a grep that goes green on a comment.
+mcp_ctl_gone=0
+proc_new mcpfence-gone
+proc_plant
+PROC_MUT_LINE='' proc_mutate_last 'OPENCODE_CONFIG_CONTENT="$mcp_fence"' && mcp_ctl_gone=1
+proc_run mcpfence-gone
+mcp_leg_ctl_gone() {
+	[ "$mcp_ctl_gone" = 1 ] || {
+		printf '            the mutant that deletes the fence line refused to plant, so this\n' >&2
+		printf '            control measured shipped code.\n' >&2
+		return 1
+	}
+	if mcp_fence_denies "$proc_ticks" 2>/dev/null; then
+		printf '            the tick was started with the line deleted from factory.sh and the leg\n' >&2
+		printf '            still found a fence, so it is not reading the session.\n' >&2
+		return 1
+	fi
+	printf '            the session was started with the line deleted; the record is:\n              %s\n' \
+		"$(tail -1 "$proc_ticks")"
+	return 0
+}
+proc_leg 'control: no line, no fence' 'the deleted assignment leaves the session unfenced' \
+	mcp_leg_ctl_gone
+
+# Control two, the same deletion wearing the edit a person would actually make: the line stays and
+# the word `deny` becomes `allow`. Nothing about the shape of the exec changes, so only the parse
+# above can see it -- and a fixture server named exactly as the real ones proved on the same day
+# that an `allow` starts three servers where a `deny` starts none.
+mcp_ctl_allow_line=$(printf '\tlocal mcp_fence=%s\n' \
+	"'{\"policies\":[{\"action\":\"mcp.use\",\"resource\":\"*\",\"effect\":\"allow\"}]}'")
+mcp_ctl_allow=0
+proc_new mcpfence-allow
+proc_plant
+PROC_MUT_LINE=$mcp_ctl_allow_line proc_mutate_last 'local mcp_fence=' && mcp_ctl_allow=1
+proc_run mcpfence-allow
+mcp_leg_ctl_allow() {
+	[ "$mcp_ctl_allow" = 1 ] || {
+		printf '            the mutant that permits instead of denying refused to plant, so this\n' >&2
+		printf '            control measured shipped code.\n' >&2
+		return 1
+	}
+	if mcp_fence_denies "$proc_ticks" 2>/dev/null; then
+		printf '            a policy that says `allow` passed a leg whose whole promise is `deny`,\n' >&2
+		printf '            so the leg looks for the word mcp.use and nothing else.\n' >&2
+		return 1
+	fi
+	printf '            the session was started with a permitted policy; the record is:\n              %s\n' \
+		"$(tail -1 "$proc_ticks")"
+	return 0
+}
+proc_leg 'control: an allow is not a fence' 'the permitted policy leaves the session unfenced' \
+	mcp_leg_ctl_allow
 
 # The tally names the world it was counted in, because it is not one number everywhere. H-0045
 # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
