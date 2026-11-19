@@ -1320,8 +1320,18 @@ Inventing the ask is the failure this repository has written up more often than 
 	# `factory_decision_provenance` below reads that journal at the end of the tick. A session that
 	# sanitises its own environment loses the journalling and gains an `UNEARNED` report -- the
 	# report is the point; the allocator answers exactly the same either way.
+	# `OPENCODE_CONFIG_CONTENT` carries the MCP fence of H-0310 (#390), and it rides here rather than
+	# in a file this repository ships for two reasons.  A tool shell inherits this environment, so the
+	# fence reaches every `opencode` the session shells out to as well -- `make verify` runs
+	# `scripts/check-denies.py`, which asks `opencode debug agent factory --standalone`, and an
+	# unfenced run of exactly that was measured 19 Nov connecting all four of the operator's servers,
+	# `chrome-devtools` included, and leaving them alive.  And a `policies` block in this tree would
+	# deny the same servers to the operator's own sessions in this directory, where being able to use
+	# them is the point.  The value lives in common.sh beside the model invocation, because a leg has
+	# to be able to read the shipped policy rather than re-spell it.
 	timeout --signal=TERM --kill-after="$FACTORY_TICK_KILL_AFTER" "$FACTORY_TICK_TIMEOUT" \
 		env PWD="$FACTORY_HARNESS" \
+		OPENCODE_CONFIG_CONTENT="$FACTORY_MCP_FENCE" \
 		FACTORY_LOG="$FACTORY_LOG" \
 		FACTORY_TICK_UNIT="$unit" \
 		FACTORY_TICK_BRANCH="$branch" \

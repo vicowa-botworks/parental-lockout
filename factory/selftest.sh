@@ -3725,7 +3725,7 @@ for a in "$@"; do
 	prev=$a
 done
 tree=$(printf '%s' "$*" | sed -n 's/.*Work only in this directory: \([^ ]*\).*/\1/p')
-printf 'tick title=%s tree=%s\n' "${title:-none}" "${tree:-none}" >>"${PROC_TICKS:?PROC_TICKS names the tick record}"
+printf 'tick title=%s tree=%s mcpfence=%s\n' "${title:-none}" "${tree:-none}" "${OPENCODE_CONFIG_CONTENT:-none}" >>"${PROC_TICKS:?PROC_TICKS names the tick record}"
 # A control needs a session that FAILS. The title carries the unit (`factory unclaimed:900`), the same
 # string the journal's TICK-START names, so this refuses one named unit's session and not a coin flip.
 if [ -n "${PROC_TICK_FAILS:-}" ] && printf '%s' "$title" | grep -qF -- "$PROC_TICK_FAILS"; then
@@ -25777,6 +25777,347 @@ locksk_leg_ctl_noclose() {
 	return 1
 }
 proc_leg 'control: the closes keep the probe honest' 'drop both and the refused pass reports itself as a surplus opener' locksk_leg_ctl_noclose
+
+# ------------------------------------------------------------------------------------------------
+#
+# #390 -- the MCP fence on the tick's exec (H-0310). A session merges the operator's user-global
+# OpenCode config, so every MCP server that desktop declares was connected on the tick's behalf --
+# on this box four of them: `Roblox_Studio`, `comfy-mcp`, `chrome-devtools`, `browse`. Measured 19
+# Nov from inside a running activation, with a fixture config naming three servers: an unfenced
+# `opencode debug agents --standalone` execs all three, and they are still alive after the CLI has
+# exited, reparented to `/usr/lib/systemd --user`, with `/proc/<pid>/cgroup` still naming
+# `parental-lockout-factory.service` -- the runner's own cgroup, which is the whole point: systemd
+# counts them as the unit's descendants, so every activation stopped with something of the unit's
+# still running. 29 of 33 activations on 14 Nov and 24 of 48 on 17 Nov held `stop-sigterm` for the
+# whole `TimeoutStopSec`; across the last 30 days the journal carries 92 `Failed with result
+# 'timeout'` and 60 `Failed with result 'exit-code'` after a `stop-sigterm` timeout, over passes the
+# supervisor had already journalled as finished. One `mcp.use` deny on every resource, on the tick's
+# env (`FACTORY_MCP_FENCE`, common.sh), stops the exec rather than only the tool.
+#
+# Two sets of legs, because the promise has two halves. The first reads the environment of a session
+# that was actually started -- recorded by the fixture's `opencode` stub -- so a deleted assignment
+# and an assignment pointing at a permitting policy both arrive here as facts about the session, not
+# about this file's text. The second asks the real CLI which of the two states starts servers, in
+# both polarities, against fixture servers named exactly as the real ones.
+
+# mcp_fence_denies <record> -> the `mcpfence=` the stub recorded denies mcp.use on every resource.
+# Parsed for its three parts rather than grepped, because `"effect":"allow"` is the same
+# sentence-shaped text as `"effect":"deny"` and the opposite policy.
+mcp_fence_denies() {
+	local rec=$1 value
+	[ -s "$rec" ] || {
+		printf '            the tick record is empty: no session was started, so this leg would\n' >&2
+		printf '            be reading the absence of a tick as the presence of a fence:\n' >&2
+		printf '              %s\n' "$rec" >&2
+		return 1
+	}
+	value=$(sed -n 's/.*mcpfence=\(.*\)$/\1/p' "$rec" | tail -1)
+	[ -n "$value" ] || {
+		printf '            the session was started with no OPENCODE_CONFIG_CONTENT at all; the\n' >&2
+		printf '            record line is:\n              %s\n' "$(tail -1 "$rec")" >&2
+		return 1
+	}
+	if ! MCP_FENCE_VALUE=$value awk '
+		BEGIN {
+			v = ENVIRON["MCP_FENCE_VALUE"]
+			if (v !~ /"action"[[:space:]]*:[[:space:]]*"mcp\.use"/) exit 1
+			if (v !~ /"resource"[[:space:]]*:[[:space:]]*"\*"/) exit 1
+			if (v !~ /"effect"[[:space:]]*:[[:space:]]*"deny"/) exit 1
+		}'; then
+		printf '            the value the tick session was handed does not deny mcp.use on *:\n' >&2
+		printf '              %s\n' "$value" >&2
+		return 1
+	fi
+	return 0
+}
+
+# Shipped code first: a fixture of its own, because each leg below needs an activation whose
+# factory.sh or common.sh differs from everyone else's.
+proc_new mcpfence
+proc_plant
+proc_run mcpfence-shipped
+mcp_rec=$proc_ticks
+proc_leg 'the tick session is fenced' 'the env it was started with denies mcp.use on every resource' \
+	mcp_fence_denies "$mcp_rec"
+
+# Control one: the assignment taken off the exec line. The record must then say `mcpfence=none`; a
+# leg that still passed would be reading a constant out of this file rather than the session.
+mcp_ctl_gone=0
+proc_new mcpfence-noline
+proc_plant
+PROC_MUT_LINE='' proc_mutate_last 'OPENCODE_CONFIG_CONTENT="$FACTORY_MCP_FENCE"' && mcp_ctl_gone=1
+proc_run mcpfence-noline
+mcp_leg_ctl_gone() {
+	[ "$mcp_ctl_gone" = 1 ] || {
+		printf '            the mutant that deletes the assignment refused to plant, so this\n' >&2
+		printf '            control measured shipped code.\n' >&2
+		return 1
+	}
+	if mcp_fence_denies "$proc_ticks" 2>/dev/null; then
+		printf '            the line is deleted from the fixture factory.sh and the leg still found\n' >&2
+		printf '            a fence, so it is not reading the session.\n' >&2
+		return 1
+	fi
+	printf '            started without the assignment; the record is:\n              %s\n' \
+		"$(tail -1 "$proc_ticks")"
+	return 0
+}
+proc_leg 'control: no line, no fence' 'the deleted assignment leaves the session unfenced' \
+	mcp_leg_ctl_gone
+
+# Control two, the edit a person would actually make: the line stays and the shipped value permits.
+# Nothing about the exec changes shape, so only the parse above can see it. The override is planted
+# in common.sh -- a later plain assignment to the same name -- because that file owns the value.
+mcp_ctl_allow=0
+proc_new mcpfence-allow
+proc_plant
+proc_mutate 'FACTORY_MCP_FENCE=' \
+	'FACTORY_MCP_FENCE='"'"'{"policies":[{"action":"mcp.use","resource":"*","effect":"allow"}]}'"'"'' \
+	&& mcp_ctl_allow=1
+proc_run mcpfence-allow
+mcp_leg_ctl_allow() {
+	[ "$mcp_ctl_allow" = 1 ] || {
+		printf '            the mutant that permits instead of denying refused to plant, so this\n' >&2
+		printf '            control measured shipped code.\n' >&2
+		return 1
+	}
+	if mcp_fence_denies "$proc_ticks" 2>/dev/null; then
+		printf '            a policy that says `allow` passed a leg whose whole promise is `deny`,\n' >&2
+		printf '            so the leg looks for the words mcp.use and nothing else.\n' >&2
+		return 1
+	fi
+	printf '            started with a permitted policy; the record is:\n              %s\n' \
+		"$(tail -1 "$proc_ticks")"
+	return 0
+}
+proc_leg 'control: an allow is not a fence' 'the permitting policy leaves the session unfenced' \
+	mcp_leg_ctl_allow
+
+# The other half: does the shipped policy stop the exec at the real CLI? Skipped loudly when there
+# is no opencode -- CI has none, and a leg that grepped instead of asking would go green there.
+mcp_cli=${FACTORY_OPENCODE:-opencode}
+command -v "$mcp_cli" >/dev/null 2>&1 || mcp_cli=''
+[ -n "$mcp_cli" ] || printf '  SKIP  %-36s %s\n' 'the fence at the real CLI' \
+	"no $mcp_cli on PATH, so nothing here can be started and denied"
+
+mcp_dir=''
+[ -n "$mcp_cli" ] && mcp_dir=$(mktemp -d "${TMPDIR:-/tmp}/mcpfence.XXXXXX" 2>/dev/null) || true
+[ -n "$mcp_dir" ] || [ -z "$mcp_cli" ] || printf '  SKIP  %-36s %s\n' 'the fence at the real CLI' \
+	'mktemp refused a scratch directory, so there is nowhere to plant the fixture servers'
+
+# Fixture, never the operator's desktop: three servers named exactly as three of the real four --
+# `Roblox_Studio`, `comfy-mcp`, `browse` -- each a script that records its own pid the moment it is
+# exec'd and then lingers the way a daemonizing server does. `OPENCODE_CONFIG_DIR` replaces the
+# operator's config document for a private (`--standalone`) invocation, which `debug config` lists
+# as its sources; the preflight below CHECKS that rather than trusting it, and the legs refuse to
+# run if the operator's file is in the list, because a leg that started the real Roblox_Studio would
+# start a Wine host on somebody's desktop from a test suite.
+#
+# `HOME` is pinned to an empty scratch directory and the three XDG roots are taken out, which is NOT
+# redundancy. Measured 19 Nov running these four cases back to back against the live environment:
+# the first, unfenced, exec'd three, and the three that followed -- including the two fenced ones --
+# exec'd three each, because a shared background service was already holding connections under
+# those server names and the client was answering about ITS session rather than the spawn. With
+# `$HOME` a scratch directory the same CLI in the same minute exec'd three unfenced and zero fenced,
+# and the survivor check below then had something to measure. A leg that cannot tell those two
+# worlds apart is a coin toss that prints `ok`.
+if [ -n "$mcp_dir" ]; then
+	mkdir -p "$mcp_dir/gcfg" "$mcp_dir/run"
+	{
+		printf '{ "mcp": { "servers": {\n'
+		mcp_first=1
+		for m in Roblox_Studio comfy-mcp browse; do
+			[ "$mcp_first" = 1 ] || printf ',\n'
+			mcp_first=0
+			printf '    "%s": { "type": "local", "command": ["%s/probe.sh", "%s"], "disabled": false }' \
+				"$m" "$mcp_dir" "$m"
+		done
+		printf '\n } } }\n'
+	} >"$mcp_dir/gcfg/opencode.json"
+
+	# mcp_cli_case <tag> <policy, empty for none> -> sets mcp_started_count to the number of fixture
+	# servers still alive, and mcp_survivor to one of their pids. Counted only when `kill -0` still
+	# answers, because a server that exec'd and died proves the exec and nothing about the unit.
+	# mcp_wait_clear -> block until no pid recorded in any started dir is alive. Measured 19 Nov: four
+	# cases run back to back inside two seconds of each other started three servers EACH, the fenced
+	# ones included, because the previous invocation's servers were still being torn down while the
+	# next one decided what to start; run once the field was clear, the shipped policy started zero
+	# and a deny naming one server started the other two. A leg that races that is a coin toss, so the
+	# field is cleared between cases rather than assumed, and a case that could not clear it in 20 s
+	# says so instead of counting whatever it happened to catch.
+	mcp_wait_clear() {
+		local f p waited=0 alive
+		while :; do
+			alive=0
+			for f in "$mcp_dir"/started-*/*; do
+				[ -e "$f" ] || continue
+				p=$(cat -- "$f" 2>/dev/null)
+				[ -n "$p" ] || continue
+				kill -0 "$p" 2>/dev/null && alive=1
+			done
+			[ "$alive" = 0 ] && return 0
+			waited=$((waited + 1))
+			if [ "$waited" -ge 40 ]; then
+				printf '            a fixture server would not die within 20 s, so the field is not\n' >&2
+				printf '            clear and the next case would count a race, not a policy.\n' >&2
+				return 1
+			fi
+			sleep 0.5
+		done
+	}
+
+	mcp_cli_case() {
+		local tag=$1 policy=${2:-} started=$mcp_dir/started-$tag f p
+		mkdir -p "$started" "$mcp_dir/home-$tag"
+		[ "$tag" = none ] || mcp_wait_clear || { mcp_started_count=-1; return 0; }
+		{ printf '#!/bin/sh\n'
+		  printf 'echo $$ > "%s/$1"\n' "$started"
+		  printf 'exec /bin/sleep 5\n'; } >"$mcp_dir/probe.sh"
+		chmod +x "$mcp_dir/probe.sh"
+		if [ -n "$policy" ]; then
+			( cd "$mcp_dir/run" && env -u OPENCODE_CONFIG_CONTENT -u XDG_STATE_HOME -u XDG_DATA_HOME \
+				-u XDG_CACHE_HOME HOME="$mcp_dir/home-$tag" OPENCODE_CONFIG_DIR="$mcp_dir/gcfg" \
+				OPENCODE_CONFIG_CONTENT="$policy" \
+				"$mcp_cli" debug agents --standalone >"$mcp_dir/$tag.out" 2>&1 )
+		else
+			( cd "$mcp_dir/run" && env -u OPENCODE_CONFIG_CONTENT -u XDG_STATE_HOME -u XDG_DATA_HOME \
+				-u XDG_CACHE_HOME HOME="$mcp_dir/home-$tag" OPENCODE_CONFIG_DIR="$mcp_dir/gcfg" \
+				"$mcp_cli" debug agents --standalone >"$mcp_dir/$tag.out" 2>&1 )
+		fi
+		mcp_started_count=0
+		mcp_survivor=''
+		for f in "$started"/*; do
+			[ -e "$f" ] || continue
+			p=$(cat -- "$f" 2>/dev/null)
+			[ -n "$p" ] || continue
+			if kill -0 "$p" 2>/dev/null; then
+				mcp_started_count=$((mcp_started_count + 1))
+				[ -n "$mcp_survivor" ] || mcp_survivor=$p
+			fi
+		done
+		return 0
+	}
+
+	# The precondition, asked of the CLI itself: the fixture document is a source and the operator's
+	# real global document is not. `${HOME}` here is the operator's, taken before any pinning.
+	mcp_preflight_ok=0
+	if ( cd "$mcp_dir/run" && env -u OPENCODE_CONFIG_CONTENT -u XDG_STATE_HOME -u XDG_DATA_HOME \
+		-u XDG_CACHE_HOME HOME="$mcp_dir/home" OPENCODE_CONFIG_DIR="$mcp_dir/gcfg" \
+		"$mcp_cli" debug config --standalone >"$mcp_dir/sources.txt" 2>"$mcp_dir/sources.err" ); then
+		if grep -qF -- "$mcp_dir/gcfg" "$mcp_dir/sources.txt" \
+			&& ! grep -qF -- "${HOME}/.config/opencode/opencode.json" "$mcp_dir/sources.txt"; then
+			mcp_preflight_ok=1
+		fi
+	fi
+	if [ "$mcp_preflight_ok" != 1 ]; then
+		printf '  SKIP  %-36s %s\n' 'the fence at the real CLI' \
+			'the fixture config dir did not replace the operator'"'"'s, so these legs refuse to start anything'
+		printf '        sources the CLI reported:\n'
+		sed -n 's/^/          /p' "$mcp_dir/sources.txt" "$mcp_dir/sources.err" 2>/dev/null | head -12
+	else
+		# The positive polarity first, and with it the survivor check that says why the unit cares at
+		# all: a server the session started is STILL RUNNING once the CLI is gone, in this cgroup.
+		# Without this leg's three, every zero below only says nothing was ever there to deny.
+		mcp_cli_case none ''
+		mcp_leg_positive() {
+			[ "$mcp_started_count" = 3 ] || {
+				printf '            the unfenced session started %s of 3 fixture servers, so the\n' "$mcp_started_count" >&2
+				printf '            premise this fence was built on has changed: the CLI no longer\n' >&2
+				printf '            connects the servers a merged config declares at startup, and a\n' >&2
+				printf '            suite that only counted zeros would call that a repair.\n' >&2
+				printf '            the CLI said:\n' >&2
+				sed -n 's/^/              /p' "$mcp_dir/none.out" 2>/dev/null | tail -6 >&2
+				return 1
+			}
+			return 0
+		}
+		proc_leg 'unfenced, the servers start' 'all three declared servers were exec-ed and live' \
+			mcp_leg_positive
+
+		# The half the ticket is actually about: the survivor is in the RUNNER's cgroup, so systemd
+		# counts it as the unit's own and the stop path waits for it. Measured here as equality of
+		# /proc/<pid>/cgroup with the suite's, which on this box is either the unit's cgroup (a tick
+		# running selftest) or the operator's shell scope -- either way, the same string the starter
+		# was born in. It refuses, rather than skipping, when /proc will not answer: a survivor
+		# outside the runner's cgroup is a world where SIGKILLing the unit never touched it, and the
+		# ticket's premise would need re-reading.
+		mcp_leg_cgroup() {
+			local mine theirs
+			[ -n "$mcp_survivor" ] || {
+				printf '            no fixture server outlived the CLI, so there is nothing the unit\n' >&2
+				printf '            could have waited for: the survivor count above is the number.\n' >&2
+				return 1
+			}
+			mine=$(cut -d: -f3 /proc/self/cgroup 2>/dev/null)
+			theirs=$(cut -d: -f3 "/proc/$mcp_survivor/cgroup" 2>/dev/null)
+			if [ -z "$mine" ] || [ -z "$theirs" ]; then
+				printf '            /proc will not name the cgroup of pid %s, so this half is unread\n' \
+					"$mcp_survivor" >&2
+				return 1
+			fi
+			[ "$mine" = "$theirs" ] || {
+				printf '            the survivor is NOT in its starter'"'"'s cgroup, so the unit would\n' >&2
+				printf '            never have owned it:\n              starter:  %s\n              survivor: %s\n' \
+					"$mine" "$theirs" >&2
+				return 1
+			}
+			return 0
+		}
+		proc_leg 'and they are the starter'"'"'s own' 'a survivor outlives the CLI in the same cgroup' \
+			mcp_leg_cgroup
+
+		mcp_cli_case fenced "$FACTORY_MCP_FENCE"
+		mcp_leg_fenced() {
+			[ "$mcp_started_count" = 0 ] || {
+				printf '            the shipped policy started %s of 3 servers, so it is not a fence.\n' \
+					"$mcp_started_count" >&2
+				printf '            the value sent was:\n              %s\n' "$FACTORY_MCP_FENCE" >&2
+				return 1
+			}
+			return 0
+		}
+		proc_leg 'the shipped policy denies them' 'the same three servers, zero exec-ed' \
+			mcp_leg_fenced
+
+		# Control, at the real CLI: the mere presence of OPENCODE_CONFIG_CONTENT is not what stops a
+		# server, and neither is a policy document. Same shape, one word different, three servers back.
+		mcp_cli_case allow '{"policies":[{"action":"mcp.use","resource":"*","effect":"allow"}]}'
+		mcp_leg_ctl_allow_cli() {
+			[ "$mcp_started_count" = 3 ] || {
+				printf '            a permitting policy started %s of 3, so the fenced leg'"'"'s zero\n' "$mcp_started_count" >&2
+				printf '            is the effect of an environment variable being set at all and not\n' >&2
+				printf '            of the deny -- which is the whole difference these two legs draw.\n' >&2
+				return 1
+			}
+			return 0
+		}
+		proc_leg 'control: allow starts them again' 'the same document with `allow` execs all three' \
+			mcp_leg_ctl_allow_cli
+
+		# And that the resource is MATCHED and not merely present: naming one server leaves the other
+		# two startable. If `*` were not a wildcard over server names, the shipped resource would be
+		# the wrong shape and this leg is the only thing in the file that would notice.
+		mcp_cli_case named '{"policies":[{"action":"mcp.use","resource":"Roblox_Studio","effect":"deny"}]}'
+		mcp_leg_ctl_named() {
+			[ "$mcp_started_count" = 2 ] || {
+				printf '            a deny naming one server started %s of 3, so `*` is not a wildcard\n' "$mcp_started_count" >&2
+				printf '            over server names and `resource: "*"` is the wrong thing to ship.\n' >&2
+				return 1
+			}
+			return 0
+		}
+		proc_leg 'control: the resource is matched' 'a deny naming one server spares the other two' \
+			mcp_leg_ctl_named
+
+		mcp_p=''
+		for mcp_f in "$mcp_dir"/started-*/*; do
+			[ -e "$mcp_f" ] || continue
+			mcp_p=$(cat -- "$mcp_f" 2>/dev/null)
+			[ -n "$mcp_p" ] && kill "$mcp_p" 2>/dev/null
+		done
+	fi
+	rm -rf -- "$mcp_dir" 2>/dev/null
+fi
 
 # The tally names the world it was counted in, because it is not one number everywhere. H-0045
 # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file

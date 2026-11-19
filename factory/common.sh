@@ -144,6 +144,20 @@ JQ_REQUESTED_HOLDS="$JQ_REQUESTED_DEFS"'
 # `question`, which is what makes a headless tick unable to stall on an answer nobody will give.
 FACTORY_OPENCODE=${FACTORY_OPENCODE:-opencode}
 FACTORY_AGENT=${FACTORY_AGENT:-factory}
+# #390: the MCP fence, and the reason a tick's cgroup holds no desktop.  A session merges the
+# operator's user-global OpenCode config, and on the box that ships this loop that file declares
+# four MCP servers -- `Roblox_Studio`, `comfy-mcp`, `chrome-devtools`, `browse` -- so the tick's
+# own server connected them as its children, inside `parental-lockout-factory.service`'s cgroup,
+# and the Wine device host one of them leaves behind is what `TimeoutStopSec` has been paying for
+# (H-0123, H-0291).  One `mcp.use` deny on every resource stops the exec, not merely the tool:
+# measured 19 Nov against fixture servers named exactly as the real four, each recording its own
+# name the moment it is started, `opencode debug agents --standalone` started three with no fence
+# and zero with this value; an `effect` of `allow` started three again, as did a deny naming a
+# server nothing declares, and a deny naming one of the three started the other two.  It is a
+# plain assignment and not a `${VAR:-default}` knob for the reason the deny rules in
+# `.opencode/opencode.jsonc` are not one: it bounds what a headless session may start, and the
+# thing that sets it is the supervisor that started the session.  H-0310.
+FACTORY_MCP_FENCE='{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"}]}'
 # A tick is one unit of work: build, test, push, PR, log. 45 minutes is generous for the
 # slowest thing a unit does here (`make verify` measures 3m9s, and a fresh module cache on a
 # cold worktree is the outlier), and it is the ceiling on how long a wedged session can hold
