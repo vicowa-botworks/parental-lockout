@@ -1320,11 +1320,33 @@ Inventing the ask is the failure this repository has written up more often than 
 	# `factory_decision_provenance` below reads that journal at the end of the tick. A session that
 	# sanitises its own environment loses the journalling and gains an `UNEARNED` report -- the
 	# report is the point; the allocator answers exactly the same either way.
+	# The MCP fence (#390, H-0312). `opencode` reads its MCP servers out of every config layer it can
+	# find, and the operator's global file is one of them: measured 19 Nov on the shipped v2.3.0, a
+	# `--standalone` server started in this harness's own project directory -- which names no `mcp`
+	# key at all -- answered `GET /api/mcp` with four servers at `status: "connected"`, sourced from
+	# the global `opencode.json`, and one of them (`Roblox_Studio`, a `.exe` under Wine) had by then
+	# put `StudioMCP.exe` and two more grandchildren into the cgroup of the unit that started the
+	# pass. The issue counts 18 activations and 18 of them. A harness-owned config cannot answer
+	# that: the shipped merge treats a layer's `mcp` keys additively, so nothing a project file says
+	# removes a server the global file names. `policies` is the one list that crosses layers and is
+	# applied AFTER the merge -- the binary filters the server list on `mcp.use` once every layer is
+	# parsed -- so one `deny` on `*` deletes every server before the session exists: by category,
+	# not by name, which is why it survives the desktop's server list changing. It travels on this
+	# `env` and not in the unit file because the unit file is not version-controlled, no leg can
+	# read it, and a pass started from a terminal has no unit at all. The array is the empty-value
+	# arm of `FACTORY_MCP_FENCE`: no layer at all, which is the state before #390 and the state an
+	# operator who wants the desktop's servers in the tick has to be able to reach.
+	# `factory/probe-mcp-fence.sh` re-measures the whole question live in about 15 s; the two legs
+	# in `factory/selftest.sh` pin only that the layer reaches the session, because a leg that
+	# needed the real CLI could not run where CI has no `opencode` at all.
+	local fence_layer=()
+	[ -z "$FACTORY_MCP_FENCE" ] || fence_layer=(OPENCODE_CONFIG_CONTENT="$FACTORY_MCP_FENCE")
 	timeout --signal=TERM --kill-after="$FACTORY_TICK_KILL_AFTER" "$FACTORY_TICK_TIMEOUT" \
 		env PWD="$FACTORY_HARNESS" \
 		FACTORY_LOG="$FACTORY_LOG" \
 		FACTORY_TICK_UNIT="$unit" \
 		FACTORY_TICK_BRANCH="$branch" \
+		"${fence_layer[@]}" \
 		"$FACTORY_OPENCODE" --standalone run --auto --agent "$FACTORY_AGENT" \
 		--title "factory $unit" \
 		"$id_line

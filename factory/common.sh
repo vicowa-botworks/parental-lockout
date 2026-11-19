@@ -144,6 +144,19 @@ JQ_REQUESTED_HOLDS="$JQ_REQUESTED_DEFS"'
 # `question`, which is what makes a headless tick unable to stall on an answer nobody will give.
 FACTORY_OPENCODE=${FACTORY_OPENCODE:-opencode}
 FACTORY_AGENT=${FACTORY_AGENT:-factory}
+# The MCP fence (#390, H-0312). A session inherits the operator's MCP servers, and the leak that
+# issue counts is one of them starting a Wine grandchild inside the activation's own cgroup. The
+# value is one `deny` policy, delivered as `OPENCODE_CONFIG_CONTENT` on the activation's `env` --
+# a config layer of the highest precedence that exists, so nothing on disk can add a server back
+# past it. See `factory_tick` for the measurement and `docs/factory.md`, "The tick's MCP fence",
+# for what to do when it stops holding; `factory/probe-mcp-fence.sh` re-answers the question live.
+# The `${VAR-default}` form, with no colon, is deliberate: `FACTORY_MCP_FENCE=` is the operator's
+# way to take the fence OFF, and a value that cannot be distinguished from an unset one would make
+# the fence the one knob in this file a person cannot turn off. An empty value means the activation
+# passes no layer at all -- exactly the state before #390, and the state that starts the desktop's
+# servers on every pass.
+# shellcheck disable=SC2034  # read by factory.sh, which sources this file; shellcheck reads one
+FACTORY_MCP_FENCE=${FACTORY_MCP_FENCE-'{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"}]}'}
 # A tick is one unit of work: build, test, push, PR, log. 45 minutes is generous for the
 # slowest thing a unit does here (`make verify` measures 3m9s, and a fresh module cache on a
 # cold worktree is the outlier), and it is the ceiling on how long a wedged session can hold

@@ -1047,6 +1047,70 @@ That is why the first install can point at the harness branch (`factory/DECISION
 `install-timer.sh` refuses rather than installing a unit whose `ExecStart` path does not exist: a
 timer that fires into 127 looks identical, from the outside, to a timer that is working.
 
+### The session a tick runs in inherits every MCP server the operator configured (#390)
+
+The CLI reads its MCP servers from the operator's own config, and a project config *adds* to that list
+rather than replacing it -- measured 19 Nov, `mcp` merges key by key over the global config's `mcp`,
+and a project `opencode.json` naming only its own servers still leaves the desktop's in. So the harness
+never had a say in what a tick starts, and the answer is not a config file either: every config path
+the CLI takes (`opencode.json`, the global file, `OPENCODE_CONFIG`) is additive over the operator's,
+which is what put those servers in the tick's session in the first place. What overrides it is the
+inline layer, `OPENCODE_CONFIG_CONTENT`, and what the activation now puts there is one statement:
+
+```bash
+FACTORY_MCP_FENCE='{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"}]}'
+```
+
+`factory/common.sh` owns the value; `factory/factory.sh` puts it in the `env` word beside `PWD=`. Empty
+turns the fence off, which is not only the operator's escape hatch but the probe's control leg. Why this
+layer rather than the installed unit's environment or a harness-owned config file, and what it costs, is
+`factory/DECISIONS.md` H-0312.
+
+What was leaking, before it: `factory/probe-mcp-fence.sh` runs the same activation twice -- once with
+no config layer, once with the shipped one -- and the open leg on this box answered
+
+```
+4 (browse=connected, chrome-devtools=failed, comfy-mcp=connected, Roblox_Studio=connected)
+```
+
+while watching the unit's own cgroup print the grandchildren that arrive with them:
+
+```
+cgroup +3760160 ~/.var/app/org.vinegarhq.Vinegar/data/vinegar/versions/version-…/StudioMCP.exe
+cgroup +3760167 ~/.venvs/comfy-cli/bin/comfy-mcp
+cgroup +3760169 ~/.local/bin/browsemcp
+```
+
+`StudioMCP.exe` is Roblox Studio under Wine, and it spawns a grandchild of its own. The fenced leg
+loaded none of them and started nothing in that cgroup. That is the same shape the issue counts --
+every activation, and only systemd's `KillMode=control-group` ending it, which is the mechanism the
+unit's own comment calls "the only thing left to wait for is a grandchild that will not die". The fence
+does not make the reaper wrong; it removes what the reaper had to reap.
+
+Two things make this worth reading carefully rather than trusting. First, a short window lies:
+`/api/mcp` answers `{"data":[]}` for the first seconds of a session's life and the connects land later
+(measured ~42 s into a session held by `opencode run`, ~10 s with `serve` plus one API session), so the
+probe keeps the highest count over a window and defaults that window to 50 s. Second, a zero has two
+causes: on a box whose operator config names no servers, the open leg is zero too, and the probe exits
+4 saying the zero proves nothing instead of printing a green it did not earn.
+
+```bash
+factory/probe-mcp-fence.sh                    # both legs, ~2 minutes
+factory/probe-mcp-fence.sh --open-only        # what this box leaks with the fence absent
+factory/probe-mcp-fence.sh --window 90 --cgroup /sys/fs/cgroup/user.slice/…/cgroup.procs
+```
+
+Exit 0 the fence holds, 1 it does not -- which on this CLI means the action name or the resource form
+has moved, and the fix is a new value in `common.sh` behind a new decision id, not a new name in a
+deny list. The `--cgroup` watch is read-only on purpose: the first live run of this script killed what
+it found, and the cgroup a person points it at is usually the one they are standing in, so it murdered
+the shell that ran it.
+
+The selftest holds the two halves that live in this repository -- that the activation still carries the
+layer, and that the value the session receives comes from that one line (its control nulls the line and
+requires the session to receive nothing). It cannot hold the half that matters most, because the suite
+runs where `opencode` is not installed at all; that is why the probe is a file and not a leg.
+
 ## Which code the loop is running
 
 `ExecStart=@REPO@/factory/factory.sh` is a *path*. A path says where the supervisor lives, not what

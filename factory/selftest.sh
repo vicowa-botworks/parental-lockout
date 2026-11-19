@@ -25778,6 +25778,100 @@ locksk_leg_ctl_noclose() {
 }
 proc_leg 'control: the closes keep the probe honest' 'drop both and the refused pass reports itself as a surplus opener' locksk_leg_ctl_noclose
 
+# ------------------------------------------------------------------- the MCP fence on the tick's env
+#
+# #390 counts a Wine grandchild in the activation's cgroup on every pass, and H-0312 fenced it with
+# one `deny` policy riding `OPENCODE_CONFIG_CONTENT` on the activation's `env`. Two halves, and a
+# leg here can only hold one of them. That the layer is still on the command, and that what the
+# session is handed comes from that line and nowhere else, are this repository's claims. Whether the
+# policy still MEANS something to the CLI is not: the suite runs where `opencode` is not installed
+# at all (the section at `factory/selftest.sh:8800` carries CI's `131 passed, 45 failed` from
+# exactly that absence), so the live question belongs to `factory/probe-mcp-fence.sh`, manual for
+# the same reason the journal legs are manual -- it asks the machine rather than the text.
+#
+# The reading is done INSIDE the session: `PROC_TICK_ALLOC` makes the stub runtime execute a script
+# with the tick's own environment, which is the only place an `env` word on the activation is
+# readable from. It writes to `$FACTORY_LOG`, a directory the dispatch exports and the fixture owns;
+# writing into the tree instead would dirty the very unit the leg stands on, which is the condition
+# the quarantine legs above exist to notice.
+mcpf_work=$work/mcp-fence
+mkdir -p "$mcpf_work"
+mcpf_probe=$mcpf_work/read-layer.sh
+cat >"$mcpf_probe" <<'MCPFL'
+#!/usr/bin/env bash
+# Inside the tick: record what the activation handed the session. The legs read this file, because
+# the script's own exit is the tick's exit and has to stay 0 whatever it finds -- a missing layer is
+# the finding, not an error to die on.
+set -eu
+printf '%s' "${OPENCODE_CONFIG_CONTENT-<absent>}" >"$FACTORY_LOG/fence-layer.txt"
+MCPFL
+
+# What the shipped activation hands the session. Three tokens, not the whole literal, so the leg
+# says WHICH half of the policy went missing when one of them does; `<absent>` is the pre-#390
+# shape and reads as a failure here, which is the point.
+proc_new mcpf-a
+rm -f "$proc_log/fence-layer.txt"
+proc_tick_alloc=$mcpf_probe
+proc_plant
+proc_run mcpf-a-1
+proc_tick_alloc=''
+mcpf_a_file=$proc_log/fence-layer.txt
+mcpf_a_leg() {
+	local got='' miss=''
+	got=$(cat -- "$mcpf_a_file" 2>/dev/null) || got=''
+	case "$got" in *'"action":"mcp.use"'*) ;; *) miss="$miss action" ;; esac
+	case "$got" in *'"resource":"*"'*) ;; *) miss="$miss resource" ;; esac
+	case "$got" in *'"effect":"deny"'*) ;; *) miss="$miss effect" ;; esac
+	if [ -n "$miss" ]; then
+		printf '            the session was started with OPENCODE_CONFIG_CONTENT=%s: the fence is\n' "${got:-<no file, so no session ran>}" >&2
+		printf '            missing%s. Every pass then inherits the operator'"'"'s MCP servers, and\n' "${miss:- (nothing matched)}" >&2
+		printf '            #390 measured one of them starting a Wine grandchild in this cgroup:\n' >&2
+		printf '              %s\n' "$mcpf_a_file" >&2
+		return 1
+	fi
+	return 0
+}
+proc_leg 'the tick carries the fence' \
+	'the session is handed a deny policy on mcp.use for every server' \
+	mcpf_a_leg
+
+# The control nulls ONE line -- the arm that puts the layer on the activation, in the shipped
+# `factory.sh` copy the fixture runs -- and the session must then see no layer at all. Without it,
+# the leg above could be reading a variable the fixture itself set, and a fence that only exists in
+# the suite is the exact defect #390 reports about the CLI: a thing configured and never applied.
+proc_new mcpf-b
+rm -f "$proc_log/fence-layer.txt"
+mcpf_b_planted=1
+proc_mutate_factory \
+	'[ -z "$FACTORY_MCP_FENCE" ] || fence_layer=(OPENCODE_CONFIG_CONTENT="$FACTORY_MCP_FENCE")' \
+	'	fence_layer=() # mutant: the layer is never put on the activation' ||
+	mcpf_b_planted=0
+proc_tick_alloc=$mcpf_probe
+proc_plant
+proc_run mcpf-b-1
+proc_tick_alloc=''
+mcpf_b_file=$proc_log/fence-layer.txt
+mcpf_b_leg() {
+	local got
+	if [ "$mcpf_b_planted" = 0 ]; then
+		printf '            the fence line could not be nulled in the fixture copy, so this control\n' >&2
+		printf '            ran the shipped activation and whatever it saw is shipped behaviour.\n' >&2
+		return 1
+	fi
+	got=$(cat -- "$mcpf_b_file" 2>/dev/null) || got=''
+	if [ "$got" = '<absent>' ]; then
+		return 0
+	fi
+	printf '            with the fence line nulled the session still received %s, so the leg\n' "${got:-<no file>}" >&2
+	printf '            above is not measuring the activation: something else is supplying the\n' >&2
+	printf '            layer (the fixture'"'"'s own environment, most likely), and a real removal\n' >&2
+	printf '            from factory.sh would pass it green.\n' >&2
+	return 1
+}
+proc_leg 'the activation is the source' \
+	'nulling that one line leaves the session with no config layer at all' \
+	mcpf_b_leg
+
 # The tally names the world it was counted in, because it is not one number everywhere. H-0045
 # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
 # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not
