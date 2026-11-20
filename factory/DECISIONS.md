@@ -13860,7 +13860,7 @@ ours one fresh leg, additive like the log. `python3 scripts/check-decisions.py`:
   new arm; the refusal text is the string at
   `scripts/check-decisions.py:1492` "which #369 refuses instead of counting as debt"; the guide
   paragraph is `docs/factory.md:2440` "since #369 both newline-cut shapes" and the teaching bullet
-  is `.opencode/skills/factory/SKILL.md:625` "is not an anchor, and since #369 it is REFUSED" --
+  is `.opencode/skills/factory/SKILL.md:632` "is not an anchor, and since #369 it is REFUSED" --
   and since the guides are themselves taught-at, a guide that DEMONSTRATED the cut shape is now
   refused too, asserted by a leg rather than by eye. The constant fell 546 to 544 because the two
   cut rows left the debt and became checked anchors: `d4559fd:scripts/check-decisions.py:595`

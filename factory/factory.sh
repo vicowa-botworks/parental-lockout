@@ -956,6 +956,19 @@ factory_resolve_conflict() {
 	# the reason this pass writes down landed under `$TMPDIR` while the sweep that exists for a pass
 	# killed mid-line searches `$FACTORY_RUN`. See `factory_worktree_stream` in common.sh.
 	worktree_err=$(factory_worktree_stream)
+	# #421: the claim is taken BEFORE the tree is asked for, because asking is what hands it to
+	# this pass. The claim that existed was the `TICK-START` journal line, readable only by
+	# something that had already decided to look: measured 16 Nov, `TICK-START conflict:405
+	# tree=/home/rodney/prj/wt/issue-341` at 07:51:35Z and a second agent's checkpoint in that
+	# same tree at 07:53:51Z. The refusing sentence names the holder; it lands on the stream
+	# because the reason must reach the journal line, not only stderr (#351's lesson, applied to
+	# `factory_worktree` two lines below). Declining here is rc 2 -- a wait, not a halt: the
+	# holder releases when its pass returns.
+	if ! factory_tree_claim_take "pr:$pr" "$branch" 2>"$worktree_err"; then
+		log_event "CONFLICT-BLOCKED pr:$pr $(tr '\n' ' ' <"$worktree_err" | cut -c1-220)"
+		rm -f -- "$worktree_err"
+		return 2
+	fi
 	if ! tree=$(factory_worktree "$branch" 2>"$worktree_err"); then
 		# `factory_worktree` refuses with `die`, and a `die` inside a command substitution dies the
 		# subshell: the status reaches here, the sentence does not reach the journal (measured 6 Nov --
@@ -1315,6 +1328,16 @@ Inventing the ask is the failure this repository has written up more often than 
 		log_event "TICK-SKIPPED $unit no branch to work on"
 		return 5
 	fi
+	# #421: same claim as the conflict arm, same reason, same ordering -- before the tree is
+	# asked for. A unit that finds a live foreign claim ran nothing, so this refuses with 5
+	# (`NOT-STARTED`, the slot is not eaten) and the holder's sentence rides the stream file,
+	# folded into the journal line exactly like the `no worktree for` arm below it.
+	if ! factory_tree_claim_take "$unit" "$branch" 2>"$werr"; then
+		why=$(tr -d '\r' <"$werr" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-200)
+		rm -f -- "$werr"
+		log_event "TICK-SKIPPED $unit tree claimed: ${why:-the claim check refused and gave no reason}"
+		return 5
+	fi
 	if ! tree=$(factory_worktree "$branch" 2>"$werr"); then
 		# The reason belongs in the journal line, not only in common.sh's stderr. `die` writes to
 		# stderr, and stderr here goes to the terminal when a person runs the script and to the unit's
@@ -1432,6 +1455,7 @@ the tick ends; anything meant to survive belongs in a commit, in the tree."
 	timeout --signal=TERM --kill-after="$FACTORY_TICK_KILL_AFTER" "$FACTORY_TICK_TIMEOUT" \
 		env PWD="$FACTORY_HARNESS" \
 		FACTORY_LOG="$FACTORY_LOG" \
+		FACTORY_RUN="$FACTORY_RUN" \
 		FACTORY_TICK_UNIT="$unit" \
 		FACTORY_TICK_BRANCH="$branch" \
 		FACTORY_SCRATCH="$scratch" \
@@ -2061,6 +2085,16 @@ factory_body() {
 				rc=4
 				;;
 			esac
+			# #421: the resolver took the tree claim before asking for the tree; its pass ends on
+			# this arm, so the claim ends here too, whatever the status -- 0 merged, 1 queued for a
+			# tick (which will take its own), 2 declined, 6 quarantined. A claim released by every
+			# arm inside the resolver is a claim an added `return` forgets; released beside the
+			# arm, a new early return cannot orphan it. (The tick claim releases beside
+			# `factory_tick` below, for the same reason.) NOT between the resolver and its DEFERRED
+			# line: that sentence names "the line above" as the reason, and a journalled release
+			# slid between them on 20 Nov -- the selftest box that guards that adjacency caught
+			# what the first draft shipped.
+			factory_tree_claim_release
 			;;
 		needs_reviewer)
 			factory_request_review "$key" || rc=4
@@ -2265,6 +2299,10 @@ factory_body() {
 		# with eight units still queued -- measured on the first pass after the worktree fixes.
 		rc_tick=0
 		factory_tick "$bclass" "$bkey" "$bdetail" "$bbranch" "$bissue" "$bask" || rc_tick=$?
+		# #421: the claim dies with the pass, on every status -- including 124 and the death
+		# arms. The dispatch is synchronous, so "for the duration of the pass" and "until this
+		# line" are the same window; see the resolver's release above for why it sits here.
+		factory_tree_claim_release
 		case $rc_tick in
 		0) started=$((started + 1)) ;;
 		5) log_event "NOT-STARTED $bclass:$bkey ran nothing, so the tick budget is unchanged" ;;

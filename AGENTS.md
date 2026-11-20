@@ -13,7 +13,11 @@ rule that exists because of a measured failure, and the measurement is cited.
   so every merge is permanent history.
 - Do not run `factory/factory.sh` while a tick may be running in a tree you are about to use. It
   takes `factory/run/lock`, which only keeps *supervisors* out of each other; a session and a tick
-  can still share a worktree. Check `git status --short` before `git add`.
+  can still share a worktree. Check `git status --short` before `git add`, and before the first write of
+  a unit-sized change consult the tree's claim — `cat "$FACTORY_RUN/claim/<branch-slug>"` (or
+  `factory_tree_claim_take` in `factory/common.sh`, which refuses and says who) — because a 45-minute
+  merge started in a tree a live tick holds is two writers on one resolution (#421: 8m05s overlap on
+  `wt/issue-341` under exactly this rule as written).
 - Requesting a reviewer is part of opening a pull request, not a later courtesy -- and the component
   that does it is the supervisor's poke, not whoever opened the pull request. `factory_request_review`
   (`factory/factory.sh`) POSTs `pulls/N/requested_reviewers` for any open pull request whose `users`

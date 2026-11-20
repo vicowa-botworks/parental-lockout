@@ -2864,3 +2864,41 @@ permanent subject in this checkout. The untracking travels with the merge: a clo
 clean at sync time has the working-tree file deleted by the sync itself (the tooling rewrites it
 when it wants it, ignored either way), and a clone whose copy is modified at sync time meets one
 modify/delete refusal, which the quarantine arm is built to absorb.
+
+## The tree claim: every activation holds its worktree as a file, not a line (#421)
+
+`$FACTORY_RUN/claim/<branch-slug>` is a one-line file naming the unit that holds that tree, its
+branch, the tree path, the supervisor's pid, and an absolute deadline. A tick used to hold a tree
+only by journalling `TICK-START <unit> tree=<path>`, and a claim that lives in a log line can only
+be read by something that has already decided to look: measured 16 Nov, `TICK-START conflict:405
+tree=/home/rodney/prj/wt/issue-341` at 07:51:35Z and a second agent's checkpoint in that same tree
+at 07:53:51Z -- 2m16s apart, 8m05s of two writers on one resolution, both believing they owned it.
+The tree read that handed the tree out was TRUE when taken; the defect is that a reading with the
+lifetime of one line answered for an instant when what it governed was a merge.
+
+Both activations now take the claim BEFORE they ask for the tree, because asking is what hands it
+over: `factory/factory.sh:967` `if ! factory_tree_claim_take "pr:$pr" "$branch" 2>"$worktree_err"`, and `factory/factory.sh:1335` `if ! factory_tree_claim_take "$unit" "$branch" 2>"$werr"` -- refuse-first, like the worktree refusal two lines below each: the holder's sentence lands on the stream and the journal, and the unit runs nothing (`CONFLICT-BLOCKED`, then `return 2`; `TICK-SKIPPED ... tree claimed:`, then `return 5`, the pass slot untouched). The claims live as long as the pass, not as long as a dispatch arm: both are released beside their call sites (`factory/factory.sh:2079` `factory_tree_claim_release`, `factory/factory.sh:2302` `factory_tree_claim_release`), because a release planted inside the arms is a release an added `return` forgets, and both activations return from a dozen arms.
+
+A claim is live while its deadline is in the future AND its pid answers `kill -0`; either alone
+retires it. The deadline is `FACTORY_TREE_CLAIM_TIMEOUT`, defaulting to the tick ceiling plus the
+kill-after -- exactly the window in which a claimant can still be writing -- because a tick
+SIGKILLed mid-line leaves its file behind, and expiry by time, not a reader's guess about pid
+reuse, is what retires it. The pid check narrows only toward `busy`: `kill -0` answers alive for a
+process it cannot signal, and that is the safe direction, the same way every ambiguous config
+boolean resolves toward locking the child out. A malformed or unreadable claim answers `cannot
+tell`, which is never free: dispatching while the guard's own read failed is how #421 happened, so
+both activations treat 2 as a refusal. The verbs live in `factory/common.sh` beside the journal
+guard they twin: `factory/common.sh:5417` `factory_tree_claim_take() {` writes the file, `factory/common.sh:5424` `file="$FACTORY_RUN/claim/$(factory_slug "$branch")"` is where it lives, and `factory/common.sh:5472` `factory_tree_claim_release() {` gives it back -- the write is a same-directory rename, so no reader ever sees a half-written claim.
+
+`FACTORY_RUN` is now in the dispatch environment (`factory/factory.sh:1458` `FACTORY_RUN="$FACTORY_RUN" \`)
+so a session can read its own tree's claim without being told where the harness keeps state; the
+session-side duty this creates is written into `AGENTS.md` beside the status check it extends, and
+into the unit contract in `.opencode/skills/factory/SKILL.md`. A session finding a live claim that
+names another unit stops and says so; a claim whose pid is dead or deadline past is retired by
+time, not by the session's judgement.
+
+This does not replace `factory_worktree_busy`: that verb answers "may I REMOVE this tree" from the
+journal, this answers "may I WRITE in this tree" from a file. They stay two guards because they
+read two stores, and the journal's retention contract governs only the journal -- which is exactly
+why the claim lives under `run/claim/`: a rotated journal would strand a busy-check, and no
+rotation shape touches `run/`.

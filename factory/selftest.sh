@@ -27631,6 +27631,312 @@ proc_leg 'the RERUN flag is the guard: without it the stop forges died=EXIT' \
 proc_extra_env=()
 printf '[]\n' >"$proc_fix/pr-open.json"
 
+# shellcheck shell=bash
+# #421: the tree claim. Measured 16 Nov: `TICK-START conflict:405 tree=/home/rodney/prj/wt/issue-341`
+# at 07:51:35Z and a second agent's checkpoint in the same tree at 07:53:51Z -- 2m16s apart -- and
+# 8m05s of two writers on one resolution, because the only claim a tick left was a journal line,
+# readable only by something that had already decided to look. The shipped guard is a file under
+# `$FACTORY_RUN/claim/` taken BEFORE the tree is asked for (`factory_tree_claim_take`, common.sh)
+# and released beside both call sites (factory.sh), so these legs drive the shipped code against
+# planted claims: the decision table of the guard, both call sites' refusal paths through the real
+# `factory_tick` and `factory_resolve_conflict` (extracted and sourced, the standing pattern above
+# the refresh section: a whole pass reads GitHub and starts ticks, which no leg may do), the
+# ordering the incident turned on, and two controls that delete one clause of the live-test each.
+# A refusal leg proves nothing until a control shows the planted fixture held the OTHER precondition
+# its verdict rests on: each control asserts the shipped answer and the mutant answer in the same
+# breath, over one planted claim whose only live half is the clause under test.
+tclaim_dir=$proc_work/tree-claim
+# NOT created in the preamble: every leg opens with `rm -rf` of its own dir, which would delete a
+# shared trees/ or log/ sibling; these two are created where they are consumed.
+mkdir -p "$tclaim_dir/log"
+tclaim_log=$tclaim_dir/log/supervisor.log
+
+# tclaim_common <dir> -> a sourceable copy of shipped common.sh; 0 only if the guard is in it.
+tclaim_common() {
+	cp -- "$HERE/common.sh" "$1/common.sh" || return 1
+	grep -q 'factory_tree_claim_take()' "$1/common.sh" || {
+		printf '            factory_tree_claim_take is not in the shipped common.sh; the legs below\n' >&2
+		printf '            would be measuring a guard that does not exist.\n' >&2
+		return 1
+	}
+	return 0
+}
+
+# tclaim_plant <rundir> <branch> <unit> <pid> <deadline-offset> -- the file as the shipped write
+# shapes it, one line six fields, same key names the shipped parser reads. The live legs plant
+# THIS shell's pid, which is alive by construction: foreignness is the unit's name, and a planted
+# holder must be alive or the refusal is measuring expiry, not liveness. A heredoc, not printf:
+# the printf shape was tried twice here and the written bytes did not match the format either
+# time (measured 20 Nov: `pid=<deadline> deadline=` with args echoed correct one line earlier),
+# and a fixture writer must be the dumber of the two.
+tclaim_plant() {
+	local when
+	mkdir -p "$1/claim" || return 1
+	when=$(( $(date +%s) + $5 ))
+	cat >"$1/claim/$2" <<EOF
+unit=$3 branch=$2 tree=$4/x pid=$4 deadline=$when taken=planted
+EOF
+}
+
+# tclaim_shipped <script> <fn.sh-name> <run-dir> <args...> -> source the shipped function alone.
+# The extraction fails LOUD (rc 4 with a sentence) when the function calls a verb the section did
+# not bring, so a leg that ran past its guard cannot pass quietly.
+tclaim_shipped() { # <dir> <script> <fn> <run> <args...>
+	local dir=$1 script=$2 fn=$3 rundir=$4 rc
+	shift 4
+	mkdir -p "$dir" || return 1
+	awk -v f="$fn" 'index($0, f"()") == 1 { on = 1 } on { print } on && /^}/ { exit }' \
+		"$script" >"$dir/$fn.sh" || return 1
+	grep -q "^$fn() {" "$dir/$fn.sh" || {
+		printf '            %s is not extractable from the shipped %s.\n' "$fn" "$script" >&2
+		return 4
+	}
+	FACTORY_RUN=$rundir FACTORY_TREES="$tclaim_dir/trees" FACTORY_LOG="$tclaim_dir/log" \
+		FACTORY_LEDGER="$dir/ledger" FACTORY_TREE_CLAIM_OUT="$dir/out" \
+		FACTORY_TREE_CLAIM_HELD_FILE="$dir/held" \
+		bash -c 'source "$1" >/dev/null 2>&1 || exit 97
+		source "$2" >/dev/null 2>&1 || exit 97
+		"${@: -1}" "${@:3:$#-3}" >"$FACTORY_TREE_CLAIM_OUT" 2>&1
+		rc=$?
+		printf HELD=%s "$FACTORY_TREE_CLAIM_HELD" >"$FACTORY_TREE_CLAIM_HELD_FILE"
+		exit "$rc"' \
+		bash "$HERE/common.sh" "$dir/$fn.sh" "$@" "$fn"
+	rc=$?
+	# The function's verdict travels as this helper's rc; its text, and the held path, travel on
+	# stdout -- a refusal leg greps the sentence AND checks the number, over one call.
+	cat -- "$dir/out" 2>/dev/null
+	printf 'HELD=%s\n' "$(cat -- "$dir/held" 2>/dev/null)"
+	return "$rc"
+}
+
+# tclaim_mutate_replace <anchor> <line> -> the fixture's common.sh with the anchor line REPLACED.
+# `proc_mutate` plants below the shipped line and cannot be edited to replace: both semantics
+# exist in this file for different shapes, and a guard clause must overwrite or it never fires.
+# The anchor travels by ENVIRON (H-0196: `awk -v` eats backslashes), as both siblings do.
+tclaim_mutate_replace() {
+	local anchor=$1 line=$2 hits
+	hits=$(PMUT_ANCHOR=$anchor awk 'index($0, ENVIRON["PMUT_ANCHOR"]) { c++ } END { print c + 0 }' \
+		"$HERE/common.sh")
+	[ "$hits" = 1 ] || {
+		printf '            the mutant anchor occurs %s time(s) in factory/common.sh, so it would\n' "$hits" >&2
+		printf '            not be planted where it is described. Anchor:\n              %s\n' "$anchor" >&2
+		return 1
+	}
+	PMUT_ANCHOR=$anchor PMUT_LINE=$line awk \
+		'{ if (index($0, ENVIRON["PMUT_ANCHOR"])) print ENVIRON["PMUT_LINE"]; else print }' \
+		"$HERE/common.sh" >"$proc_dir/common.sh" || return 1
+	grep -qF -- "$line" "$proc_dir/common.sh" || {
+		printf '            the mutant line is not in the copy, so the control ran shipped code\n' >&2
+		return 1
+	}
+	grep -qF -- "$anchor" "$proc_dir/common.sh" && {
+		printf '            the anchor survived the replace, so both clauses would run at once\n' >&2
+		return 1
+	}
+	return 0
+}
+
+tclaim_leg_take() { # fresh take: rc 0, a file naming the unit, HELD pointing at it, journal line
+	local d=$proc_work/tree-claim/take out
+	rm -rf "$d"; mkdir -p "$d"
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:421 issue-421leg) || return 1
+	printf '%s\n' "$out" | grep -q '^HELD='"$d"'/claim/issue-421leg$' || return 1
+	grep -q 'unit=unclaimed:421 branch=issue-421leg' "$d/claim/issue-421leg" || return 1
+	grep -q 'TREE-CLAIMED unclaimed:421' "$tclaim_log" || return 1
+}
+proc_leg 'the take leaves a claim' 'file under run/claim, HELD set, TREE-CLAIMED journalled' tclaim_leg_take
+
+tclaim_leg_foreign() { # a live foreign claim (fresh deadline, live pid) refuses WITHOUT touching the file
+	local d=$proc_work/tree-claim/foreign out rc f
+	rm -rf "$d"; mkdir -p "$d"
+	tclaim_plant "$d" issue-421leg 'ghost:1' "$$" 600 || return 1
+	f=$(md5sum "$d/claim/issue-421leg")
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg)
+	rc=$?
+	[ $rc = 1 ] || { printf '            the take answered %s, not 1: %s\n' "$rc" "$out" >&2; return 1; }
+	printf '%s\n' "$out" | grep -q 'claimed by ghost:1 .*refusing two writers' || return 1
+	[ "$f" = "$(md5sum "$d/claim/issue-421leg")" ] || return 1
+}
+proc_leg 'foreign live claim refuses' 'rc 1, holder named, the claim file byte-identical after' tclaim_leg_foreign
+
+tclaim_leg_self() { # the SAME unit renews instead of refusing itself -- else every second activation would stop
+	local d=$proc_work/tree-claim/self out
+	rm -rf "$d"; mkdir -p "$d"
+	tclaim_plant "$d" issue-421leg 'unclaimed:421' "$$" 600 || return 1
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:421 issue-421leg) || {
+		printf '            renewal refused: %s\n' "$out" >&2; return 1; }
+	grep -q 'taken=' "$d/claim/issue-421leg" || return 1
+}
+proc_leg 'a unit is not foreign to itself' 'renewal at rc 0 while the claim names the same unit' tclaim_leg_self
+
+tclaim_leg_expired() { # CONTROL pair one: live pid BOTH ways; the only difference is the deadline
+	local d=$proc_work/tree-claim/expired out rc
+	rm -rf "$d"; mkdir -p "$d"
+	tclaim_plant "$d" issue-421leg 'ghost:1' "$$" 600 || return 1
+	tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg >/dev/null 2>&1
+	[ $? = 1 ] || return 1
+	tclaim_plant "$d" issue-421leg 'ghost:1' "$$" -10 || return 1
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg)
+	rc=$?
+	[ $rc = 0 ] || { printf '            the expired claim refused (%s): %s\n' "$rc" "$out" >&2; return 1; }
+	grep -q 'unit=unclaimed:9' "$d/claim/issue-421leg" || return 1
+}
+proc_leg 'expiry retires by the deadline' 'same live pid: +600s refuses, -10s replaces, so freshness is one test' tclaim_leg_expired
+
+tclaim_leg_deadpid() { # CONTROL pair two: fresh deadline BOTH ways; the only difference is the pid
+	local d=$proc_work/tree-claim/deadpid out rc
+	rm -rf "$d"; mkdir -p "$d"
+	tclaim_plant "$d" issue-421leg 'ghost:1' "$$" 600 || return 1
+	tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg >/dev/null 2>&1
+	[ $? = 1 ] || return 1
+	tclaim_plant "$d" issue-421leg 'ghost:1' 999999 600 || return 1
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg)
+	rc=$?
+	[ $rc = 0 ] || { printf '            the dead holder still blocked (%s): %s\n' "$rc" "$out" >&2; return 1; }
+}
+proc_leg 'a dead holder does not block' 'same fresh deadline: live pid refuses, pid 999999 replaces' tclaim_leg_deadpid
+
+tclaim_leg_malformed() { # cannot tell is never free: garbage, and an unreadable file, both answer 2
+	local d=$proc_work/tree-claim/malformed out rc
+	rm -rf "$d"; mkdir -p "$d/claim"
+	printf 'not a claim line\n' >"$d/claim/issue-421leg"
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-421leg)
+	rc=$?
+	[ $rc = 2 ] || { printf '            malformed claim answered %s, not 2: %s\n' "$rc" "$out" >&2; return 1; }
+	printf '%s\n' "$out" | grep -q 'nobody can be ruled out' || return 1
+	printf 'unit=a pid=%s deadline=9999999999\n' "$$" >"$d/claim/issue-y"
+	chmod 000 "$d/claim/issue-y"
+	out=$(tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d" unclaimed:9 issue-y)
+	rc=$?
+	chmod 644 "$d/claim/issue-y"
+	[ $rc = 2 ] || { printf '            unreadable claim answered %s, not 2\n' "$rc" >&2; return 1; }
+	printf '%s\n' "$out" | grep -q 'cannot be read' || return 1
+}
+proc_leg 'unreadable is not unused' 'garbage and 000-mode both answer 2 with a sentence, never free' tclaim_leg_malformed
+
+tclaim_leg_release() { # the release gives the file back and journals it; with nothing held it is a silent 0
+	local d=$proc_work/tree-claim/release out
+	rm -rf "$d"; mkdir -p "$d"
+	tclaim_common "$d" || return 1
+	out=$(FACTORY_RUN=$d FACTORY_TREES="$tclaim_dir/trees" FACTORY_LOG="$tclaim_dir/log" \
+		FACTORY_LEDGER="$d/ledger" bash -c \
+		'source "$1" >/dev/null 2>&1 || exit 97
+		factory_tree_claim_take rel:1 issue-421leg || exit 3
+		factory_tree_claim_release || exit 4
+		[ -e "$FACTORY_RUN/claim/issue-421leg" ] && exit 5
+		factory_tree_claim_release || exit 6' \
+		bash "$d/common.sh" 2>&1) || { printf '            %s\n' "$out" >&2; return 1; }
+	grep -q 'TREE-RELEASED file=issue-421leg' "$tclaim_log" || return 1
+}
+proc_leg 'the release is idempotent' 'file gone, TREE-RELEASED once, a second release changes nothing' tclaim_leg_release
+
+tclaim_leg_tick() { # the shipped tick function, claim foreign: rc 5 and the holder journalled
+	local d=$proc_work/tree-claim/tick out rc
+	rm -rf "$d"; mkdir -p "$d/run"
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' "$$" 600 || return 1
+	out=$(tclaim_shipped "$d" "$HERE/factory.sh" factory_tick "$d/run" \
+		unclaimed 421 'planted for the leg' issue-421leg '' '')
+	rc=$?
+	[ $rc = 5 ] || { printf '            factory_tick answered %s, not 5; said: %s\n' "$rc" "$(printf '%s\n' "$out" | tail -2)" >&2; return 1; }
+	proc_journal_line "$tclaim_log" 'TICK-SKIPPED unclaimed:421 tree claimed:' >/dev/null || {
+		printf '            no `TICK-SKIPPED unclaimed:421 tree claimed:` line in %s\n' "$tclaim_log" >&2; return 1; }
+	# The refusal must precede the tree: a tree under the fixture's trees dir means the ask ran.
+	[ ! -e "$tclaim_dir/trees/issue-421leg" ] || { printf '            the tree was asked for anyway\n' >&2; return 1; }
+}
+proc_leg 'a tick refuses a claimed tree' 'rc 5 (NOT-STARTED, slot untouched), holder on the journal, no tree built' tclaim_leg_tick
+
+tclaim_leg_conflict() { # the shipped resolver, claim foreign: rc 2 (a wait) and CONFLICT-BLOCKED
+	local d=$proc_work/tree-claim/conflict out rc
+	rm -rf "$d"; mkdir -p "$d/run"
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' "$$" 600 || return 1
+	out=$(tclaim_shipped "$d" "$HERE/factory.sh" factory_resolve_conflict "$d/run" 421 issue-421leg)
+	rc=$?
+	[ $rc = 2 ] || { printf '            factory_resolve_conflict answered %s, not 2; said: %s\n' "$rc" "$(printf '%s\n' "$out" | tail -2)" >&2; return 1; }
+	proc_journal_line "$tclaim_log" 'CONFLICT-BLOCKED pr:421' >/dev/null || {
+		printf '            no `CONFLICT-BLOCKED pr:421` line carrying the holder\n' >&2; return 1; }
+	[ ! -e "$tclaim_dir/trees/issue-421leg" ] || { printf '            the resolver built the tree anyway\n' >&2; return 1; }
+}
+proc_leg 'the resolver refuses a claimed tree' 'rc 2 (a wait, not a halt), CONFLICT-BLOCKED names the holder' tclaim_leg_conflict
+
+# The ordering, at both call sites: the take must precede the ask in the text of both functions.
+# The incident was not a missing check -- the tree read was TRUE when taken -- it was a check
+# sequenced after the thing it was supposed to guard.
+tclaim_leg_order() {
+	local f line_take line_ask arm
+	for arm in 'factory_resolve_conflict' 'factory_tick'; do
+		line_take=$(awk -v a="$arm() {" 'index($0, a) == 1 { on = 1 }
+			on && index($0, "factory_tree_claim_take") { print NR; exit }' "$HERE/factory.sh")
+		line_ask=$(awk -v a="$arm() {" 'index($0, a) == 1 { on = 1 }
+			on && index($0, "tree=$(factory_worktree") { print NR; exit }' "$HERE/factory.sh")
+		[ -n "$line_take" ] && [ -n "$line_ask" ] && [ "$line_take" -lt "$line_ask" ] || {
+			printf '            in %s: take at %s, ask at %s -- the claim must precede the ask.\n' \
+				"$arm" "${line_take:-never}" "${line_ask:-never}" >&2
+			return 1
+		}
+	done
+	[ "$(grep -c 'factory_tree_claim_release$' "$HERE/factory.sh")" = 2 ] || {
+		printf '            %s bare release calls at call sites, not the two beside the dispatches.\n' \
+			"$(grep -c 'factory_tree_claim_release$' "$HERE/factory.sh")" >&2
+		return 1
+	}
+}
+proc_leg 'the take precedes the ask at both arms' 'claim before factory_worktree in both functions; release beside both calls' tclaim_leg_order
+
+# CONTROL, clause one of the live test: replace the guard with the deadline test ALONE. The planted
+# holder has a dead pid and a fresh deadline -- shipped must take it (a SIGKILLed tick retired by
+# time), the mutant must refuse it. If the shipped answer were also 1 here, the dead-pid leg above
+# was resting on something other than the pid clause, and the guard never had the liveness half
+# these legs credit it with.
+tclaim_ctl_live() {
+	local d=$proc_work/tree-claim/ctl-live rc
+	tclaim_mutate_replace 'if [ "$d" -gt "$now" ] && kill -0 "$p" 2>/dev/null; then' \
+		'	if [ "$d" -gt "$now" ]; then # MUTANT-421 pid clause dropped' || return 1
+	d=$proc_work/tree-claim/ctl-live
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' 999999 600 || return 1
+	tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d/run" unclaimed:9 issue-421leg >/dev/null 2>&1
+	rc=$?
+	[ $rc = 0 ] || { printf '            shipped refused a dead-pid claim (rc %s): the leg above measures\n' "$rc" >&2
+		printf '            a fixture that no longer exists.\n' >&2; return 1; }
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' 999999 600 || return 1
+	FACTORY_RUN="$d/run" FACTORY_TREES="$tclaim_dir/trees" FACTORY_LOG="$tclaim_dir/log" \
+		FACTORY_LEDGER="$d/ledger" bash -c \
+		'source "$1" >/dev/null 2>&1 || exit 97; factory_tree_claim_take "$2" "$3"' \
+		bash "$proc_dir/common.sh" unclaimed:9 issue-421leg >/dev/null 2>&1
+	rc=$?
+	[ $rc = 1 ] || { printf '            the mutant answered %s, not 1: with the pid clause gone a DEAD\n' "$rc" >&2
+		printf '            holder still blocks forever -- so the shipped refusal was never using it.\n' >&2
+		return 1; }
+	return 0
+}
+proc_leg 'control: kill -0 is the live half' 'same dead-pid claim: shipped takes it, the mutant refuses' tclaim_ctl_live
+
+# CONTROL, clause two: the pid test ALONE. The planted holder is this live shell with a PAST
+# deadline -- shipped must take it (that is what retires a claim whose writer was SIGKILLed
+# mid-line), the mutant must refuse it. If the mutant also takes, the deadline was never enforced,
+# and a killed tick would hold its tree only until pid reuse happened to lie the other way.
+tclaim_ctl_fresh() {
+	local d=$proc_work/tree-claim/ctl-fresh rc
+	tclaim_mutate_replace 'if [ "$d" -gt "$now" ] && kill -0 "$p" 2>/dev/null; then' \
+		'	if kill -0 "$p" 2>/dev/null; then # MUTANT-421 deadline clause dropped' || return 1
+	d=$proc_work/tree-claim/ctl-fresh
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' "$$" -10 || return 1
+	tclaim_shipped "$d" "$HERE/common.sh" factory_tree_claim_take "$d/run" unclaimed:9 issue-421leg >/dev/null 2>&1
+	rc=$?
+	[ $rc = 0 ] || { printf '            shipped refused an expired live claim (rc %s): expiry is already\n' "$rc" >&2
+		printf '            not the whole test this leg pair claims.\n' >&2; return 1; }
+	tclaim_plant "$d/run" issue-421leg 'ghost:1' "$$" -10 || return 1
+	FACTORY_RUN="$d/run" FACTORY_TREES="$tclaim_dir/trees" FACTORY_LOG="$tclaim_dir/log" \
+		FACTORY_LEDGER="$d/ledger" bash -c \
+		'source "$1" >/dev/null 2>&1 || exit 97; factory_tree_claim_take "$2" "$3"' \
+		bash "$proc_dir/common.sh" unclaimed:9 issue-421leg >/dev/null 2>&1
+	rc=$?
+	[ $rc = 1 ] || { printf '            the mutant answered %s, not 1: with the deadline gone, expiry\n' "$rc" >&2
+		printf '            is not enforced and the shipped leg was replaced for another reason.\n' >&2
+		return 1; }
+	return 0
+}
+proc_leg 'control: the deadline is the other half' 'same expired-live claim: shipped takes it, the mutant refuses' tclaim_ctl_fresh
+
 # The tally names the world it was counted in, because it is not one number everywhere. H-0045
 # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
 # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

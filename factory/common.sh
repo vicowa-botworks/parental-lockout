@@ -5369,3 +5369,114 @@ factory_delivery_after_failure() {
 # number moves by six; neither decision log cites the constant by line, so the move costs nothing, and
 # the review that found the finding was written against the old head in any case.
 FACTORY_MCP_FENCE='{"policies":[{"action":"mcp.use","resource":"*","effect":"deny"}]}'
+
+# The tree claim: a thing on disk, held for the duration of an activation (#421, H-0339).
+#
+# A tick used to claim a tree only by journalling `TICK-START <unit> tree=<path>`, and a claim that
+# lives in a log line can only be read by something that already decided to look. Measured 16 Nov:
+# `TICK-START conflict:405 tree=/home/rodney/prj/wt/issue-341` at 07:51:35Z, a second agent's
+# checkpoint in that same tree at 07:53:51Z -- two minutes sixteen seconds later -- and 8m05s of
+# two writers on one resolution, both believing they owned it (`MERGE_HEAD` present, `UU
+# factory/DECISIONS.md`). The tree read that handed it out was TRUE when it was taken; the defect
+# is that a reading with the lifetime of one line answers for an instant, not for a merge. The
+# direction that hurts is the second writer touching the index: `git merge --abort` or `git stash`
+# in a tree another unit left mid-merge is the irreversible class #328 priced -- `git stash`
+# refuses unmerged index entries, so the quarantine cannot rescue it.
+#
+# So the activation now writes a claim file (`$FACTORY_RUN/claim/<tree-slug>`, one line: unit,
+# branch, tree, the supervisor's pid, and an absolute deadline) before it asks `factory_worktree`
+# for the tree, and a second activation refuses while a foreign claim is live: fresh deadline AND
+# living pid. The deadline is `FACTORY_TREE_CLAIM_TIMEOUT`, defaulting to the tick ceiling plus the
+# kill-after, because that is exactly the window in which a claimant can still be writing; a tick
+# SIGKILLed mid-line leaves its claim, and the deadline -- not a reader's guess about pid reuse --
+# is what retires it. The pid check only ever narrows toward `busy`: `kill -0` answers alive for a
+# process it lacks permission to signal, which is the safe direction for the same reason #1748
+# resolves the enforcement lock toward locking the child out.
+#
+# The release is not planted in the dispatch arms on purpose: both activations return from many
+# arms (the conflict arm had six exits when this was written), and a release that lives in the
+# arms is a release an added `return` forgets. The unit loop releases after the function returns
+# (`factory_tree_claim_release`, no arguments) -- the dispatch is synchronous, so the claim holds
+# for exactly the pass, and a newly-added early return cannot orphan one.
+#
+# This is the on-disk twin of `factory_worktree_busy` above: that one answers "may I remove this
+# tree" from the journal; this one answers "may I write in this tree" from a file a session can
+# `cat` without sourcing anything. Neither replaces the other, and the journal retention contract
+# in `docs/factory.md` governs only that one, because a rotated journal strands its claim -- this
+# one is read from `run/claim/`, which no rotation shape touches.
+#
+# usage: factory_tree_claim_take UNIT BRANCH
+# stdout: nothing; state is the file and $FACTORY_TREE_CLAIM_HELD.
+# stderr: on 1 and 2, the refusing sentence -- the caller folds it into its own journal line, the
+#         same way the `no worktree for <branch> ::` arm folds `factory_worktree`'s reason (#351).
+# exit:   0 the claim is ours (a stale or dead claim was replaced, ours was renewed)
+#         1 a live claim names someone else; nothing was written
+#         2 cannot tell -- the claim is unreadable, malformed, or unwritable. Never treated as
+#           free: a guard whose read failed must not read as a pass (#232's thesis, #361's arms).
+FACTORY_TREE_CLAIM_HELD=''
+factory_tree_claim_take() {
+	local unit=$1 branch=$2 file dir line='' u='' p='' d='' now deadline budget
+	FACTORY_TREE_CLAIM_HELD=''
+	if [ -z "$unit" ] || [ -z "$branch" ]; then
+		printf 'tree claim refused: needs a unit and a branch, got %s/%s\n' "${unit:-nothing}" "${branch:-nothing}" >&2
+		return 2
+	fi
+	file="$FACTORY_RUN/claim/$(factory_slug "$branch")"
+	dir=${file%/*}
+	now=$(date +%s)
+	budget=${FACTORY_TREE_CLAIM_TIMEOUT:-$((FACTORY_TICK_TIMEOUT + FACTORY_TICK_KILL_AFTER))}
+	deadline=$((now + budget))
+	if [ ! -d "$dir" ] && ! mkdir -p -- "$dir" 2>/dev/null; then
+		printf 'tree claim check failed: %s is not a directory mkdir can create, so nobody can be ruled out\n' "$dir" >&2
+		return 2
+	fi
+	if [ -f "$file" ] && ! line=$(cat -- "$file" 2>&1); then
+		printf 'tree claim check failed: %s exists but cannot be read (%s)\n' "$file" "$(printf '%s' "$line" | tr '\n\r' '  ' | cut -c1-120)" >&2
+		return 2
+	fi
+	if [ -n "$line" ]; then
+		u=${line#*unit=}; u=${u%% *}
+		p=${line#*pid=}; p=${p%% *}
+		d=${line#*deadline=}; d=${d%% *}
+		if [ -z "$u" ] || [ -z "$p" ] || [ -z "$d" ] || ! printf '%s' "$d" | grep -q '^[0-9][0-9]*$'; then
+			printf 'tree claim check failed: %s is not a claim line, so nobody can be ruled out\n' "$file" >&2
+			return 2
+		fi
+		if [ "$d" -gt "$now" ] && kill -0 "$p" 2>/dev/null; then
+			if [ "$u" != "$unit" ]; then
+				printf 'tree claimed by %s (pid %s, %ss left on its claim until %s) -- refusing two writers on one tree\n' \
+					"$u" "$p" "$((d - now))" "$d" >&2
+				return 1
+			fi
+		fi
+	fi
+	# Same-directory rename, so the claim is never observable half-written; a dotfile so that a
+	# killed writer's orphan cannot be mistaken for a claim by anything reading this directory.
+	if ! printf 'unit=%s branch=%s tree=%s pid=%s deadline=%s taken=%s\n' \
+		"$unit" "$branch" "$FACTORY_TREES/$(factory_slug "$branch")" "$$" "$deadline" \
+		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$file.tmp.$$" 2>/dev/null ||
+		! mv -f -- "$file.tmp.$$" "$file" 2>/dev/null; then
+		rm -f -- "$file.tmp.$$" 2>/dev/null
+		printf 'tree claim refused: %s could not be written, and dispatching without a claim is how #421 happened\n' "$file" >&2
+		return 2
+	fi
+	FACTORY_TREE_CLAIM_HELD=$file
+	log_event "TREE-CLAIMED $unit tree=$FACTORY_TREES/$(factory_slug "$branch") pid=$$ deadline=$deadline"
+	return 0
+}
+
+# Give back whatever THIS shell's take last wrote. Argument-free by design: the branch a tick
+# worked may have been resolved inside the tick (the conflict class reads `head.ref` from the
+# api), so the loop cannot name what it never saw; the held path is the fact.
+# exit: always 0 -- a release is teardown; a failure is journalled, not added to the unit's verdict.
+factory_tree_claim_release() {
+	local file=${FACTORY_TREE_CLAIM_HELD:-}
+	FACTORY_TREE_CLAIM_HELD=''
+	[ -n "$file" ] || return 0
+	if rm -f -- "$file" 2>/dev/null; then
+		log_event "TREE-RELEASED file=$(basename -- "$file")"
+	else
+		log_event "TREE-RELEASE-FAILED $file rm refused; its deadline retires it"
+	fi
+	return 0
+}

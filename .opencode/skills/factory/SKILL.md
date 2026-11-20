@@ -600,7 +600,14 @@ catches.
 - `git checkout <file>` / `git restore` to undo a probe -- it reverts to HEAD and takes the whole
   uncommitted change with it. Keep a `/tmp` backup and restore with `cp`, taken **after** the fix.
 - Committing `plock`. `git ls-files | grep -x plock` must print nothing before any `git add -A`.
-- `git add -A` over a tree you have not looked at: `git status --short` first.
+- `git add -A` over a tree you have not looked at: `git status --short` first. And the look that
+  precedes the *first write of a unit-sized change*, not just the add: a `git status` taken before a
+  45-minute merge cannot see a writer that arrives after it, and two writers on one resolution is
+  #421 (8m05s of them on `wt/issue-341`). Read the tree's claim before you begin -- the supervisor
+  holds one for the whole tick at `$FACTORY_RUN/claim/<branch-slug>`, one line naming unit, pid and
+  deadline -- and when your own `$FACTORY_TICK_UNIT` is not the unit it names, stop, say so, and
+  let the claim's holder finish. A claim whose pid is dead or whose `deadline` is past is retired
+  by time, not by your judgement, and may be overwritten.
 - A `.gitignore` rule offered as the fix for a tracked binary -- an ignore does not untrack a file.
 - Editing `scripts/mutations/*.json` patterns to make a mutant match again. The mutant retired
   because the code changed; fix the anchor, and say so in the PR body.
