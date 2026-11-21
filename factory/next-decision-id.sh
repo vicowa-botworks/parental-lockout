@@ -345,22 +345,34 @@ next=$(fmt_id "$((ceiling + 1))")
 # travels in the journalled line, and a STEPPED-OVER line says it on stderr). A claim whose branch
 # exists nowhere is expired, because the entry it would have committed was never written:
 # issue-365 earned `H-0355`, died at the tick ceiling, and no branch ever followed. A claim of THIS
-# unit keeps its own id, so #320's re-read after writing an entry still answers the number earned.
+# unit keeps its own id, so #320's re-read after writing an entry still answers the number earned --
+# and never regresses below it: the floor is the unit's own lowest journalled id above the ceiling,
+# held whether or not its branch still exists, because a unit that was ANSWERED an id once must not
+# be handed a lower one by a re-read (the review round's probe: the claimant it stepped over died,
+# and the walk wanted to hand `u:B` back the dead `u:A`'s id).
 # Failure-blind and offline like every other arm: an unreadable journal answers with no claims, and
 # the merge stays the arbiter of what a local read cannot see.
 claims_dir=${FACTORY_LOG:-$root/factory/log}
 claims_note=''
 
 claim_branch_alive() { # -> 0 when a journalled claim's branch exists as a ref here; a claim lives no longer than its branch
+	local claim_remote
 	case ${1:-} in
 	'' | unknown | HEAD) return 1 ;;
 	esac
 	git -C "$root" rev-parse -q --verify "refs/heads/$1" >/dev/null 2>&1 && return 0
-	git -C "$root" rev-parse -q --verify "refs/remotes/origin/$1" >/dev/null 2>&1
+	# every remote, not just origin: a fleet machine that carries a sibling's branch under another
+	# remote is a ref that EXISTS here, and the review round measured that origin-only liveness
+	# re-opens the #442 window on exactly that shape (#442 review, LOW)
+	while read -r claim_remote; do
+		git -C "$root" rev-parse -q --verify "refs/remotes/$claim_remote/$1" >/dev/null 2>&1 && return 0
+	done < <(git -C "$root" for-each-ref --format='%(refname)' refs/remotes 2>/dev/null |
+		cut -d/ -f3 | sort -u)
+	return 1
 }
 
 claim_scan() { # steps `next` over live journal claims; records the trail in claims_note; never fails the answer
-	local claims_map claim_n claim_row claim_id claim_unit claim_branch claim_ts
+	local claims_map claim_n claim_row claim_id claim_unit claim_branch claim_ts claim_floor
 	[ -r "$claims_dir/supervisor.log" ] || return 0
 	claims_map=$(awk -v want="$prefix" '
 		$2 == "DECISION-ID" && $4 ~ /^unit=/ && $5 ~ /^branch=/ && substr($3, 1, 1) == want {
@@ -370,17 +382,31 @@ claim_scan() { # steps `next` over live journal claims; records the trail in cla
 		}
 		END {
 			for (claim_scan_id in last_u)
-				printf "%s\t%s\t%s\t%s\n", claim_scan_id, last_u[claim_scan_id], \
+				printf "%s\036%s\036%s\036%s\n", claim_scan_id, last_u[claim_scan_id], \
 					last_b[claim_scan_id], last_t[claim_scan_id]
 		}
 	' "$claims_dir/supervisor.log" 2>/dev/null) || claims_map=''
 	[ -n "$claims_map" ] || return 0
+	# the floor: this unit's own LOWEST journalled id above the ceiling. Tab is IFS whitespace, so
+	# the map travels on \036 -- a unit-separator is not one, and an empty `unit=`/`branch=` field
+	# keeps its seat instead of shifting the row left (#442 review, LOW: a shifted row mis-read a
+	# live claim's timestamp as its branch).
+	claim_floor=''
+	if [ -n "${FACTORY_TICK_UNIT-}" ]; then
+		claim_floor=$(printf '%s\n' "$claims_map" | awk -F'\036' -v me="$FACTORY_TICK_UNIT" -v ceil="$ceiling" '
+			$2 == me {
+				n = substr($1, 3) + 0
+				if (n > ceil && (floor == 0 || n < floor)) floor = n
+			}
+			END { if (floor) printf "%d\n", floor }
+		') || claim_floor=''
+	fi
 	claim_n=$((ceiling + 1))
 	while :; do
 		claim_id=$(fmt_id "$claim_n")
-		claim_row=$(printf '%s\n' "$claims_map" | awk -F'\t' -v id="$claim_id" '$1 == id { print; exit }')
+		claim_row=$(printf '%s\n' "$claims_map" | awk -F'\036' -v id="$claim_id" '$1 == id { print; exit }')
 		[ -n "$claim_row" ] || break
-		IFS=$'\t' read -r claim_id claim_unit claim_branch claim_ts <<<"$claim_row"
+		IFS=$'\036' read -r claim_id claim_unit claim_branch claim_ts <<<"$claim_row"
 		if [ "$claim_unit" = "${FACTORY_TICK_UNIT-}" ]; then
 			break
 		fi
@@ -394,6 +420,12 @@ claim_scan() { # steps `next` over live journal claims; records the trail in cla
 			"$claim_id" "$claim_ts" "$claim_unit" "$claim_branch" >&2
 		claim_n=$((claim_n + 1))
 	done
+	# Idempotence has a floor as well as a key: a walk that breaks below this unit's own newest
+	# claim -- because the claimant it once stepped over expired in between -- must not hand back
+	# the dead unit's id. #320's re-read answers the number earned, not the number freed.
+	if [ -n "$claim_floor" ] && [ "$claim_n" -lt "$claim_floor" ]; then
+		claim_n=$claim_floor
+	fi
 	next=$(fmt_id "$claim_n")
 }
 
