@@ -3717,6 +3717,37 @@ factory_quarantine_after_tick() {
 # two can never disagree about what "carried" means.
 #
 # usage: factory_decision_headings TREE
+# The filed directory that belongs to a monolith path: DECISIONS.md has DECISIONS, and
+# factory/DECISIONS.md has factory/DECISIONS. The two spellings are one ledger -- check-decisions.py
+# reads their union (H-0263) -- so every reader of one must read the other too, or a filed heading
+# no provenance pass ever held is a hand-numbered id that passes the #345 check it exists to fail.
+decision_dir_of() {
+	# `%/DECISIONS.md` is the wrong verb for the root name: it strips a SUFFIX only after a `/`,
+	# so DECISIONS.md itself would answer `DECISIONS.md/DECISIONS` -- a path that exists nowhere,
+	# which every existence test then reads as "no filed half", silently. A leg in
+	# `factory/selftest.d/464-provenance-filed.sh` plants exactly this slip back (the suffix-strip
+	# spelling) and demands the filed UNEARNED go away, so the ok here provably moves with the pair.
+	case $1 in
+	DECISIONS.md) printf 'DECISIONS\n' ;;
+	*/DECISIONS.md) printf '%s/DECISIONS\n' "${1%/DECISIONS.md}" ;;
+	*) printf '%s\n' "$1" ;;
+	esac
+}
+
+# The ids a filed directory carries in one ref, read from the FILENAMES -- the rule H-0263 made:
+# "the filename id and the heading id are one claim", so the inventory reads names and the gate is
+# what refuses a body that disagrees with its name. `*.md` at the top level only, the one layout
+# that reader takes; a subdirectory inside DECISIONS/ is a layout it refuses and this reader must
+# not silently disagree. A ref with no directory answers empty, which is every repository until
+# phase 3 files the first entry.
+#
+# usage: decision_dir_ids REF DIR TREE  (REF may be HEAD, origin/main, ...)
+decision_dir_ids() {
+	git -C "$3" ls-tree -r --name-only "$1" -- "$2" 2>/dev/null |
+		sed -n 's|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|\1|p'
+	return 0
+}
+
 factory_decision_headings() {
 	local tree=$1 rel
 	# The quoted spelling is not style: the selftest's MUTANT-345 anchors the unquoted `for rel in
@@ -3727,6 +3758,20 @@ factory_decision_headings() {
 			git -C "$tree" show "HEAD:$rel" 2>/dev/null || true
 			if [ -f "$tree/$rel" ]; then cat -- "$tree/$rel" 2>/dev/null || true; fi
 		} | sed -n "s|^## \\([DH]-[0-9][0-9][0-9][0-9]\\).*|$rel \\1|p"
+		# The filed half of the pair (#464), keyed by the DIRECTORY so the end-of-tick comparison
+		# can ask the baseline about it by the same name -- and read committed-plus-uncommitted
+		# like the monolith beside it, because an entry written and not committed when the unit
+		# was handed the tree is INHERITED, and an inventory that misses inherited ids re-creates
+		# the #427 alarm one tick later.
+		local d
+		d=$(decision_dir_of "$rel")
+		{
+			decision_dir_ids HEAD "$d" "$tree"
+			if [ -d "$tree/$d" ]; then
+				find "$tree/$d" -maxdepth 1 -type f -name '*.md' 2>/dev/null |
+					sed -n 's|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|\1|p'
+			fi
+		} | sed "s|^|$d |"
 	done | sort -u
 	return 0
 }
@@ -3856,17 +3901,78 @@ factory_decision_provenance() {
 		# The branch as the tick leaves it is committed plus uncommitted: a tick killed between
 		# writing an entry and committing it left a heading the next allocator must not hand out,
 		# and it is exactly the shape whose provenance nobody asked about.
+		#
+		# The filed half of the pair joins the read (#464): the same inventory that produces
+		# `held` also produces `entry_of`, the id-to-path map, so a verdict about a filed id
+		# carries the path that inventory saw. A dark directory arm would be the silent-miss
+		# shape -- a hand-numbered filed entry passing the check this pass exists to fail --
+		# and what holds the arm open is the pair of legs in `factory/selftest.d/464-provenance-
+		# filed.sh`: the positive one calls a hand-numbered filed entry UNEARNED, and its
+		# control plants `dir_of=` dark and demands the UNEARNED go away, so the ok provably
+		# moves with the arm. Absent directory, every line below is the shipped read.
+		local dir_of
+		dir_of=$(decision_dir_of "$rel")
+		# Cleared every iteration, not per-branch: `factory/DECISIONS` may exist while `DECISIONS`
+		# does not, and a map left over from the first iteration would answer `log=` paths for
+		# monolith ids in the other half's verdicts.
+		entry_of=''
 		held=$({
 			git -C "$tree" show "HEAD:$rel" 2>/dev/null || true
 			[ -f "$tree/$rel" ] && cat -- "$tree/$rel" 2>/dev/null || true
 		} | sed -n 's/^## \([DH]-[0-9][0-9][0-9][0-9]\).*/\1/p' | sort -u) || held=''
+		dir_present=0
+		if [ -d "$tree/$dir_of" ] || [ -n "$(git -C "$tree" ls-tree -d --name-only HEAD -- "$dir_of" 2>/dev/null)" ]; then
+			dir_present=1
+		fi
+		if [ "$dir_present" = 1 ]; then
+			entry_of=''
+			held=$({
+				printf '%s\n' "$held"
+				decision_dir_ids HEAD "$dir_of" "$tree"
+				if [ -d "$tree/$dir_of" ]; then
+					find "$tree/$dir_of" -maxdepth 1 -type f -name '*.md' 2>/dev/null |
+						sed -n 's|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|\1|p'
+				fi
+			} | grep -v '^$' | sort -u) || held=''
+			# id<TAB>path for every filed id held, so a verdict can name the FILE (#464): a
+			# provenance line that says `log=DECISIONS` for an id that landed in
+			# `DECISIONS/H-0410.md` names the drawer, not the folder. Duplicate-filed ids yield
+			# two rows and `entry_of` keeps the first; check-decisions.py calls that pair a
+			# `cross_log_problems` refusal anyway, so the pass only has to not lie -- and naming
+			# one true path is not a lie.
+			entry_of=$({
+				decision_dir_ids HEAD "$dir_of" "$tree" |
+					awk -v d="$dir_of" '{printf "%s\t%s/%s.md\n", $1, d, $1}'
+				if [ -d "$tree/$dir_of" ]; then
+					find "$tree/$dir_of" -maxdepth 1 -type f -name '*.md' 2>/dev/null |
+						sed -n "s|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|\1\t$dir_of/\1.md|p"
+				fi
+			} | sort -u -t "$(printf '\t')" -k1,1) || entry_of=''
+		fi
 		[ -n "$held" ] || continue
+		base=''
 		if ! base=$(git -C "$tree" show "origin/main:$rel" 2>/dev/null); then
+			# The monolith missing on trunk is the shipped refusal, and the filed half does NOT
+			# soften it: the monolith is the pair's existence anchor. A repo whose ledger exists
+			# on trunk only as a directory is the phase-3 end-state where this anchor fails as a
+			# matter of layout, not health, and this loop must change the same day that state
+			# lands on trunk -- the leg `monolith-dark-on-trunk` in
+			# `factory/selftest.d/464-provenance-filed.sh` is the tripwire planted for that day:
+			# it journals the UNCHECKED refusal it ships today, so the first filed-only trunk
+			# that reaches CI makes a loudly named suite ask the question instead of a silent
+			# pass reading every filed id as new.
 			bad="${bad:+$bad; }origin/main holds no readable $rel"
 			continue
 		fi
 		base=$(printf '%s\n' "$base" |
-			sed -n 's/^## \([DH]-[0-9][0-9][0-9][0-9]\).*/\1/p' | sort -u)
+			sed -n 's/^## \([DH]-[0-9][0-9][0-9][0-9]\).*/\1/p')
+		if [ "$dir_present" = 1 ]; then
+			base=$(printf '%s\n%s\n' "$base" \
+				"$(decision_dir_ids origin/main "$dir_of" "$tree")" |
+				grep -v '^$' | sort -u) || base=''
+		else
+			base=$(printf '%s\n' "$base" | sort -u)
+		fi
 		# New to the branch means new against the trunk it will merge into; an id `main` already
 		# carries is not this unit's claim to make and not this unit's to have journalled.
 		new=$(comm -23 <(printf '%s\n' "$held") <(printf '%s\n' "$base")) || new=''
@@ -3878,7 +3984,10 @@ factory_decision_provenance() {
 		# read is covered by the allocator's `PENDING` line, not by this one.
 		pre=''
 		if [ "$baseline" = tick-start ]; then
-			pre=$(awk -v r="$rel" '$1 == r {print $2}' "$snap" 2>/dev/null |
+			# Both halves of the pair: the snapshot writes the directory ids under the directory
+			# name, and a baseline that exempted only the monolith's ids would re-Alarm every
+			# filed entry the branch inherited -- the #427 noise, filed edition.
+			pre=$(awk -v r="$rel" -v d="$dir_of" '$1 == r || $1 == d {print $2}' "$snap" 2>/dev/null |
 				sort -u | tr '\n' ' ') || pre=''
 		fi
 		pre_new=''
@@ -3894,8 +4003,17 @@ factory_decision_provenance() {
 			fi
 			# Past here the id arrived DURING this tick and nothing journalled it. That is the one
 			# state `UNEARNED` was written to name (#345), and the one state worth this line.
+			# `log=` names the FILE the id lives in (#464) -- the monolith for an appended entry,
+			# `DECISIONS/H-0410.md` for a filed one; the path came from the same inventory that
+			# produced `held`, so the verdict and its coordinate cannot disagree.
 			case " $reported " in *" $id "*) continue ;; esac
-			log_event "DECISION-ID-UNEARNED $id (no allocation journalled for this unit) unit=$unit branch=$branch log=$rel baseline=$baseline"
+			idlog=$rel
+			if [ -n "$entry_of" ]; then
+				idpath=$(printf '%s\n' "$entry_of" |
+					awk -F'\t' -v i="$id" '$1 == i {print $2; exit}')
+				[ -n "$idpath" ] && idlog=$idpath
+			fi
+			log_event "DECISION-ID-UNEARNED $id (no allocation journalled for this unit) unit=$unit branch=$branch log=$idlog baseline=$baseline"
 			added="${added:+$added }$id"
 		done
 		# The inherited half, reported as ITSELF. One line per unit per log naming the count and the
@@ -3911,7 +4029,26 @@ factory_decision_provenance() {
 				nn=$((nn + 1))
 			done
 			if [ -n "$shown" ]; then
-				log_event "DECISION-ID-UNJOURNALABLE $nn unit=$unit branch=$branch log=$rel ids=$shown (on the branch at TICK-START; no allocation line could exist for them) baseline=$baseline"
+				# The inherited-half line names the half it is about (#464): filed ids get the
+				# directory, monolith ids the monolith, and a split batch gets `both`.
+				ulog=$rel
+				if [ -n "$entry_of" ]; then
+					filed_in_shown=0
+					mono_in_shown=0
+					for uid in $shown; do
+						if printf '%s\n' "$entry_of" | grep -q "^$uid$(printf '\t')"; then
+							filed_in_shown=1
+						else
+							mono_in_shown=1
+						fi
+					done
+					if [ "$filed_in_shown" = 1 ] && [ "$mono_in_shown" = 0 ]; then
+						ulog=$dir_of
+					elif [ "$filed_in_shown" = 1 ]; then
+						ulog="both:$rel+$dir_of"
+					fi
+				fi
+				log_event "DECISION-ID-UNJOURNALABLE $nn unit=$unit branch=$branch log=$ulog ids=$shown (on the branch at TICK-START; no allocation line could exist for them) baseline=$baseline"
 				factory_ledger_set "$unit" unjournalable-reported "${unj:+$unj }$shown"
 				unj="${unj:+$unj }$shown"
 			fi

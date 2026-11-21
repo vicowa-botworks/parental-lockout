@@ -28,7 +28,10 @@
 # still carries the id alone: the number is still the best answer, merely an unreserved one.
 #
 # What is never allocated. An id is printed only for a path that IS a decision log: named
-# DECISIONS.md, and a regular file in the working tree or a blob in HEAD. A union with no headings in
+# DECISIONS.md, and a regular file in the working tree or a blob in HEAD — or, since the filed layout
+# (#464), the filed directory `DECISIONS` / `factory/DECISIONS` (or the template spelling
+# `DECISIONS/<id>.md`) that exists as a directory in the worktree or a tree in HEAD, whose union is
+# answered for together with its paired monolith because the two layouts are one ledger. A union with no headings in
 # it is not an empty log, it is a wrong path, and answering it prints <prefix>-0001 -- the most-cited
 # number in either log, so a typo would be answered with a guaranteed collision (issue #253, measured:
 # `--prefix H factory/DECISION.md` printed H-0001 and exited 0). Existence is not the test, because
@@ -232,14 +235,64 @@ esac
 # `s,^log_is_here ||,: log_is_here ||,`); a name test written in front of the function is therefore
 # invisible to every plant the suite has, and the leg that pins it would be an ok nothing can falsify.
 log_is_here() { # -> 0 when the named path IS a decision log; sets $why to the reason it is not
-	why=''
+	#
+	# The filed layout (#464, one file per entry under `DECISIONS/`) makes the log a DIRECTORY, so
+	# three names are logs now, not one: the monolith `DECISIONS.md`, the filed directory
+	# `DECISIONS`, and `DECISIONS/<id>.md` -- the last because the layout is advertised to sessions
+	# in that spelling (`H-0263`: `factory/DECISIONS/H-0219.md`) and the id being reserved is not
+	# yet a filename, so `<id>` stands for the number about to be taken. A concrete entry name
+	# (`DECISIONS/H-0042.md`) is refused with the sentence that sends the caller to the directory:
+	# the allocator numbers new entries, it does not re-number filed ones. `log_kind` says which
+	# shape was accepted and `filed_rel` names the directory either filed spelling normalizes to;
+	# a monolith call sets both too, because the union below answers for the PAIR whichever shape
+	# asked. (`log_kind` is initialized at the call site as well, so the control that neuters this
+	# call -- `: log_is_here ||`, which skips the classifier too -- still walks the monolith union
+	# and answers the collision the leg claims, instead of dying on an unset variable.)
 	case ${rel##*/} in
 	DECISIONS.md) ;;
+	DECISIONS)
+		log_kind=filed
+		;;
+	'<id>.md')
+		case $rel in
+		DECISIONS/'<id>.md' | */DECISIONS/'<id>.md') log_kind=filed ;;
+		*)
+			why="that is not a decision log's name -- this repository keeps its ids in DECISIONS.md, factory/DECISIONS.md, and the filed directories DECISIONS/ and factory/DECISIONS/, and reads nothing else"
+			return 1
+			;;
+		esac
+		;;
+	[DH]-[0-9][0-9][0-9][0-9].md)
+		case $rel in
+		*/DECISIONS/*)
+			why="that names one FILED entry, not a log -- the allocator numbers NEW entries; ask for the directory ${rel%/*} instead and it answers the id and the path to write"
+			return 1
+			;;
+		esac
+		why="that is not a decision log's name -- this repository keeps its ids in DECISIONS.md, factory/DECISIONS.md, and the filed directories DECISIONS/ and factory/DECISIONS/, and reads nothing else"
+		return 1
+		;;
 	*)
-		why="that is not a decision log's name -- this repository keeps its ids in DECISIONS.md and factory/DECISIONS.md and reads nothing else"
+		why="that is not a decision log's name -- this repository keeps its ids in DECISIONS.md, factory/DECISIONS.md, and the filed directories DECISIONS/ and factory/DECISIONS/, and reads nothing else"
 		return 1
 		;;
 	esac
+	if [ "$log_kind" = filed ]; then
+		case ${rel##*/} in
+		DECISIONS) filed_rel=$rel ;;
+		*) filed_rel=${rel%/<id>.md} ;;
+		esac
+		# The same existence rule as the monolith, read of both halves: the directory in the
+		# worktree or the tree HEAD holds at that path. A filed layout is created by `git mv`ing
+		# entries in, so asking for a directory that was never made is the wrong-path shape the
+		# guard exists to refuse -- an empty union answers with the log's first id.
+		head_kind=$(git -C "$root" cat-file -t "HEAD:$filed_rel" 2>/dev/null || true)
+		if [ -d "$root/$filed_rel" ] || [ "$head_kind" = tree ]; then
+			return 0
+		fi
+		why="it is neither a directory in the working tree nor a tree in HEAD -- the filed layout arrives by git mv-ing entries into $filed_rel/, which creates it; asking for a directory nobody made is a wrong path, and a wrong path is a refusal, never a free log"
+		return 1
+	fi
 	# The type HEAD holds at that path: `blob` for a file, `tree` for a directory, empty for nothing.
 	# Comparing it is the whole second test -- the predicate this branch replaced asked only whether
 	# *anything* was there (`cat-file -e`), which a directory named DECISIONS.md satisfies. The suite's
@@ -251,8 +304,11 @@ log_is_here() { # -> 0 when the named path IS a decision log; sets $why to the r
 	why='it is neither a regular file in the working tree nor a blob in HEAD'
 	return 1
 }
+why=''
+log_kind=monolith
+filed_rel=''
 log_is_here ||
-	die "no decision log at $rel in $root: ${why:-it is not the decision log}. An empty union is a wrong path, not a free log: it answers with the first id of the range (D-0001 or H-0001), which every log this repository has already used. Name DECISIONS.md or factory/DECISIONS.md, or create the file first."
+	die "no decision log at $rel in $root: ${why:-it is not the decision log}. An empty union is a wrong path, not a free log: it answers with the first id of the range (D-0001 or H-0001), which every log this repository has already used. Name DECISIONS.md or factory/DECISIONS.md, or a filed directory DECISIONS/ or factory/DECISIONS/ once it exists, or create the file first."
 
 # The file's name is the normal selector. If it has no headings yet -- a fresh harness adoption -- D is
 # the product default; H is only inferred from factory/DECISIONS.md rather than from a prefix found in
@@ -261,12 +317,52 @@ log_is_here ||
 # `set -euo pipefail` a missing file makes `sed` exit 2, a command-substitution assignment inherits
 # that status, and `set -e` ends the script there -- no id, and no word on either stream. A caller
 # reduced to "the allocator is broken" goes back to numbering by eye, which is the defect #253 is about.
+# The pair the union answers for (#464). The two layouts are one ledger spelled two ways --
+# check-decisions.py reads their union -- so EVERY call counts both: a monolith call also counts a
+# filed directory beside it, and a filed call also counts its paired monolith. A call that counted
+# only the shape it was asked for would hand the monolith's ceiling and the directory's ceiling out
+# as separate answers, which is two units sharing one id with two clean logs -- the exact #345
+# collision re-opened through the layout door. Computed once, here, so the W and R reads below
+# cover the same two paths for every shape of call.
+if [ "$log_kind" = filed ]; then
+	filed_pair=$filed_rel
+	# `${filed_rel%/DECISIONS}/DECISIONS.md` is the wrong verb for the root name -- the suffix
+	# needs a slash before it, so a bare `DECISIONS` would answer `DECISIONS/DECISIONS.md`, a
+	# path that exists nowhere, and the monolith half of the pair would read empty. The root is
+	# spelled out instead.
+	case $filed_rel in
+	DECISIONS) mono_pair=DECISIONS.md ;;
+	*) mono_pair=${filed_rel%/DECISIONS}/DECISIONS.md ;;
+	esac
+	mono_target=$root/$mono_pair
+else
+	mono_pair=$rel
+	mono_target=$target
+	case $rel in
+	*/DECISIONS.md) filed_pair=${rel%/DECISIONS.md}/DECISIONS ;;
+	*) filed_pair=DECISIONS ;;
+	esac
+fi
+
 if [ -z "$prefix" ]; then
 	case "$rel" in
 	factory/DECISIONS.md) prefix=H ;;
+	factory/DECISIONS | factory/DECISIONS/'<id>.md') prefix=H ;;
 	*) prefix=$(sed -n 's/^## \([DH]\)-[0-9][0-9][0-9][0-9].*/\1/p' "$target" 2>/dev/null |
 		head -n 1 || true) ;;
 	esac
+	# A filed root `DECISIONS` directory has no heading for the sed to find (and a template-spelling
+	# call names a file that does not exist yet), so the prefix comes from the ids already filed
+	# there -- the same read the union makes -- and an empty directory keeps D, the root default.
+	if [ -z "$prefix" ] && [ "$log_kind" = filed ]; then
+		prefix=$(
+			{
+				find "$root/$filed_pair" -maxdepth 1 -type f -name '*.md' 2>/dev/null
+				git -C "$root" ls-tree -r --name-only HEAD -- "$filed_pair" 2>/dev/null
+			} | sed -n 's|.*/\([DH]\)-[0-9][0-9][0-9][0-9]\.md$|\1|p' | head -n 1 ||
+				true
+		)
+	fi
 	[ -n "$prefix" ] || prefix=D
 fi
 
@@ -288,7 +384,16 @@ union=$(
 		# under `pipefail` a pipeline hands its status to the assignment, so a missing log ended the
 		# script before any message (measured on `91d992d`, the same fixture without `--prefix`: status
 		# 2, stdout and stderr both empty).
-		if [ -f "$target" ]; then sed 's/^/W /' -- "$target"; fi
+		if [ -f "$mono_target" ]; then sed 's/^/W /' -- "$mono_target"; fi
+
+		# The filed side of the pair (#464): one heading line per filed entry, synthesized from the
+		# FILENAME, which H-0263 made the rule -- "the filename id and the heading id are one
+		# claim". Filenames, not file contents, because the union's job is the ceiling, and the
+		# gate is what enforces that a filed file's heading agrees with its name.
+		if [ -d "$root/$filed_pair" ]; then
+			find "$root/$filed_pair" -maxdepth 1 -type f -name '*.md' 2>/dev/null |
+				sed -n 's|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|W ## \1|p'
+		fi
 
 		# HEAD first, then every branch. A remote-tracking ref may name a commit the local
 		# checkout cannot open (a shallow fetch, for example); the read below is allowed to
@@ -298,7 +403,11 @@ union=$(
 			printf 'HEAD\n'
 			git -C "$root" for-each-ref --format='%(refname)' refs/heads refs/remotes 2>/dev/null
 		} | sort -u | while IFS= read -r ref; do
-			git -C "$root" show "${ref}^{commit}:$rel" 2>/dev/null | sed 's/^/R /' || true
+			git -C "$root" show "${ref}^{commit}:$mono_pair" 2>/dev/null | sed 's/^/R /' || true
+			# The filed side of the pair, per ref: a sibling branch that filed entries is a
+			# ceiling this clone must see, same as a sibling that appended a heading.
+			git -C "$root" ls-tree -r --name-only "${ref}^{commit}" -- "$filed_pair" 2>/dev/null |
+				sed -n 's|.*/\([DH]-[0-9][0-9][0-9][0-9]\)\.md$|R ## \1|p' || true
 		done
 	} | awk -v want="$prefix" '
 	{
@@ -400,6 +509,18 @@ claim_scan() { # steps `next` over live journal claims; records the trail in cla
 # claim_scan ends 0 by construction -- it is failure-blind like every other arm -- so it needs no
 # `|| :` guard, and the trail it records must be set in this shell, beside the answer it describes.
 claim_scan # the call is the read: the journal is asked before the answer is handed out
+
+# Which file the answer is to be written into (#464). A monolith call answers with the monolith --
+# phase 3 is what moves new entries, not this line -- and a filed call answers with the concrete
+# per-entry path the id names, because the caller asked in a spelling (`<id>` in the name) that
+# cannot be written until the id exists. Printed on stderr beside the answer, and journalled as
+# `path=`: provenance that names the LOG but not the FILE a filed entry landed in is the half of
+# the answer the filed layout exists to make checkable.
+created=$mono_pair
+if [ "$log_kind" = filed ]; then
+	created=$filed_pair/$next.md
+fi
+printf 'next-decision-id: CREATE %s -- the entry this answer reserves is written there\n' "$created" >&2
 
 # Where the ceiling came from (issue #320). `work > refs` holds in exactly one window: the highest
 # heading in the repository is the one the caller is writing, so no ref carries it and the file being
@@ -642,9 +763,9 @@ if [ -n "${FACTORY_TICK_UNIT:-}" ] && [ -n "${FACTORY_LOG:-}" ]; then
 	# read in common.sh and this command's own claim scan -- key on the positional fields.
 	jrn_note=''
 	[ -z "$claims_note" ] || jrn_note=" ($claims_note)"
-	if printf '%s DECISION-ID %s unit=%s branch=%s (allocator, %s, %s)%s\n' \
+	if printf '%s DECISION-ID %s unit=%s branch=%s (allocator, %s, path=%s, %s)%s\n' \
 		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$next" "$FACTORY_TICK_UNIT" \
-		"${jrn_branch:-unknown}" "$rel" "$jrn_read" "$jrn_note" \
+		"${jrn_branch:-unknown}" "$rel" "$created" "$jrn_read" "$jrn_note" \
 		>>"$FACTORY_LOG/supervisor.log" 2>/dev/null; then
 		printf 'next-decision-id: journalled DECISION-ID %s (%s)\n' "$next" "$jrn_read" >&2
 	else

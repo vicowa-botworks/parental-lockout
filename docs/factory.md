@@ -1603,7 +1603,7 @@ answer is one above the highest id of the selected prefix anywhere in that union
 ceiling are closed forever: a retired or renumbered id remains the thing a historical citation means,
 so "first free" is not "smallest missing number".
 
-It answers only for the decision log itself. The named path has to be named `DECISIONS.md` and be a
+It answers only for a decision log. The named path had to be named `DECISIONS.md` and be a
 regular file in the working tree or a blob in `HEAD`, because a union with no headings in it has
 exactly one answer available -- `<prefix>-0001`, the first heading both logs have carried since entry
 one -- so an empty union is a mistyped path, and answering it is the collision this command exists to
@@ -1636,11 +1636,11 @@ paragraph you are reading, so it is what a session has open at the moment it rea
 That hole is worse than the typo above, not merely different: the refusal `c5aa1eb` ships tells the
 caller *your path is wrong*, so a session handed `H-0001` for `docs/factory.md` reads it as "my log was
 read" and writes a duplicate heading -- the silent collision, where an error message would have been
-visible. The guard now asks whether the path *is* the log: the basename must be `DECISIONS.md`, and
-what is behind it must be a regular file or a blob in `HEAD`. A guide, a README, a directory, and a
-directory named `DECISIONS.md` are each refused and each is told why (`H-0076`); three more legs and two
-more controls join the six and two above, one plant per arm of the predicate, so neither test can be
-retired without a leg going red.
+visible. The guard asks whether the path *is* a log: the basename was `DECISIONS.md` alone until
+#464 opened the filed half of the pair -- `DECISIONS` and `factory/DECISIONS` as directories, with
+the `DECISIONS/<id>.md` template as their alias -- while a guide, a README, a plain directory and a
+directory named `DECISIONS.md` stay refused and told why (`H-0076`, widened by `H-0372`): one plant
+per arm of the predicate above and below it, so no arm can be retired without a leg going red.
 
 It reads the refs this machine already has and does not fetch, for the same reason #249's staleness
 verdict does not: a blocking network read ahead of a pass budget can park the loop (H-0013, H-0056).
@@ -1891,12 +1891,14 @@ rule that makes the split safe to move in batches. And a `*.md` filed *below* an
 refused by its path, because no id names a path segment and a file the reader skipped is an entry no
 rule ever ran over.
 
-Both forms stay valid until phase 3 completes, so **do not convert an entry by hand**: the allocator
-(`factory/next-decision-id.sh`) and every writer still append to a monolith, which makes a hand-filed
-entry a file nothing will produce again. What phase 1 does not do: emit files (that is phase 2), move
-the 318 entries that exist today, or retire either monolith -- deleting one is a class reserved to a
-human. The reading order is the monoliths first, then filed entries in filename order, and id
-monotonicity stays the allocator's job: the positional sequence rule is left inside a file, because a
+Both forms stay valid until phase 3 completes, so **do not convert an entry by hand**: the writers
+still append to a monolith (since #464 the allocator answers for the filed directory too, so a
+hand-filed entry would at least get its id honestly, but nothing that writes entries files them
+yet, and an id nothing appends is a file nothing will produce again). What phase 1 does not do:
+emit files (that is phase 2), move the 318 entries that exist today, or retire either monolith --
+deleting one is a class reserved to a human. The reading order is the monoliths first, then filed
+entries in filename order, and id monotonicity stays the allocator's job: the positional sequence
+rule is left inside a file, because a
 directory read in sorted order has no order a merge honours -- measured on a fixture where a back-filled
 lower id sits in the directory and the union reads clean at `4 entries across 4 log(s)`.
 
@@ -3083,3 +3085,38 @@ different ids and say whose was stepped over; one unit two reads keep their id; 
 never gets a ref stops being taken; the claim map is a read of the journal *file* -- planted
 well-formed lines claim and shapeless or foreign-prefix lines do not; and a control neuters the call
 and reproduces the collision verbatim, so the legs measure the mechanism and not the fixture.
+
+## The allocator and the provenance pass answer for the pair, not just the monolith (#464)
+
+#381 began filing entries as `DECISIONS/<id>.md` and `factory/DECISIONS/<id>.md` beside the two
+monoliths, and it moved the two readers that had to move with it — the gate and the rename. #464
+moves the two that were left behind, because a number and a verdict that count only the monolith
+quietly re-issue and re-alarm what a filed entry already claimed.
+
+The rule both halves obey: **an id is one namespace shared by two spellings.** The allocator now
+accepts `DECISIONS/` and `factory/DECISIONS/` (and the `DECISIONS/<id>.md` template) as the log
+they are — existence checked as a directory in the tree or a tree in `HEAD`, adoption arriving by
+`git mv` — and every union it reads is the PAIR: a filed `H-0005` is counted against the
+`factory/DECISIONS.md` call exactly as against the directory call, and a concrete entry path like
+`factory/DECISIONS/H-0005.md` is refused as naming one entry rather than a log, with the directory
+spelling named in the refusal. The journalled `DECISION-ID` line grew a `path=` token naming the
+file the answer reserves; it sits inside the trailing parentheses, because both readers of that
+line — the earned-set read in `factory/common.sh` and the allocator's own claim scan — key on the
+positional fields, and a leg in `factory/selftest.d/464-allocator-filed.sh` pins the writer and
+that reader at each other so the pair cannot drift apart between commits.
+
+The end-of-tick pass reads the same pair. A filed heading with no journalled allocation reports
+`DECISION-ID-UNEARNED` naming its own file (`log=DECISIONS/D-0009.md`); a journalled line earns
+its filed entry whether or not it carries the token, because journals are append-only history
+written by older code; trunk's filed entries are nobody's claim; the #427 TICK-START snapshot
+inventories filed ids under the directory key so inherited entries are exempted, not re-alarmed;
+and a heading written but not yet committed is still held. The monolith stays the pair's
+existence anchor — a trunk that cannot answer for its `DECISIONS.md` still gets the `UNCHECKED`
+refusal, filed half included — and `factory/selftest.d/464-provenance-filed.sh` pins that verdict
+as today's, with a leg named for the day phase 3 removes the anchor on purpose.
+
+The polarity the whole layout trades on is pinned by contrast in
+`factory/selftest.d/464-layout-add-add.sh`: the same id claimed on two branches merges CLEAN and
+duplicated when it is two appends to one file, and REFUSES, naming `factory/DECISIONS/H-0009.md`,
+when it is one filed filename. The pair-union allocator is what keeps that refusal hypothetical;
+the contrast legs keep it measurable. (`H-0372`)
