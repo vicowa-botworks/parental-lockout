@@ -1610,7 +1610,13 @@ factory/next-decision-id.sh factory/DECISIONS.md
 The command reads the working log, `HEAD`, every `refs/heads` ref and every `refs/remotes` ref — on
 the face the named path selects, and since #456 a filed aim (`DECISIONS/`, `factory/DECISIONS/`)
 enumerates every `*.md` under the directory instead of one file: `git ls-tree -r --name-only` per ref,
-`git show` per path, a ref git cannot open skipped silently for the reason `H-0071` gives. An entry
+a ref git cannot open skipped silently for the reason `H-0071` gives. The two walks read different
+faces: the working tree's copies are read, a ref's copies are read by **name** — since #506 the
+basename *is* the claim on refs, because `git show` per path cost one process spawn per entry per ref
+per answer (measured 21.8 s against 0.5 s on a 101-ref fixture carrying 300 filed entries, and
+unbounded once phase 3 files hundreds of entries onto the trunk every ref descends from), and the name
+is the half that matters: EMITS names the file to create and `layout_problems` refuses a heading that
+differs from it, so a filed file claims its name's id whatever its bytes hold — even none. An entry
 filed as `factory/DECISIONS/H-0277.md` on a sibling's ref raises the ceiling exactly as the same
 heading inside the monolith does, which is what makes a filed entry a *claim* rather than a file —
 before #456 the union never asked for that path, and `#442` tallied 7 of 31 ids handed to two or more

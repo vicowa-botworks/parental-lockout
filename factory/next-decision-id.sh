@@ -18,7 +18,11 @@
 # What the union reads depends on the layout the caller named, and that is the whole of #456: a monolith
 # is one blob, so `show HEAD:DECISIONS.md` is the whole log, but a filed log (#429, H-0263) is a
 # directory and a name read as a blob is nothing at all. So a filed path is walked -- every *.md under it
-# in the working tree, and every *.md the ref's tree carries -- for the same maximum. The alternative is
+# in the working tree, and every *.md the ref's tree carries -- for the same maximum. The two walks read
+# different faces: the working tree is read, a ref's copies are read by NAME (#506 -- one blob read per
+# entry per ref per answer is unbounded once phase 3 files hundreds of entries onto every trunk, and the
+# filed name is itself the claim: EMITS names that file and the gate refuses a heading that differs from
+# it, `layout_problems`). The alternative is
 # the collision #442 counts: an id reserved only as `factory/DECISIONS/H-0277.md` on a sibling's branch
 # is invisible to a union that reads one path, and both units are then handed the same number in good
 # faith by a tool that exists to refuse it.
@@ -455,13 +459,19 @@ face_work() { # <root-relative path> <file|dir> -- one face of the log in the wo
 }
 
 # The same face in one ref. For a monolith that is the single `git show` this command has always run; for
-# a filed log it is one `git show` per entry, and that listing is the half the old read was blind to. The
-# blindness has a price list: an id that exists only as `factory/DECISIONS/H-0277.md` on a sibling's
-# branch is a claim on that id, and #442 measured 7 of 31 ids reaching two or more branches while the
-# union could not see the second copy. An entry filed below the prefix is counted here too -- refusing the
-# nested file is the gate's job (`layout_problems`), not this read's.
+# a filed log it is one `ls-tree` and NO blob read. The per-entry `git show` this arm shipped with #505
+# costs one process spawn per entry per ref per answer -- cheap while the filed directory lived on one
+# branch (the review of #505 measured 6.7 s -> 10.6 s on a 1372-ref clone from the ls-tree alone),
+# unbounded once phase 3 files hundreds of entries onto the trunk every ref descends from. The name is
+# the claim that matters: EMITS names the file to create, the gate refuses filename != heading
+# (`layout_problems`), and #442's blindness -- an id existing only as `factory/DECISIONS/H-0277.md` on a
+# sibling's branch -- is the NAME, which the basename read sees even from an empty file a content read
+# had nothing to find in. An entry filed below the prefix is counted by its basename too -- refusing the
+# nested file is the gate's job (`layout_problems`), not this read's. What this trades is stated in
+# H-0395: a heading on a ref that differs from every filed name on that ref is no longer counted, a
+# shape the gate already refuses on every tree that reaches `main`.
 face_ref() { # <ref> <root-relative path> <file|dir> -- one face as that ref carries it, tagged
-	local ref=$1 relx=$2 kind=$3 p
+	local ref=$1 relx=$2 kind=$3 p base
 	if [ "$kind" = dir ]; then
 		# The directory as a plain pathspec, then the `.md` filter in the pipeline. The wildcard form
 		# `"$relx/*.md"` -- what phase 1 shipped -- matches NOTHING here, measured on git 2.53.0 against
@@ -471,12 +481,16 @@ face_ref() { # <ref> <root-relative path> <file|dir> -- one face as that ref car
 		# it is silent: every filed id on every sibling ref was invisible, which is the exact blindness
 		# #442 priced at 7 of 31 ids. A ref git cannot open and a tree with no such directory contribute
 		# nothing and say nothing: same tolerance as the monolith arm has always had, same reason --
-		# `set -e` would end the script over one ref this clone cannot serve.
+		# `set -e` would end the script over one ref this clone cannot serve. The emitted line is the
+		# same `## <id>` heading shape the awk below already parses, synthesized from the basename.
 		git -C "$root" ls-tree -r --name-only "${ref}^{commit}" -- "$relx" 2>/dev/null |
 			grep '\.md$' |
 			while IFS= read -r p; do
-				git -C "$root" show "${ref}^{commit}:$p" 2>/dev/null || true
-			done | sed 's/^/R /' || true
+				base=${p##*/}
+				case ${base%.md} in
+				[DH]-[0-9][0-9][0-9][0-9]) printf 'R ## %s\n' "${base%.md}" ;;
+				esac
+			done || true
 	else
 		git -C "$root" show "${ref}^{commit}:$relx" 2>/dev/null | sed 's/^/R /' || true
 	fi
