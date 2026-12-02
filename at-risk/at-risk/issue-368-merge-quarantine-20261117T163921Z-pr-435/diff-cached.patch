@@ -1,0 +1,538 @@
+diff --git a/NEXT.md b/NEXT.md
+index 3999158..bd04104 100644
+--- a/NEXT.md
++++ b/NEXT.md
+@@ -880,3 +880,27 @@ failure wearing a number.
+   `factory/next-decision-id.sh factory/DECISIONS.md` at merge time if a review proposes an id
+   for you — the allocator's answer belongs to the moment it was taken (both clauses carried
+   from `main`'s hand-off, `H-0232`).
++
++## What the `#362` unit shipped (branch `issue-362`, PR #434, ticks 1–2 on 2026-11-17)
++
++Appended here rather than folded into the `issue-341` header above because that header and its rows
++are that unit's hand-off and this tree inherited them by merge; the next sync re-cuts this file and
++owns the zero-loss census — **it owes the fact that nothing above this section describes `#362`**,
++which is how a carried hand-off silently becomes the tree's only self-description.
++
++- Tick 1 (`e1590b6`, `H-0240`): the undelivered-stop arm asks the ticket when the delivery read finds
++  no open pull request, so a satisfied-by-main close journals `TICK-CLOSED` and spends no budget; ten
++  legs, four controls, the whole account in the entry and in the PR body.
++- Tick 2 (`aa43c9c`, `H-0242`): the review at 12:21:07Z measured that the shipped prose lied about the
++  ledger — the `closed` arm has no `return` and the shared clean-stop tail stamps `last-tick` — and was
++  right. Chosen remedy: correct the prose, pin the ledger with a new leg
++  (`a closed ticket leaves a stamped clean ledger`, `factory/selftest.sh:22266`), reject `return 0`
++  because it deletes `TICK-DONE` and re-creates the shape `factory/common.sh`'s liveness census reads
++  as dangerous. Measured at `aa43c9c` sanitized: suite 817/0, `verify: OK`, 847 mutants apply,
++  `check-decisions` debt 546 unchanged. Control: option-2 mutant reads 816/1, sole red the new leg.
++- Owed by this unit's head, re-measurable: (1) the PR sits `CHANGES_REQUESTED` at `aa43c9c` — the
++  re-ask belongs to the supervisor's poke (`factory_request_review`), not to a unit; (2) `H-0242`
++  collides on purpose with a blind allocator read journalled by `issue-364` at 12:08:13Z — if that
++  branch commits the same id first, the merge-time duplicate rule decides, exactly as `H-0240`'s
++  precedent; (3) the four other open pull requests remain in the base-sync queue this branch only
++  re-measures, never carries.
+diff --git a/docs/factory.md b/docs/factory.md
+index 112427a..5b8c313 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -2079,6 +2079,31 @@ which was shown to be transient, and it would have had to decide whether the fir
+ half-applied work -- the question `TICK-HALTED` exists to stop a tick from answering. What a retry buys
+ is throughput, and the timer is already the thing that provides it.
+ 
++**A pull request is not the only thing a unit can be owed, and reading for only one filed a delivery as
++a miss (#362, `H-0240`).** The gate a unit runs under ends its last turn by closing its issue when the
++ticket is already satisfied by `main` (`.opencode/skills/factory/SKILL.md`, "When the ticket is already
++satisfied by `main`"), and `factory/triage.sh` counts an issue claimed only by an **open** pull request:
++that close claims nothing, so the read above answers empty and the one shape of done the read could not
++tell from a miss was filed as a miss. Measured on `unclaimed:315` -- `TICK-UNDELIVERED … it stays where it
++was` at `2026-11-14T01:21:41Z`, in the same minute that `gh issue view 315 --json state,closedAt` answered
++`CLOSED` at `01:15:25Z` and `gh pr list --head issue-315 --state all` answered only the MERGED #316, the
++historical delivery two days old. So an empty pull-request read asks the ticket as well. `CLOSED` journals
++`TICK-CLOSED <unit> exit=0 issue #N reads CLOSED (<closedAt>)` and takes the shared clean-stop tail:
++`TICK-DONE` journalled, `last-tick` stamped, `stuck-since` cleared, exit `0` -- the one write it skips
++is the bundle. There was no pull request to owe; the line carries `` `gh issue reopen N` `` because a
++verdict naming its own undo is one command from correct and the day's date is none to reconstruct.
++`OPEN` keeps the old sentence unchanged. A ticket that could not be read, and a state word that is neither
++-- `gh issue view` on a pull-request number answers `MERGED` -- journals `TICK-UNCHECKED` naming the read
++that failed and renders no verdict, per the doctrine of that name: a read that failed is not a delivery
++that failed. The read is gh's own projection, which answers the state UPPERCASE; REST, which
++`factory_close_read` parses, answers lowercase, and that is the live defect #424 counts, so nothing here
++borrows that helper. `stateReason` is not askable at the gh on the box the timer runs on: this box's
++`/usr/bin/gh` 2.46.0 answers `Unknown JSON field: "stateReason"`; a 2.67.0 review box answers it
++`COMPLETED`, so the claim is of its box and the field list holds on both. The mutating leg runs a
++stubbed `gh`, pinning the call site and not the installed binary. Asking costs one view per stop,
++which is not a rate worth protecting when the alternative is a six-minute-old close journalled as a
++wasted 45-minute budget.
++
+ ## Exit codes, because a timer has to tell these apart
+ 
+ `0` the pass is over · `3` the queue could not be read, so nothing was attempted · `4` a tick failed
+* Unmerged path factory/DECISIONS.md
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 66fa199..1e91191 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -1292,7 +1292,7 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ 		# pass re-offers the same issue while the work sits invisible in one worktree. A tick's authority
+ 		# ends at an open or updated pull request (#1823), so a pull request on that branch is the only
+ 		# evidence that the unit moved forward, and the cheapest thing to ask for.
+-		local pr_now pr_read=0
++		local pr_now pr_read=0 iss_state='' iss_closed='' iss_read=0 iss_verdict=undelivered
+ 		# `checks_failing` is deliberately absent: a failing check is not a unit that was expected
+ 		# to produce a pull request, and the branch it sits on may already have one whose checks are red.
+ 		case "$class" in
+@@ -1329,13 +1329,111 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ 				# run inside the same pass buys nothing when the cause is a typo in a tool name, and
+ 				# #241's tree was clean with four finished commits -- neither of tonight's stops was
+ 				# shown to be transient, so an immediate retry would be correct only by luck.
+-				log_event "$(factory_stop_marker TICK-UNDELIVERED "$unit" "$branch" "$log")"
+-				# Mirror what it left behind, here and now: everything after this point is somebody
+-				# else's chance to prune the tree. The mirror's own failure never changes the tick's
+-				# verdict -- the unit goes back to the queue either way -- but it gets its own line.
+-				factory_preserve_unpushed "$unit" "$tree" "$branch" || true
+-				factory_ledger_now "$unit" last-tick
+-				return 4
++				# A pull request is not the only thing a unit can be owed, and 14 Nov measured what
++				# reading for only one costs. The gate this file dispatches under ENDS a tick by
++				# closing its issue -- `.opencode/skills/factory/SKILL.md`, "When the ticket is
++				# already satisfied by `main`" -- and `factory/triage.sh` counts an issue claimed
++				# only by an OPEN pull request, so that close claims nothing and the read above
++				# answers empty. `unclaimed:315`: `TICK-UNDELIVERED … it stays where it was` at
++				# 2026-11-14T01:21:41Z, in the same minute that `gh issue view 315 --json
++				# state,closedAt` answered `CLOSED` at `2026-11-14T01:15:25Z` and `gh pr list --head
++				# issue-315 --state all` answered only `[{"number":316,"state":"MERGED"}]` --
++				# the historical delivery, two days old. The ticket had just left the queue
++				# permanently and the journal said the one sentence a reader chases when looking
++				# for a tick that burned its ceiling for nothing (#313). (#362)
++				#
++				# So ask the ticket too, and let a read that fails be its own answer -- the same
++				# `pr_read` posture above, where a read that failed is not a delivery that failed.
++				# Only a ticket that reads OPEN keeps the undelivered verdict: `CLOSED` is out of
++				# the queue, a row that names no ticket has no closure to have been the deliverable,
++				# and anything else -- a gh that could not answer, a state word nobody asked about --
++				# says it could not tell. Asking costs one `gh issue view` per undelivered stop,
++				# which is not a rate to throttle when the alternative is a four-day-old close
++				# journalled as a wasted 45-minute budget.
++				#
++				# The pass reports the closure; it never performs one. That is a deliberate limit and
++				# the gate's own: `.opencode/skills/factory/SKILL.md:346-347` "a close that is wrong
++				# deletes work nobody will look for again", and its step 5 (`:344` "Name `gh issue
++				# reopen`") calls the undo "the whole reason this ending is permitted" -- so the line
++				# below carries the number, the date, and that verb, and no arm of this block reaches
++				# for `gh issue close`.
++				#
++				# `gh issue view`, not `factory_close_read`: this file measured the discriminator at
++				# `:762-763` -- "the REST `state` a pull request carries is `closed`", so the REST read
++				# cannot tell a closed ticket from a merged pull request, while gh's own projection
++				# answers one `CLOSED` and the other `MERGED` (measured here: #315 → `CLOSED`
++				# `2026-11-14T01:15:25Z`, #316 → `MERGED` `2026-11-12T04:02:42Z`, both with
++				# `--json state,closedAt --jq …join("\u001f")`, and `OPEN` answers `OPEN` then
++				# nothing). So the neither-answer arm below is planted and legged rather than
++				# assumed. It is a guard on what the API can ANSWER, not on a row shape: every row
++				# `factory/triage.sh` emits carries an issue number or `-` in the ticket column,
++				# because `address_review` takes its number from `closingIssuesReferences`, which
++				# answers issues only. #424 counts the casing of the REST word on the close-check
++				# side, where a lowercase answer meets an uppercase comparison and nothing says so;
++				# borrowing that helper here would inherit that question instead of the answer, and
++				# the raw REST read is refused in this harness (`:763`) so a unit could not even
++				# re-measure it. `stateReason` is not askable at the gh on the box the timer runs on: 2.46.0
++				# at `/usr/bin/gh` answers `Unknown JSON field`; a 2.67.0 review box answers `COMPLETED`, so the sentence
++				# carries `state` and `closedAt` and no reason word, which is also the answer to
++				# #426's "state or stateReason?": neither is needed, because `closedAt` is what a
++				# reader compares against this line's own `TICK-START` to see whether this pass is
++				# the one that closed it. The separator is U+001F for the reason recorded at
++				# `:770-773` -- a tab is IFS whitespace and collapses an empty field -- and an
++				# invented sentinel word, the other alternative there, is a word that can collide
++				# with a value.
++				case "$issue" in
++				'' | '-' | *[!0-9]*)
++					# `branch_without_pr` emits `-` in the ticket column: nothing was asked, so
++					# nothing failed and the plain verdict stands. Not `TICK-UNCHECKED`.
++					iss_verdict=undelivered
++					;;
++				*)
++					# `cmd || rc=$?`, never `if ! cmd; then rc=$?`: inside the `then` branch of a
++					# NEGATED test `$?` is the negated status, which is 0 whatever gh exited --
++					# measured, `bash -c 'if ! (exit 8); then echo $?; fi'` prints `0`. A failed read
++					# would have journalled `(gh exit=0)` and taken the wrong arm.
++					iss_state=$(gh issue view "$issue" --json state,closedAt \
++						--jq '[.state, .closedAt // ""] | join("\u001f")' 2>/dev/null) || iss_read=$?
++					if [ "$iss_read" -ne 0 ]; then
++						iss_verdict=unchecked
++					else
++						IFS=$'\x1f' read -r iss_state iss_closed <<<"$iss_state"
++						case "$iss_state" in
++						CLOSED) iss_verdict=closed ;;
++						OPEN) iss_verdict=undelivered ;;
++						*) iss_verdict=unchecked ;;
++						esac
++					fi
++					;;
++				esac
++				case "$iss_verdict" in
++				closed)
++					# Out of the queue, so there was nothing left to dispatch and no pull request
++					# owed. Whether this pass closed it or somebody else did is the reader's
++					# arithmetic -- `closedAt` against this line's `TICK-START` -- so the sentence
++					# says the undo rather than guessing the author: `gh issue reopen` is how a
++					# mis-read ticket gets back, which is the other half of why naming the number
++					# on this line costs nothing.
++					log_event "TICK-CLOSED $unit exit=0 issue #$issue reads CLOSED${iss_closed:+ ($iss_closed)} -- the ticket is out of the queue, so no pull request was owed; \`gh issue reopen $issue\` puts it back if this pass was not the one that closed it"
++					;;
++				unchecked)
++					# Neither verdict, and it does not charge the unit for a gh blip.
++					if [ "$iss_read" -ne 0 ]; then
++						log_event "TICK-UNCHECKED $unit issue #$issue could not be read (gh exit=$iss_read), so this pass cannot say whether a closure was the delivery"
++					else
++						log_event "TICK-UNCHECKED $unit issue #$issue read back state=${iss_state:-<nothing>}, which is neither answer"
++					fi
++					;;
++				*)
++					log_event "$(factory_stop_marker TICK-UNDELIVERED "$unit" "$branch" "$log")"
++					# Mirror what it left behind, here and now: everything after this point is somebody
++					# else's chance to prune the tree. The mirror's own failure never changes the tick's
++					# verdict -- the unit goes back to the queue either way -- but it gets its own line.
++					factory_preserve_unpushed "$unit" "$tree" "$branch" || true
++					factory_ledger_now "$unit" last-tick
++					return 4
++					;;
++				esac
+ 			fi
+ 			;;
+ 		esac
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 8cbdc37..79245bb 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -3556,6 +3556,31 @@ case "$1 $2" in
+ # above: a fake that answers less than the code asks for is a different GitHub, not a smaller one.
+ 'label list') emit "$here/labels.json" ;;
+ 'issue comment') exit 0 ;;
++'issue view')
++	# (#362) `gh issue view <n> --json state,closedAt --jq <expr>`, addressed per number the way
++	# `issue comment <n>` is. The projection is ONE OBJECT here, not a list of rows: `gh issue view`
++	# answers a single issue and hands `--jq` that object, so routing this through `emit` -- which
++	# builds the array the `list` reads need -- would hand the shipped filter an array, and it would
++	# read a jq index error as a gh that refused. The field list is still obeyed, by wrapping the
++	# object for `gh_json_payload` and unwrapping the row it returns: asking for `stateReason`, which
++	# the shipped gh 2.46.0 refuses outright, fails HERE the way it fails THERE -- `Unknown JSON
++	# field` at exit 1. No payload for the number is no answer: exit 8, as `emit` refuses.
++	_num=${3:-}
++	_obj="$here/issue-$_num.json"
++	if [ ! -f "$_obj" ]; then
++		printf 'proc-shim: no payload for this call: %s\n' "$_obj" >&2
++		exit 8
++	fi
++	_wrap=$(mktemp)
++	printf '[%s]\n' "$(cat "$_obj")" >"$_wrap"
++	_rows=$(gh_json_payload "$_wrap" "$jsonf") || { rm -f "$_wrap"; exit 1; }
++	rm -f "$_wrap"
++	if [ -n "$jqprog" ]; then
++		printf '%s\n' "$_rows" | jq -r ".[0] | ($jqprog)"
++	else
++		printf '%s\n' "$_rows" | jq -c '.[0]'
++	fi
++	exit 0 ;;
+ 'pr list')
+ 	# One read, three payloads, told apart by the flag that differs between them -- the same rule
+ 	# CLAIMSHIM records and for the same reason: a shim that serves the body payload to the field
+@@ -22125,6 +22150,300 @@ wtc_count_leg 'and that sentence is the whole output' \
+ 	'a census that could not run prints no orphan and prune lines beside its failure' \
+ 	'WORKTREE-' 1 "$wtc_lines"
+ 
++# ------------------------------------ the ticket the delivery read never asked about (#362)
++#
++# A tick that stops clean is judged by one read: is a pull request open on its branch. The gate a
++# unit runs under ends its LAST turn by closing the issue when the ticket is already satisfied by
++# `main` -- `.opencode/skills/factory/SKILL.md`, "When the ticket is already satisfied by `main`" --
++# and `factory/triage.sh` counts an issue claimed only by an OPEN pull request, so that close claims
++# nothing, the read answers empty, and the one shape of done the read could not tell from a miss is
++# filed as a miss. Measured on `unclaimed:315`: `TICK-UNDELIVERED … it stays where it was` at
++# 2026-11-14T01:21:41Z, in the same minute that `gh issue view 315 --json state,closedAt` answered
++# `CLOSED` at `2026-11-14T01:15:25Z` and `gh pr list --head issue-315 --state all` answered only the
++# MERGED #316 -- the historical delivery, two days old. (#362, H-0240.)
++#
++# Only the process fixture can reach this verdict: it is taken after a real `opencode run` exits, and
++# the shipped stub is what stands in for that process. The stub already answers `pr list --head` from
++# a planted payload, and an EMPTY one is exactly the state the closed-by-close ticket arrives in, so
++# the family gains one payload shape it did not have -- `issue view <n>`, by number, addressed the way
++# `issue comment <n>` is -- which is what lets ONE activation hold a closed ticket and an open ticket
++# and read both polarities off one dispatch instead of two runs differing by more than the thing
++# under test.
++#
++# cdec_new <name> -> a fresh proc box in which neither branch has an open pull request.
++cdec_new() {
++	local name=$1
++	proc_new "$name"
++	# The dispatch exports its own unit into this session's environment and `proc_run` hands `env` a
++	# list it never subtracts from, so a read that journals against the unit inside a fixture pass
++	# journals the SESSION's unit -- #425 counts that leak live, in this file's journalling family.
++	# Emptied rather than unset, because `proc_run` only re-exports names it is told: an empty value
++	# is what the shipped `[ -n … ]` tests read as absent.
++	FACTORY_TICK_UNIT=
++	FACTORY_TICK_BRANCH=
++	export FACTORY_TICK_UNIT FACTORY_TICK_BRANCH
++	# A sibling family leaves these set and every pass here inherits them: a dirty stub dirties the
++	# tree each tick runs in, and a failing stub changes the exit code the fourth leg reads.
++	proc_dirty='' proc_tick_fails=''
++	# No open pull request on either branch -- the state the ticket arrives in, not a fixture
++	# convenience. `[]` is what gh really answers for a branch whose only pull request MERGED two
++	# days ago, which is the read #315 got. The queue itself is the family's own two open issues,
++	# so this box is two `unclaimed` rows and nothing else.
++	printf '%s\n' '[]' >"$proc_fix/pr-head.json"
++}
++
++# cdec_state <number> <state> <closedAt|-> -> what `gh issue view <number> --json state,closedAt`
++# answers in this fixture. `-` plants `closedAt: null`, the OPEN shape measured on the live API
++# (`gh issue view 424` answers `OPEN` and a null closedAt), so the empty-field case is planted
++# rather than hoped for.
++cdec_state() {
++	if [ "$3" = '-' ]; then
++		printf '%s\n' "{\"state\":\"$2\",\"closedAt\":null}" >"$proc_fix/issue-$1.json"
++	else
++		printf '%s\n' "{\"state\":\"$2\",\"closedAt\":\"$3\"}" >"$proc_fix/issue-$1.json"
++	fi
++}
++cdec_unplant() { rm -f -- "$proc_fix/issue-900.json" "$proc_fix/issue-901.json"; }
++cdec_shipped() { cp -- "$HERE/factory.sh" "$proc_dir/factory.sh"; }
++
++# cdec_pass <tag> -> the shipped factory.sh back in the box, then one activation. Restoring first is
++# what keeps a control's mutant from being the fixture the NEXT leg reads.
++cdec_pass() { cdec_shipped; proc_run "$1"; }
++
++# cdec_mutate <anchor> <line> -> the shipped factory.sh with the anchor line REPLACED by <line>.
++# Replaces, where `proc_mutate` inserts: the mutant here has to make an arm say something ELSE, not
++# the same thing twice. Refuses unless the anchor occurs exactly once, and confirms the copy changed,
++# because a control that planted nothing reports the shipped verdict and reads as a pass. Anchor and
++# line travel through ENVIRON, never `awk -v`, which eats backslashes (H-0196).
++cdec_mutate() {
++	local anchor=$1 line=$2 hits
++	hits=$(CMUT_ANCHOR=$anchor awk 'index($0, ENVIRON["CMUT_ANCHOR"]) { c++ } END { print c + 0 }' "$HERE/factory.sh")
++	[ "$hits" = 1 ] || {
++		printf '            the mutant anchor occurs %s time(s) in factory/factory.sh, so it would\n' "$hits" >&2
++		printf '            not be planted where it is described. Anchor:\n              %s\n' "$anchor" >&2
++		return 1
++	}
++	CMUT_ANCHOR=$anchor CMUT_LINE=$line awk \
++		'{ if (index($0, ENVIRON["CMUT_ANCHOR"])) print ENVIRON["CMUT_LINE"]; else print }' \
++		"$HERE/factory.sh" >"$proc_dir/factory.sh" || return 1
++	grep -qF -- "$line" "$proc_dir/factory.sh" || {
++		printf '            the mutant line is not in the copy, so the control ran shipped code\n' >&2
++		return 1
++	}
++	return 0
++}
++
++cdec_new cdec
++# 900 is #315's shape: closed by its own unit's exit six minutes before this pass stopped on it, with
++# no open pull request anywhere on its branch. 901 is an ordinary open ticket.
++cdec_state 900 CLOSED 2026-11-14T01:15:25Z
++cdec_state 901 OPEN -
++cdec_pass cdec-both
++cdec_j=$proc_journal
++
++cdec_leg_closed() {
++	proc_journal_line "$cdec_j" 'TICK-CLOSED unclaimed:900' |
++		grep -qF -- 'issue #900 reads CLOSED (2026-11-14T01:15:25Z)' &&
++		! grep -qF -- 'TICK-UNDELIVERED unclaimed:900' "$cdec_j"
++}
++proc_leg 'a closed ticket is a delivery' \
++	'TICK-CLOSED names 900 with the closedAt it read, and 900 is nowhere filed as a miss' \
++	cdec_leg_closed
++
++cdec_leg_open() {
++	grep -qF -- 'TICK-UNDELIVERED unclaimed:901 exit=0 with no pull request on issue-901' "$cdec_j" &&
++		grep -qF -- 'it stays where it was' "$cdec_j" &&
++		! grep -qF -- 'TICK-CLOSED unclaimed:901' "$cdec_j"
++}
++proc_leg 'an open ticket is still a miss' \
++	'the undelivered sentence keeps its own words for 901 in the same pass that read 900 closed' \
++	cdec_leg_open
++
++cdec_leg_undo() {
++	proc_journal_line "$cdec_j" 'TICK-CLOSED unclaimed:900' | grep -qF -- 'gh issue reopen 900'
++}
++proc_leg 'the line says how to put it back' \
++	'a ticket read closed by the wrong read is one command from correct, and the line names it' \
++	cdec_leg_undo
++
++# The cost the ticket was filed about: an activation whose every unit is out of the queue must not be
++# charged for it. `END rc=0 ticks_started=2` is the whole claim -- the pass worked both units, owed no
++# pull request for either, and left the exit code a supervisor reads as an ordinary activation.
++cdec_state 901 CLOSED 2026-11-16T09:00:00Z
++cdec_pass cdec-closed
++cdec_leg_rc() {
++	if grep -qE -- 'TICK-(UNDELIVERED|UNCHECKED)' "$proc_journal" ||
++		! grep -qF -- 'END rc=0 ticks_started=2' "$proc_journal" ||
++		[ "$proc_rc" != 0 ]; then
++		printf '            the activation exited %s over this journal:\n' "$proc_rc" >&2
++		sed 's/^/              /' "$proc_journal" >&2
++		return 1
++	fi
++}
++proc_leg 'a closed ticket costs the pass nothing' \
++	'no miss and no unchecked line anywhere, END rc=0, and the activation exits 0' \
++	cdec_leg_rc
++
++# A read that fails is neither verdict: nothing is planted for either number, so `gh issue view`
++# refuses, and the one thing this arm may NOT do is answer the question it could not ask.
++cdec_unplant
++cdec_pass cdec-noread
++cdec_leg_unread() {
++	grep -qF -- 'TICK-UNCHECKED unclaimed:900 issue #900 could not be read (gh exit=' "$proc_journal" &&
++		grep -qF -- 'TICK-UNCHECKED unclaimed:901 issue #901 could not be read (gh exit=' "$proc_journal" &&
++		! grep -qE -- 'TICK-(CLOSED|UNDELIVERED)' "$proc_journal"
++}
++proc_leg 'a ticket that cannot be read is neither answer' \
++	'one unchecked line per unit naming the read that failed, and neither verdict printed' \
++	cdec_leg_unread
++
++# The shape a pull-request number arrives in: measured on the live API, `gh issue view 316` answers
++# `MERGED` and `2026-11-12T04:02:42Z`. No row `factory/triage.sh` emits puts a pull request in the
++# ticket column -- `address_review` takes its number from `closingIssuesReferences`, which answers
++# issues only -- so this leg pins the guard on what the API can ANSWER rather than on a row shape:
++# a state word the arm was not written for has to name itself instead of picking a verdict. #424
++# counts the same class on the REST side, where a lowercase answer meets an uppercase comparison and
++# nothing says so.
++cdec_state 900 MERGED 2026-11-12T04:02:42Z
++cdec_state 901 OPEN -
++cdec_pass cdec-merged
++cdec_leg_merged() {
++	grep -qF -- 'TICK-UNCHECKED unclaimed:900 issue #900 read back state=MERGED, which is neither answer' "$proc_journal" &&
++		! grep -qF -- 'TICK-CLOSED' "$proc_journal"
++}
++proc_leg 'a state word nobody asked about says so' \
++	'MERGED is reported as MERGED, not filed as a closed delivery and not filed as a miss' \
++	cdec_leg_merged
++
++# --- controls: does this section bite? ------------------------------------------------------------
++# Each control is the shipped tree with ONE arm made to say something else, over the SAME planted
++# state as the leg it answers. A control that reports the shipped verdict is the only witness that
++# the leg above it can fail; a control that cannot be planted is the only witness that the leg is
++# pinned to the arm and not to the fixture.
++
++# Control for legs 1-3: the arm turned back into the verdict this ticket was filed about -- a closed
++# ticket filed as a miss. That is not a hypothetical mutant; it is `factory.sh` at `883b5e8`.
++cdec_ctl_closed() {
++	cdec_mutate 'CLOSED) iss_verdict=closed ;;' \
++		'CLOSED) iss_verdict=undelivered ;; # MUTANT-362 the arm that was not there before #362' ||
++		return 1
++	cdec_state 900 CLOSED 2026-11-14T01:15:25Z
++	cdec_state 901 OPEN -
++	proc_run cdec-ctl-closed
++	cdec_shipped
++	{ grep -qF -- 'TICK-UNDELIVERED unclaimed:900' "$proc_journal" &&
++		! grep -qF -- 'TICK-CLOSED' "$proc_journal"; } || {
++		printf '            with the closed arm made to say undelivered -- what the file said at\n' >&2
++		printf '            `883b5e8` -- the pass still did not file 900 as a miss, so legs 1 to 3\n' >&2
++		printf '            are not pinned to that arm. Journal:\n' >&2
++		sed 's/^/              /' "$proc_journal" >&2
++		return 1
++	}
++}
++proc_leg 'control: the closed arm is what files it' \
++	'say undelivered where the arm says closed and 900 is a miss again -- legs 1-3 can fail' \
++	cdec_ctl_closed
++
++# Control for leg 5: delete the unchecked arm and a gh that could not answer becomes a miss.
++cdec_ctl_unread() {
++	cdec_mutate 'unchecked)' \
++		'verdict-unchecked) # MUTANT-362 the arm that catches a failed read, deleted' ||
++		return 1
++	cdec_unplant
++	proc_run cdec-ctl-unread
++	cdec_shipped
++	{ grep -qF -- 'TICK-UNDELIVERED unclaimed:900' "$proc_journal" &&
++		! grep -qF -- 'could not be read' "$proc_journal"; } || {
++		printf '            a failed read that silently became a miss is the whole reason the\n' >&2
++		printf '            unchecked arm exists, and this mutant could not produce it:\n' >&2
++		sed 's/^/              /' "$proc_journal" >&2
++		return 1
++	}
++}
++proc_leg 'control: a failed read is not a miss' \
++	'only the unchecked arm keeps a gh blip off the undelivered count, and deleting it moves the line' \
++	cdec_ctl_unread
++
++# Control for the read itself: `stateReason` is not askable at the shipped gh -- measured,
++# `/usr/bin/gh` 2.46.0 answers `Unknown JSON field: "stateReason"` and exits 1 -- so a call site
++# that reached for it must land in the unchecked arm, not in a silent blank. The fixture's `gh`
++# refuses an unasked-for field the same way (`fields.sh`), which is what makes this leg about the
++# call site rather than about the shim.
++cdec_ctl_field() {
++	cdec_mutate "gh issue view \"\$issue\" --json state,closedAt \\" \
++		"iss_state=\$(gh issue view \"\$issue\" --json state,stateReason \\" ||
++		return 1
++	cdec_state 900 CLOSED 2026-11-14T01:15:25Z
++	cdec_state 901 OPEN -
++	proc_run cdec-ctl-field
++	cdec_shipped
++	{ grep -qF -- 'TICK-UNCHECKED unclaimed:900 issue #900 could not be read (gh exit=' "$proc_journal" &&
++		! grep -qF -- 'TICK-CLOSED' "$proc_journal"; } || {
++		printf '            a read asking a field this gh refuses still reached a verdict, which is\n' >&2
++		printf '            the silent blank the field list exists to prevent:\n' >&2
++		sed 's/^/              /' "$proc_journal" >&2
++		return 1
++	}
++}
++proc_leg 'control: a field gh refuses is a failed read' \
++	'asking stateReason instead of closedAt lands in the unchecked arm, so the read is the one gh answers' \
++	cdec_ctl_field
++
++# The mutator's own refusal, as a leg rather than a silent skip: a control planted on an anchor that
++# is not in the file reports the shipped verdict and reads as a pass forever.
++cdec_ctl_refuse() {
++	cdec_mutate 'this anchor is in no factory.sh on this machine' 'echo mutant' && return 1
++	cmp -s "$HERE/factory.sh" "$proc_dir/factory.sh" || {
++		printf '            the refusal still rewrote the box copy, so the next leg reads a tree\n' >&2
++		printf '            that was mutated by a control that said it planted nothing.\n' >&2
++		return 1
++	}
++}
++proc_leg 'control: an anchor that is not there is refused' \
++	'the plant refuses rather than handing back an unmutated tree to be called a control' \
++	cdec_ctl_refuse
++
++# The ledger the closed arm really leaves behind (H-0242, review 17 Nov). The shipped prose claimed a
++# `TICK-CLOSED` stop stamps no `last-tick`; the `closed` arm has no `return` -- it falls through
++# `esac`/`fi`/`esac` into the shared clean-stop tail (factory.sh:1440-1443) -- so the honest claim is
++# the tail's: `TICK-DONE` journalled, `last-tick` stamped, `stuck-since` cleared, exit 0, no bundle.
++# The reset before the pass is load-bearing twice over. This family shares ONE stash (`ledger-cdec`)
++# across every pass it runs, so a stamp present afterwards may have been written by any earlier pass
++# -- and the unchecked arm falls through the same tail, so even a closed arm that returned early
++# would leave both units stamped by the later cdec-noread/cdec-merged passes. The witness has to be
++# a stamp only THIS pass can have written. `stuck-since` is planted so the tail's own clear is
++# visible: an arm that returned before the tail would leave the planted row in place.
++rm -f -- "$proc_stash/unclaimed:900.last-tick" "$proc_stash/unclaimed:901.last-tick"
++FACTORY_LEDGER="$proc_stash" factory_ledger_set 'unclaimed:900' stuck-since 2026-11-10T00:00:00Z
++find "$proc_risk" -mindepth 1 -delete 2>/dev/null || true
++cdec_state 900 CLOSED 2026-11-14T01:15:25Z
++cdec_state 901 CLOSED 2026-11-16T09:00:00Z
++cdec_pass cdec-ledger
++cdec_leg_ledger() {
++	{ [ -s "$proc_stash/unclaimed:900.last-tick" ] &&
++		[ -s "$proc_stash/unclaimed:901.last-tick" ] &&
++		[ ! -e "$proc_stash/unclaimed:900.stuck-since" ] &&
++		grep -qF -- 'TICK-DONE unclaimed:900' "$proc_journal" &&
++		grep -qF -- 'TICK-DONE unclaimed:901' "$proc_journal" &&
++		! grep -qF -- 'PRESERVED' "$proc_journal" &&
++		[ -z "$(find "$proc_risk" -name '*.bundle' -print -quit 2>/dev/null)" ]; } || {
++		printf '            the closed pass left this ledger:\n' >&2
++		find "$proc_stash" -maxdepth 1 -name 'unclaimed:90[01]*' -printf '%f %s\n' 2>/dev/null | sort | sed 's/^/              /' >&2
++		printf '            and this journal:\n' >&2
++		sed 's/^/              /' "$proc_journal" >&2
++		return 1
++	}
++}
++proc_leg 'a closed ticket leaves a stamped clean ledger' \
++	'closed falls through the clean-stop tail: last-tick stamped, stuck-since gone, no bundle' \
++	cdec_leg_ledger
++
++# Leave the shared fixture as this family found it: `pr-head.json` belongs to the family, and a
++# family appended after this one would inherit an empty delivery read and call it a delivered tick.
++cdec_unplant
++printf '%s\n' '[{"number":9001}]' >"$proc_fix/pr-head.json"
++cdec_shipped
++
+ # The tally names the world it was counted in, because it is not one number everywhere. H-0045
+ # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
+ # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

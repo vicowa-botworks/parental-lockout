@@ -1,0 +1,1117 @@
+diff --git a/docs/factory.md b/docs/factory.md
+index c8e4768..63b52e3 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -1056,19 +1056,26 @@ timer a question, and `units=0` is one word short of a lie when the reader is ou
+ 
+ ```
+ 2026-11-09T17:39:29Z PASS units=0 dry=0 budget=5400s root=/tmp/opencode/demo-ff trees=/tmp/opencode/wt
+-2026-11-09T17:39:29Z SUPERVISOR-AT 3962919 dirty=0
++2026-11-09T17:39:29Z SUPERVISOR-FF-DEFERRED dry-run a dry pass never moves the loop's tree
++2026-11-09T17:39:29Z SUPERVISOR-AT 3962919 dirty=0 main=8c2d4e1 behind=3
+ 2026-11-09T17:39:29Z SUPERVISOR-STALE origin/main is 3 commits ahead; the loop is not running merged code
+ ```
+ 
+ Both are from a clone detached three commits behind its own trunk, with the harness where
+ `install-timer.sh` puts it -- the same shape `factory/selftest.sh` builds for its `behind only` legs, so
+-the shas in them are that clone's own commits and match no branch here. A fork, or a dirty tree, is the
+-same two lines with more to say: `code: 95e1816 (issue-249, 0 behind origin/main, 1 commit ahead: a
++the shas in them are that clone's own commits and match no branch here. The behind pair can no longer
++appear on a pass that acted: since #342 a clean ancestor tree is fast-forwarded at the top of the pass
++body and that activation ends there (see the repair vocabulary below), so this journal is a pass that
++was *told not to* move it -- `--dry-run`, as the deferred line says. A fork, or a dirty tree, is the
++same lines with more to say: `code: 95e1816 (issue-249, 0 behind origin/main, 1 commit ahead: a
+ fork, which a fast-forward will not fix) + 5 uncommitted path(s)` is the line from the tree this change
+ was written in, printed at 17:29:33Z while the work was in progress.
+ 
+ `SUPERVISOR-AT` is on every pass that reaches the pass body -- the same boundary `LOG-AT` documents, and
+ the same exception: a pass stopped by a `factory/HALT` marker writes none of the self-report lines.
++Since #342 it is machine-readable end to end: `main=<short-sha> behind=<n>` ride the line even when
++nothing is wrong, because `behind=0` is the only reading that proves the repair ran, and prose a
++watcher must parse is prose a watcher will mis-parse.
+ `SUPERVISOR-STALE`, `SUPERVISOR-FORKED` (the tree also holds commits
+ the trunk does not), `SUPERVISOR-NOBASE` (no `origin/<trunk>` ref to compare against) and
+ `SUPERVISOR-UNKNOWN` (git could not read the tree) appear only for the state each names, and
+@@ -1076,6 +1083,40 @@ the trunk does not), `SUPERVISOR-NOBASE` (no `origin/<trunk>` ref to compare aga
+ the same three content reads `factory_tree_dirt` uses -- never from `git status --porcelain`, for the
+ reason given in the section on dirty trees.
+ 
++The repair vocabulary #342 added, journalled at the top of the pass body, after the origin refresh and
++before `triage.sh` -- the one window where moving the tree is safe, because the lock is held, no tick
++exists, and the next activation is seconds away:
++
++- `SUPERVISOR-FF <old> -> <new> commits=<n> exit=9 -- this activation ran on the old code and is
++  exiting so the next one reads the new (#342)` on a tree that moved. Moving it replaced the scripts
++  running *under* bash's feet (a running shell reads its file incrementally), so the pass exits
++  `FACTORY_EXIT_FFD` = **9** instead of continuing on a mix of old and new code, and systemd is told
++  via `SuccessExitStatus=8 9` that this exit, like the halt's, is the loop doing its job.
++- `SUPERVISOR-FF-REFUSED <finding> -- <why> (#342)` on every state it will not touch, four findings:
++  `dirty=<n> <clause>` ("a tree with uncommitted work is #249's to halt, not this path's to move;
++  nothing was stashed" -- a refusal changes no byte of the work it refused; `<n>` counts dirt clauses,
++  the same clauses `factory_tree_dirt` writes), `diverged ahead=<n>` ("this
++  path never merges or rebases a fork"), `unit=other exec=<path>` -- the installed unit's
++  `ExecStart=` names a different tree, so moving this one "would not move what the timer execs"
++  (#260's read decides which tree is the loop), and `base=<ref>` when the trunk ref resolves to
++  nothing inside this tree ("an unknown is never moved"). A unit that is absent or unreadable is not
++  a refusal at all: with no installed unit there is no proven tree and no actor to escalate, and
++  `UNIT-UNINSTALLED` is the line that already says so.
++- `SUPERVISOR-FF-FAILED <old> -> <new> -- git refused the fast-forward (<git said>); the pass
++  continues on the code it started with (#342)` when the conditions held and git still said no.
++- `SUPERVISOR-FF-DEFERRED dry-run <old> -> <new> commits=<n> -- the repair is real code declined by
++  --dry-run (#342)` on every `--dry-run` pass that could have moved the tree: a dry pass that moved
++  the loop would not be a dry pass.
++- `SUPERVISOR-STALE-CLEARED streak=<n> main=<sha> -- the tree is at the trunk again` exactly once,
++  on the activation that finds the tree current with a streak in the ledger.
++
++A refusal is not silence: consecutive non-clean activations bump a streak
++(`factory/ledger/supervisor.stale-streak`) that the `--status` verdict reads, and after
++`FACTORY_STALE_ESCALATE` (default 3) the verdict word becomes `STALE` -- the state that printed 92
++times with nothing acting is now a verdict, not a sentence. Each pass that finds the tree behind
++re-journals `SUPERVISOR-STALE` beside the streak and the refusal's first finding, so 92 activations
++read as one escalation, not 92 news items.
++
+ The count is every commit reachable from `origin/main` that the tree lacks, which is the reading
+ `triage.sh` already uses for its `branch=` column. It is therefore *not* first-parent: the tree above
+ is parked three merge commits back on a history of merges and says 33, because 33 merged commits are
+@@ -1653,7 +1694,11 @@ neither is a machine's to clean up. To stop it hard: `systemctl --user stop ploc
+ Nothing halted and the queue still is not moving: read the `code:` line of
+ `factory/factory.sh --status` first. A supervisor 121 commits behind the trunk prints the same
+ `halt: no` as one with nothing to do, and the journal's `SUPERVISOR-STALE` line is the only place that
+-says otherwise (#249, and the section above).
++says otherwise (#249, and the section above). Since #342 that sentence has a second half: a clean
++behind tree is now fast-forwarded at the top of the next activation and that activation exits 9, so
++staying behind needs a reason, and the reason is journalled as `SUPERVISOR-FF-REFUSED <finding>` on
++the same line -- the verdict word goes `STALE` after `FACTORY_STALE_ESCALATE` consecutive refusals,
++and the escalation names the streak, not just the state.
+ 
+ ## What "dirty" means, because the test decides when the queue stops
+ 
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 62dd72d..ec24b5a 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -1103,7 +1103,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ - Question: PR #238's `verify` check answers FAILURE at `ae8aba8` with the other four green, and every one of the 45 failures is a leg in the merged-claim section H-0053 added. Does that section get the runtime it silently requires, does the requirement go, or does the gate install the thing it is not gating on?
+ - Options: install `opencode` in the `verify` job | narrow `factory_preflight` so the read-only `triage.sh` asks only for `git` and `gh` and only `factory.sh` asks for the model | put an `opencode` stub in the fixture bin the section already builds and pin `FACTORY_OPENCODE` to it | export `FACTORY_OPENCODE=git` in `claim_rows`, satisfying preflight with a binary every gate host has
+ - Chose: put an `opencode` stub in the fixture bin the section already builds and pin `FACTORY_OPENCODE` to it
+-- Why: the diagnosis was measured before it was accepted, because "CI has no opencode" is a claim until it is reproduced -- `env PATH=<PATH minus ~/.opencode/bin> bash factory/selftest.sh` at `ae8aba8` prints `131 passed, 45 failed` and `factory: missing on PATH: opencode. Nothing was started.`, which is CI's tally and CI's sentence on the same commit, while the untouched PATH prints 176 passed 0 failed. So the section was reading the host, not the fixture. The requirement is `factory/common.sh:313`, `for tool in git gh "$FACTORY_OPENCODE"`, reached from `factory/triage.sh:80`, and `.github/workflows/ci.yml:21-49` installs Go and nothing else. Tie-break 6 chose between the options before any preference here did: the section already answers the *other* thing preflight demands -- `gh` -- with a fixture shim in `$claim_bin` (`factory/selftest.sh:1463`), so supplying the second dependency the same way is the shape the surrounding code already takes, in one file, reversible by `git revert`. Narrowing preflight is the tempting one and the review's own sentence argues for it ("a read-only `--table` should not require an agent runtime that only `factory.sh:529` ever starts"), but it deletes a refusal from a check all three callers share (`factory.sh:104`, `install-timer.sh:69`, `triage.sh:80`), and tie-break 3 will not buy a green gate by weakening the check whose comment is "everything a tick needs, checked before a model is invoked"; both production paths are covered without it -- `factory.sh:104` runs the same preflight before any tick and `install-timer.sh:119-121` refuses to install the timer at all when `$FACTORY_OPENCODE` is not on PATH. Installing `opencode` in `verify` is the worst of the four, for the reason the review gives: the job would need an agent runtime to test a read-only queue report, and `ci.yml:62` already records ".opencode/ is not installed anywhere" as a fact about the tree. `FACTORY_OPENCODE=git` is one line and green and it is the wrong fact -- it satisfies preflight with a binary unrelated to the requirement, so the legs would stop exercising the shipped default (`common.sh:62` spells it `opencode`) at the one term preflight tests. Three legs pin what was chosen: the runtime the legs resolve is inside `$claim_bin`, the stub exits 78 with a sentence instead of starting a model (the same shape as the shim's 77 at a write), and `common.sh` still carries the requirement -- with a control that deletes the term from a copy and demands the scan say no, because a fixture answering for nothing is this section's own failure mode. Measured after, three ways on one box: 179 passed 0 failed with no `opencode` on PATH, 179 passed 0 failed with it installed, and 179 passed 0 failed with `FACTORY_OPENCODE=plock-agent-that-does-not-exist` exported -- that last one is green because of the pin, not the PATH.
++- Why: the diagnosis was measured before it was accepted, because "CI has no opencode" is a claim until it is reproduced -- `env PATH=<PATH minus ~/.opencode/bin> bash factory/selftest.sh` at `ae8aba8` prints `131 passed, 45 failed` and `factory: missing on PATH: opencode. Nothing was started.`, which is CI's tally and CI's sentence on the same commit, while the untouched PATH prints 176 passed 0 failed. So the section was reading the host, not the fixture. The requirement is `factory/common.sh:319`, `for tool in git gh "$FACTORY_OPENCODE"`, reached from `factory/triage.sh:80`, and `.github/workflows/ci.yml:21-49` installs Go and nothing else. Tie-break 6 chose between the options before any preference here did: the section already answers the *other* thing preflight demands -- `gh` -- with a fixture shim in `$claim_bin` (`factory/selftest.sh:1463`), so supplying the second dependency the same way is the shape the surrounding code already takes, in one file, reversible by `git revert`. Narrowing preflight is the tempting one and the review's own sentence argues for it ("a read-only `--table` should not require an agent runtime that only `factory.sh:529` ever starts"), but it deletes a refusal from a check all three callers share (`factory.sh:104`, `install-timer.sh:69`, `triage.sh:80`), and tie-break 3 will not buy a green gate by weakening the check whose comment is "everything a tick needs, checked before a model is invoked"; both production paths are covered without it -- `factory.sh:104` runs the same preflight before any tick and `install-timer.sh:119-121` refuses to install the timer at all when `$FACTORY_OPENCODE` is not on PATH. Installing `opencode` in `verify` is the worst of the four, for the reason the review gives: the job would need an agent runtime to test a read-only queue report, and `ci.yml:62` already records ".opencode/ is not installed anywhere" as a fact about the tree. `FACTORY_OPENCODE=git` is one line and green and it is the wrong fact -- it satisfies preflight with a binary unrelated to the requirement, so the legs would stop exercising the shipped default (`common.sh:62` spells it `opencode`) at the one term preflight tests. Three legs pin what was chosen: the runtime the legs resolve is inside `$claim_bin`, the stub exits 78 with a sentence instead of starting a model (the same shape as the shim's 77 at a write), and `common.sh` still carries the requirement -- with a control that deletes the term from a copy and demands the scan say no, because a fixture answering for nothing is this section's own failure mode. Measured after, three ways on one box: 179 passed 0 failed with no `opencode` on PATH, 179 passed 0 failed with it installed, and 179 passed 0 failed with `FACTORY_OPENCODE=plock-agent-that-does-not-exist` exported -- that last one is green because of the pin, not the PATH.
+ - Checkpoint: 84e192c549e52671baf92d0ed17c12261f73d95f
+ - Effect: `$claim_bin/opencode` with its `chmod`, `FACTORY_OPENCODE=opencode` in `claim_rows`, and legs 176 -> 179 with `$TMPDIR` on tmpfs on this box (`/tmp`; the btrfs worktree is not the variable -- H-0104). CI counted 176 on this branch too, as 131+45, so the runner's fixture root landed on the same arm of H-0045's leg as this box's `/tmp` did -- which is agreement about a git's behaviour, not a fact about the runner's filesystem, which is the number a runner with no `$TMPDIR` of its own prints. What lost, as measured: the shipped `triage.sh --table` still refuses to run on a machine with no model runtime, which is the wrong refusal for a read-only report -- the fixture now hides that from the suite, so the residual lives in this entry rather than in a green tally, and the day anyone narrows preflight the stub is the thing to delete; and the stub answers `command -v` for a binary the section never execs, so if `triage.sh` ever learns to start a model its legs get exit 78 and a sentence rather than the behaviour -- the intended failure, and still one nobody has watched fail.
+ 
+@@ -4277,7 +4277,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ - Chose: make the team the default and keep the individual as the override, one target with a kind
+ - Why: the default this file carried for four days was justified by the wrong kind of evidence. "The account that has approved every PR in this repository's history" (measured 4 Nov: reviews on #195, #197, #201, #203, #206) is a prediction about who answered the past, and a request is not a prediction -- it is a question put to everyone who could answer it. A team request notifies every member and the first one online replies; an individual request waits for one particular person to appear. The clock on that needs stating, because it cuts against the change: #240 is `MERGED`, `mergedAt 19:50:20Z` on 8 Nov, carrying four reviews and all four from `hermesvicowa` (18:19:17Z, 18:41:12Z, 19:06:38Z, approved 19:49:56Z), and its request list reads empty on the read taken while this branch was being written. The two readings either side of the ask -- that login alone before, the team alone after -- were taken earlier the same day and cannot be re-taken now, because the pull request that carried them has merged; they are kept as readings, not offered as current state. What the day does not support is in `Effect:` below: the honest reading is that the same account reviewed it anyway. The team argument is one argument on the endpoint this script already posts to and already reads back -- the verb that moved #240 was a post with `team_reviewers[]`, then a delete with `reviewers[]` -- so no new permission and no new route, and `.opencode/opencode.jsonc:72-86` already records that the raw call is denied to a tick (`:120`) precisely so that the actor making this ask is `factory_request_review` in factory.sh rather than an agent. Tie-break 1 decided between options one and two: both notify the team, but a default is a guess about a repository nobody has asked yet, and option one keeps guessing wrong for every repository in the org while option two's failure is one variable in a unit. Tie-break 4 is what refuses option three -- guessing a kind from a value cannot be undone after a 404 that was really a slug spelled as a login -- and this org has the exact collision on the record: `slug=cinemaitor`, `name=cinemAItor` (the org team listing, 8 Nov), so a case-sensitive display name is a plausible value that fails. Option four is a second decision the issue did not ask for and is H-0117. Two things the work found that the issue did not name. (a) The classifier was the other half of the bug: `triage.sh` decided "nobody was asked" from the `users` list alone, and a team request arrives in `teams[]` with `users[]` empty -- so every team-requested pull request would read `needs_reviewer` forever, the arm would call the poke, the post would 422, the users-only read-back would deny the request exists, and the journal would fill with `POKE-FAILED` lines about a request sitting right there. Fixed by making both readers run one shared program (`$JQ_REQUESTED_LIST` and `$JQ_REQUESTED_HOLDS`, `common.sh`), the same reason `JQ_CHECKS` exists. The team's name is taken as `slug`, then `login`, then `name`, with the `org/` prefix stripped and the comparison case-folded, because `slug` is what the current REST schema makes required and the other two are the spellings that field has carried; that is read from the public schema, not from a payload this machine captured, because the raw API call is denied to a tick whole by D-0013 -- so `selftest.sh` carries a leg per spelling instead of a capture. (b) `factory_request_review` printed `$FACTORY_REVIEWER` in every journal line whatever it had posted, so a team request would have been journalled as asking a login; the target now comes from `factory_review_target` and the post, the read-back, the journal and the `--dry-run` echo all print that one string. `FACTORY_REVIEWER_TEAM=${VAR-default}` without the colon is load-bearing: the documented override is `FACTORY_REVIEWER_TEAM=` and the colon form would refill the empty value and keep asking cinemaitor -- the same absent-versus-false distinction #873 makes for a config key. `factory_preflight`'s self-review refusal had to follow the target rather than the variable, because the person running the supervisor is very likely a member of the team it asks, and the unconditioned check refused to start the supervisor over a request it would never have made.
+ - Checkpoint: b4c52f071cba3e66e79320b3139585f5ecbf8610
+-- Effect: `FACTORY_REVIEWER_TEAM` plus `factory_review_target` (`common.sh`), the target-shaped post, read-back and journal in `factory_request_review` (`factory.sh:170`), `$JQ_REQUESTED_*` shared with `triage.sh:248`, the second `Environment=` line generated into the unit (`install-timer.sh`), and `docs/factory.md` carrying the rule with the classifier table's row now reading "neither `users` nor `teams`". Legs 179 to 200 in this commit and 201 at the head of the branch, 0 failed at both -- CI had not seen the push when this was written, so those numbers are this box and H-0054's history says the two can differ. Six controls stand behind them. Four print the line that says the leg they stand for goes red over the reverted copy: the addressee put back to a login, the no-target guard made unable to fire, the preflight guard blinded to the target, the classifier put back to the `users` list. The fifth is a leg of its own -- a read-back put back to `users` only, which has to report failure about a request plainly in the payload -- and the sixth, a revoke planted after the post, is H-0117's. Three fixture bugs surfaced by writing these legs, all fixed here: a `case` pattern containing a space ends the pattern and kills the shim at parse time; the api dispatch read the third argument, which is the literal `--jq` in a `gh api` call, so no api arm could ever match and every one of those reads exited 9 and handed the caller `api_get`'s default -- an empty list, indistinguishable from a correct answer. That index arrived with 18ab007 (`git log -S`), #235's section, so the merged-claim legs have been green since then without ever being asked for a review payload; the proof it was never load-bearing is that the same suite read 179 passed, 0 failed the whole time, and the proof the read matters now is that putting the index back at this head turns exactly the six classifier legs red (195 passed, 6 failed) while leaving the poke legs alone, because the poke has its own shim. Nothing pins the shim's argument index with a leg, so the sentence before this one is how it was checked. And the poke shim dumped its payload instead of running the caller's own filter, which made a correct read-back look like a failure and let a wrong one look like a pass. What lost, as measured: the individual default, so a repository that wants a login asked must set `FACTORY_REVIEWER_TEAM=` and no leg catches a unit that forgets; and #240's own day does not show a second reviewer appearing -- all four reviews that evening came from `hermesvicowa` (18:19:17Z, 18:41:12Z, 19:06:38Z, approved 19:49:56Z, merged 19:50:20Z) and `cinemaitor` holds two members, one of them that account and the other the org's own machine user (the team's member list, read earlier the same day -- the raw call is withheld from a tick by D-0013, so it is a reading kept from earlier rather than one re-taken at this head). The claim this entry rests on is therefore about reach and about the issue's explicit instruction, not about an observed new name, and the day a team review is answered by a second human is the day this choice earns its keep in a measurement rather than an argument. Also unpaid, on the record: no leg proves the spelling GitHub actually sends, because the raw API is withheld from a tick (D-0013) -- the tolerance is a schema reading with three legs behind it, and a fourth spelling would need one; and `factory_preflight`'s runtime term is satisfied in this section by the `$claim_bin/opencode` stub (H-0054), which the new legs inherit rather than re-test. Re-measured on the merge with `origin/main` (163 commits, trunk at `075dede`): `factory/selftest.sh: 460 passed, 0 failed`, and the 22 `claim_leg` calls in this branch's #241 section are unchanged in number -- the 179/200/201 tallies above are the pre-merge base and are kept as the record of that tree, not as a claim about this one. Four collisions, none of them in the shipped behaviour, resolved in that merge: `#272` had rewritten the same `requested=` line in `triage.sh` to keep the whole `/reviews` array, so the shared program was re-pointed at main's shape rather than the old three-field projection; `#272` fixed the same `gh api` argument-index bug in the claim fixture independently, and its comment carries both stories because an unreachable fixture arm fails as an empty queue and not as an error; two fixture helpers collided by name and the trunk spelling won (`claim_requested` -> `claim_reviewers`, `CLAIM_TRIAGE` -> `claim_script`, the latter reset in `claim_reset` so a control's mutant classifier still cannot leak into the next leg); and one of main's own legs asserts the journal line this change renames -- `voided_asked` expected `WOULD-POKE pr:269 request review from someoneelse`, which the shipped default no longer prints, so it expects `request review from team cinemaitor` and `ask_dispatch` now pins `FACTORY_REVIEWER_TEAM` to the shipped default for the reason `FACTORY_OPENCODE` already gives in that file (inherited, the leg is green or red on what the operator exports). A fifth was documentation only: `docs/factory.md`'s #272 section quotes `POKED pr:269 requested review from hermesvicowa` from 10 Nov, and the quotation is kept and labelled as the older spelling rather than rewritten, because the same event now reads `asked team cinemaitor` and a doctored quotation is worth less than a dated one. Dated correction at `H-0127`, 11 Nov: the line cites above drifted after the merge -- `factory_request_review` is at `factory/factory.sh:245`, the shared requested-reviewers read at `factory/triage.sh:346`, the default and target at `factory/common.sh:83`/`:89`, the unit line at `factory/install-timer.sh:395`, and the documentation row at `docs/factory.md:322`; the original 8 Nov citations are kept as what they measured then.
++- Effect: `FACTORY_REVIEWER_TEAM` plus `factory_review_target` (`common.sh`), the target-shaped post, read-back and journal in `factory_request_review` (`factory.sh:170`), `$JQ_REQUESTED_*` shared with `triage.sh:248`, the second `Environment=` line generated into the unit (`install-timer.sh`), and `docs/factory.md` carrying the rule with the classifier table's row now reading "neither `users` nor `teams`". Legs 179 to 200 in this commit and 201 at the head of the branch, 0 failed at both -- CI had not seen the push when this was written, so those numbers are this box and H-0054's history says the two can differ. Six controls stand behind them. Four print the line that says the leg they stand for goes red over the reverted copy: the addressee put back to a login, the no-target guard made unable to fire, the preflight guard blinded to the target, the classifier put back to the `users` list. The fifth is a leg of its own -- a read-back put back to `users` only, which has to report failure about a request plainly in the payload -- and the sixth, a revoke planted after the post, is H-0117's. Three fixture bugs surfaced by writing these legs, all fixed here: a `case` pattern containing a space ends the pattern and kills the shim at parse time; the api dispatch read the third argument, which is the literal `--jq` in a `gh api` call, so no api arm could ever match and every one of those reads exited 9 and handed the caller `api_get`'s default -- an empty list, indistinguishable from a correct answer. That index arrived with 18ab007 (`git log -S`), #235's section, so the merged-claim legs have been green since then without ever being asked for a review payload; the proof it was never load-bearing is that the same suite read 179 passed, 0 failed the whole time, and the proof the read matters now is that putting the index back at this head turns exactly the six classifier legs red (195 passed, 6 failed) while leaving the poke legs alone, because the poke has its own shim. Nothing pins the shim's argument index with a leg, so the sentence before this one is how it was checked. And the poke shim dumped its payload instead of running the caller's own filter, which made a correct read-back look like a failure and let a wrong one look like a pass. What lost, as measured: the individual default, so a repository that wants a login asked must set `FACTORY_REVIEWER_TEAM=` and no leg catches a unit that forgets; and #240's own day does not show a second reviewer appearing -- all four reviews that evening came from `hermesvicowa` (18:19:17Z, 18:41:12Z, 19:06:38Z, approved 19:49:56Z, merged 19:50:20Z) and `cinemaitor` holds two members, one of them that account and the other the org's own machine user (the team's member list, read earlier the same day -- the raw call is withheld from a tick by D-0013, so it is a reading kept from earlier rather than one re-taken at this head). The claim this entry rests on is therefore about reach and about the issue's explicit instruction, not about an observed new name, and the day a team review is answered by a second human is the day this choice earns its keep in a measurement rather than an argument. Also unpaid, on the record: no leg proves the spelling GitHub actually sends, because the raw API is withheld from a tick (D-0013) -- the tolerance is a schema reading with three legs behind it, and a fourth spelling would need one; and `factory_preflight`'s runtime term is satisfied in this section by the `$claim_bin/opencode` stub (H-0054), which the new legs inherit rather than re-test. Re-measured on the merge with `origin/main` (163 commits, trunk at `075dede`): `factory/selftest.sh: 460 passed, 0 failed`, and the 22 `claim_leg` calls in this branch's #241 section are unchanged in number -- the 179/200/201 tallies above are the pre-merge base and are kept as the record of that tree, not as a claim about this one. Four collisions, none of them in the shipped behaviour, resolved in that merge: `#272` had rewritten the same `requested=` line in `triage.sh` to keep the whole `/reviews` array, so the shared program was re-pointed at main's shape rather than the old three-field projection; `#272` fixed the same `gh api` argument-index bug in the claim fixture independently, and its comment carries both stories because an unreachable fixture arm fails as an empty queue and not as an error; two fixture helpers collided by name and the trunk spelling won (`claim_requested` -> `claim_reviewers`, `CLAIM_TRIAGE` -> `claim_script`, the latter reset in `claim_reset` so a control's mutant classifier still cannot leak into the next leg); and one of main's own legs asserts the journal line this change renames -- `voided_asked` expected `WOULD-POKE pr:269 request review from someoneelse`, which the shipped default no longer prints, so it expects `request review from team cinemaitor` and `ask_dispatch` now pins `FACTORY_REVIEWER_TEAM` to the shipped default for the reason `FACTORY_OPENCODE` already gives in that file (inherited, the leg is green or red on what the operator exports). A fifth was documentation only: `docs/factory.md`'s #272 section quotes `POKED pr:269 requested review from hermesvicowa` from 10 Nov, and the quotation is kept and labelled as the older spelling rather than rewritten, because the same event now reads `asked team cinemaitor` and a doctored quotation is worth less than a dated one. Dated correction at `H-0127`, 11 Nov: the line cites above drifted after the merge -- `factory_request_review` is at `factory/factory.sh:245`, the shared requested-reviewers read at `factory/triage.sh:346`, the default and target at `factory/common.sh:83`/`:89`, the unit line at `factory/install-timer.sh:396`, and the documentation row at `docs/factory.md:322`; the original 8 Nov citations are kept as what they measured then.
+ 
+ ## H-0117 · A review request the poke did not make stays where it is: adding a team cancels nothing
+ 
+@@ -4493,7 +4493,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   is 447 passed 0 failed (`H-0115`'s own record), this branch contributes 0 legs, merged is 447 passed 0
+   failed, so the merge's leg delta is exactly zero and neither side's suite was quietly replaced. Two
+   things are carried unchanged and said here rather than discovered later: `factory_reap_lastword()` is
+-  defined INSIDE `factory_reap_read()`'s body (`factory/common.sh:469`, inside the function starting
++  defined INSIDE `factory_reap_read()`'s body (`factory/common.sh:486`, inside the function starting
+   `:451`), which is this branch's own commit `a99762e` and not a merge artifact -- it runs, because the
+   definition is executed before the only call site, but it is not where a reader looks for it; and no
+   dependency, security property, publish or deletion is involved, so this is not one of the four classes
+@@ -4604,7 +4604,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   sweep launched beside `make verify` gates a tree that is not the tree (measured 4 Nov on `wt-206`).
+ - NOT in this commit, and that is the decision. The review at `06:39:41Z` requests changes for one thing:
+   `FACTORY_REVIEWER_TEAM` defaults to `cinemaitor` (`factory/common.sh:83`, baked into the generated unit
+-  at `factory/install-timer.sh:395`, documented at `docs/factory.md:322`) while it measures the same team
++  at `factory/install-timer.sh:396`, documented at `docs/factory.md:322`) while it measures the same team
+   -- `id=19038850`, the id `H-0116` cites for `slug=cinemaitor` -- now answering `slug=workers`, with
+   `/orgs/vicowa-botworks/teams/workers` at 403 (exists, no `org:read`) against `teams/cinemaitor` and a
+   fabricated slug both at 404. The reading is coherent, dated, and it is not mine to re-take: the endpoint
+@@ -4614,7 +4614,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   settles it, for whoever holds the token, is one read and five edits:
+   `gh api /orgs/vicowa-botworks/teams --jq '.[].slug'`, then `grep -rn cinemaitor` for the blast radius --
+   48 occurrences in five files at this commit: the default (`factory/common.sh:83`) and four comment lines
+-  beside it, one line in the unit template (`factory/install-timer.sh:394`), five in `docs/factory.md`,
++  beside it, one line in the unit template (`factory/install-timer.sh:396`), five in `docs/factory.md`,
+   thirty-three in `factory/selftest.sh` (the fixture pins the shipped value at `:5875` and the expectations
+   name it from `:6521` to `:6638`), and four in `factory/DECISIONS.md` that are history and must NOT be
+   rewritten -- then a dated re-measure written beside `H-0116`'s 8 Nov reading rather than over it, because
+@@ -4644,7 +4644,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Question: #283's review (11 Nov, review `5856028275`, `CHANGES_REQUESTED` at head `0a3939d`, newer
+   than every commit on the branch) reports that the exclusion in `factory_reap_lastword`
+-  (`factory/common.sh:474`) cannot match anything, and that the hold it guards is correct only when
++  (`factory/common.sh:491`) cannot match anything, and that the hold it guards is correct only when
+   the escalation happens to land inside the terminal second. Reproduced on this box first, because
+   the review's fixture is a fixture: `journalctl -o short-*` renders an author as `<comm>[<pid>]: `,
+   so systemd's lines read `systemd[4485]: `, and the pattern here was `/ systemd\([0-9]+\): /`. In
+@@ -4818,7 +4818,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   teardown the transcript plainly does describe. `factory_reap_line` prints such a quote itself
+   (`systemd: "State 'stop-sigterm' timed out. Killing."`), so this is not a hypothetical author. The
+   exclusion is now anchored to the field the author occupies, `/^[^ ]+ +[^ ]+ +systemd\[[0-9]+\]: /`,
+-  which is also what the parse at `factory/common.sh:551` already assumes -- it requires `"]: "` in
++  which is also what the parse at `factory/common.sh:568` already assumes -- it requires `"]: "` in
+   the line and skips the line otherwise, which is why the reviewer's literal `systemd(4485): `
+   rendering was never a journal rendering and why the paren fixture this section first drafted
+   measured nothing: with parens the parser drops those lines before any filter runs. (b) The `case`
+@@ -4929,7 +4929,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   is not refused: it is the larger design fix for the next rename and remains open.
+ - Checkpoint: 70ed983dc2ec370f8e4d28d70909da87f2af3396
+ - Effect: `FACTORY_REVIEWER_TEAM` now defaults to `workers` (`factory/common.sh:88`, rendered into the unit by
+-  `factory/install-timer.sh:395`), with the 11 Nov reviewer re-measure written beside the dated 8 Nov
++  `factory/install-timer.sh:396`), with the 11 Nov reviewer re-measure written beside the dated 8 Nov
+   `cinemaitor` reading rather than over it. `factory/selftest.sh` pins the shipped default at `:5875`, checks
+   the dry-run and journal lines at `:6106` and `:6530`, and keeps a renamed `cinemAItor` leg so the old slug's
+   404 failure sentence stays pinned; the display fixture capitalises `Workers` only to prove the classifier does
+@@ -6592,7 +6592,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   be re-pointed by text at all, and none lost their target text.** Attribution is clean because each
+   citation was measured against its own parent, so all 25 are this merge's doing and none was already
+   stale: 4 belong to this branch's entries (`H-0136` ×3, `H-0137` ×1 -- main's insertions earlier in
+-  `factory/factory.sh` and `factory/common.sh` shifted them, e.g. `factory/common.sh:923` now at 941),
++  `factory/factory.sh` and `factory/common.sh` shifted them, e.g. `factory/common.sh:941` now at 941),
+   21 belong to main's (`H-0139` ×11, `H-0142` ×10 -- this branch's +12 lines in `SKILL.md`, +71 in
+   `docs/factory.md` and +480 in `factory/selftest.sh` shifted them, e.g. `.opencode/skills/factory/SKILL.md:225` now at 237,
+   `docs/factory.md:961` now at 1027, `factory/selftest.sh:6330` now at 6485). Same instrument, whole
+@@ -6850,8 +6850,8 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Question: #260 ask 3 asks for a line in the journal saying where the journal is, and for a line saying
+   it moved when it moved. Read back before writing: the journal is inside the tree the loop runs from --
+-  `factory/common.sh:288` is `FACTORY_LOG=${FACTORY_LOG:-$FACTORY_DIR/log}`, and the generated unit's
+-  template (`factory/install-timer.sh:383`) execs `@REPO@/factory/factory.sh` with four `Environment=`
++  `factory/common.sh:294` is `FACTORY_LOG=${FACTORY_LOG:-$FACTORY_DIR/log}`, and the generated unit's
++  template (`factory/install-timer.sh:384`) execs `@REPO@/factory/factory.sh` with four `Environment=`
+   lines, none of them `FACTORY_LOG` -- so the live unit on this box resolves to
+   `JournalPath=/home/rodney/prj/wt/factory-harness/factory/log` from `ExecStart=/bin/bash
+   /home/rodney/prj/wt/factory-harness/factory/factory.sh --tick`, read off the installed unit 12 Nov.
+@@ -7125,7 +7125,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   leftover refs, 33 silent, counted 11 Nov). The price, stated here rather than discovered: every
+   supervisor pass now writes 37 more `DELIVERED` journal lines than it did -- against the 13 a pass wrote
+   the day before this entry, counted between two `PASS` lines of `factory/log/supervisor.log`. Nothing in
+-  the harness bounds that file: `log()` appends to `$FACTORY_LOG/supervisor.log` (`factory/common.sh:340`)
++  the harness bounds that file: `log()` appends to `$FACTORY_LOG/supervisor.log` (`factory/common.sh:346`)
+   and the only other reads of it are greps, at `:382` and `:884`, so no code rotates, truncates or prunes
+   it -- measured in the primary checkout at 22:05Z on 12 Nov, `factory/log/` is **20 MB across 100 files**,
+   the oldest from 10 Nov (the harness's first day), `supervisor.log` itself 2,397 lines and per-tick
+@@ -7215,7 +7215,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `./DECISIONS.md:1020` citing `./README.md:588` in a 350-line file. That one is pre-existing, unowned, and left
+   exactly as found (#1180: a silently corrected record is indistinguishable from one that was always right);
+   it is #318's measurement with a concrete coordinate. The one fresh citation whose target this branch *did*
+-  rewrite still lands: main's `H-0151` cites `factory/common.sh:340` for the `log()` append, this branch adds
++  rewrite still lands: main's `H-0151` cites `factory/common.sh:346` for the `log()` append, this branch adds
+   264 lines to that file, and line 340 merged is still `log "$*" >>"$FACTORY_LOG/supervisor.log"`.
+   Git's silence on the auto-merged files is not a verdict, so both intents were read for, not assumed. This
+   branch's: `docs/factory.md:952` still says `LOG-AT` is on every pass *that reaches the pass body*, and
+@@ -7574,7 +7574,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   merged tree before this entry: `209 entries across 2 log(s)`, exit 0.
+   Git's silence on the four auto-merged files is not a verdict, so both intents were read for.
+   Ours: `factory/factory.sh:649` still assigns `"$FACTORY_RUN/worktree-stderr.$$"`, `:213` still
+-  sweeps `worktree-stderr.*` beside the retired `worktree-error.*`, and `docs/factory.md:1079`/`:1083`
++  sweeps `worktree-stderr.*` beside the retired `worktree-error.*`, and `docs/factory.md:1120`/`:1124`
+   carry the renamed stream and the corrected comment. Main's: `factory/triage.sh`'s two tally formats
+   are one word each with the guard's own sentence quoted above them at `:1017-1020`,
+   `docs/factory.md:245` carries the `printf` rule, and `scripts/check-scripts.py`'s +93 lines are in
+@@ -7860,12 +7860,12 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   on this branch before the merge and 17 that arrived with `origin/main` in `faf4590`, 10 of them one bare
+   `README.md` because `main` grew a fifth file with that name. That is also why the constant moved from 378
+   to 517 in this commit instead of falling. The rule is written into the three documents that govern an
+-  entry: `docs/factory.md:1971` "carries its own anchor" is the section, `AGENTS.md:52` "naming what is owed, and stop"
++  entry: `docs/factory.md:2016` "carries its own anchor" is the section, `AGENTS.md:52` "naming what is owed, and stop"
+    sits in the bullet that now shows the form, and the last hazard in the factory skill is
+   this one. Each placement was decided before the edit by `--citations <path>` -- the highest cited line
+   was 50 in `AGENTS.md`, 1083 in `docs/factory.md` and 434 in the skill, so every insertion went below it
+   -- and `faf4590` then moved two of those three, which is the rule's thesis stated about its own entry.
+-  The `Chose:` here is the third option, and the second is refused by `docs/factory.md:2023` "the exact class of failure the issue was filed about". This entry is the log's first with anchored citations -- 11,
++  The `Chose:` here is the third option, and the second is refused by `docs/factory.md:2068` "the exact class of failure the issue was filed about". This entry is the log's first with anchored citations -- 11,
+   six checked against the tree and five naming the revision they were read at -- and the gate refused it
+   three times on the way in, which is the only proof here that the rule bites: an anchor split by a line
+   wrap is no anchor, a bare `5be86e5`-style coordinate is what a revision-qualified citation says instead
+@@ -8444,13 +8444,13 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ ## H-0169 · The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first
+ 
+-- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:198`, `factory/common.sh:990`, `factory/factory.sh:1517`, `factory/selftest.sh:3818`, `factory/selftest.sh:3887`, `factory/selftest.sh:3955`, `factory/selftest.sh:4087`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
++- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:198`, `factory/common.sh:1024`, `factory/factory.sh:1538`, `factory/selftest.sh:3818`, `factory/selftest.sh:3887`, `factory/selftest.sh:3955`, `factory/selftest.sh:4087`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
+ - Question: `…then starts a tick for unit B` went red on PR #356's verify job (CI run 43532152285, 14 Nov, `factory/selftest.sh: 563 passed, 1 failed`) printing `quarantine at line 14, tick at line 10` -- the fixture's clean unit B was dispatched BEFORE the quarantined unit A, so the leg's own premise could not hold. The same leg was red on CI run 43105189339 (11 Nov, `520 passed, 1 failed`, `quarantine at line 12, tick at line 8`), and #335 measured the identical inversion twice on one commit on a loaded box (`551 passed, 1 failed`, then `552 passed, 0 failed`). `H-0135` fixed the direction of this key eight days ago and planted both polarities, so why does a fixture with planted ages still land on its head, and what is the smallest change that makes the order a property of `first-seen` rather than of the wall clock?
+ - Options: plant `first-seen` in the legs that do not plant it, as #335 proposed | make the affected assertions order-independent -- require that the pass stops after the dirty unit wherever it sorted | give the ranking pass one clock reading and measure every age against it, then pin the site | escalated: #335 owns this mechanism and is open, so post the measurement there and change nothing
+ - Chose: give the ranking pass one clock reading and measure every age against it, then pin the site
+ - Why: the mechanism first, because both written accounts of it are wrong and the wrong one is load-bearing. `docs/factory.md` said the boundary fell between the two `first-seen` STAMPS -- "stamped 900, did the worktree lookup and the `gh` shims, and stamped 901 in the next second" -- and #335's body says 901's stamp "landed a whole second before 900's". Neither can invert the queue: the stamping loop at `factory/factory.sh:1112-1114` runs to completion before the ranking loop at `:1241-1247` reads a single age, so a stamp written a second later is a second YOUNGER at every read, which is the order `H-0007` wants. The boundary is between the two READS. `factory_age` called `date -u +%s` inside itself and the ranking loop called it once per row, so for two stamps inside one second the first row answered `0s` and the second `1s` whenever a boundary fell in the interval between the calls, and the sort at `:1304` then ranked the younger unit first. #335's own journal is that arithmetic verbatim: `NEXT unclaimed 901 age=1s` above `NEXT unclaimed 900 age=0s`, for a pair its body confirms was stamped 900-then-901 in one pass, both at 22:05:16Z. The interval that carries the boundary is measured in the fixture comment added with the #307 fix -- the two reads plus the shipped rank and re-serialise, 10.5ms a trial, with 2 ties in 300 trials at a 2s/1s pair and 0 in 300 at 3s/1s (`factory/selftest.sh:3533-3546`) -- which is the ~1-in-200 the dispatcher comment quotes ("0 of 40 unseeded fixture runs on this box crossed it; that CI run did"), and consistent with the four standalone `bash factory/selftest.sh` runs in this session -- one on the unrepaired tree, three after the repair -- every one of them reading 0 failed. That comment calls the same exposure a fairness problem; for two stamps in one second it is a correctness one, because a straddle is not a tie, it is a REVERSAL.
+ -
+-- The third option is the only one that removes the interval. `factory_age_at` (`factory/common.sh:968`) now takes the reading as its first argument and refuses a missing or non-numeric one -- falling back to `date` inside the primitive would put the per-row read back where the bug was -- and `factory_age` stays as the threshold form, `factory_age_at "$(date -u +%s)" "$1" "$2"` (`:984`), for the call sites that ask whether one stamp is older than a bound (`last-poke`, `stuck-since`, `conflict-at`, `last-ask-note`, `halt-notice`); a straddled reading cannot reorder anything there because nothing sorts on those answers. The ranking loop takes `rank_now=$(date -u +%s)` once, after the stamping loop, and every `age2` is measured against it -- which is what the comment above that sort has promised since `H-0007` ("rows with the same age tie on the age key and the number decides"), a sentence the per-row read made false whenever the two stamps shared a second. Taken BEFORE the stamping loop the snapshot would clamp this pass's own new stamps to 0 and throw a real age gap away, so its position is part of the repair and the second cell of the first leg pins it.
++- The third option is the only one that removes the interval. `factory_age_at` (`factory/common.sh:1002`) now takes the reading as its first argument and refuses a missing or non-numeric one -- falling back to `date` inside the primitive would put the per-row read back where the bug was -- and `factory_age` stays as the threshold form, `factory_age_at "$(date -u +%s)" "$1" "$2"` (`:1018`), for the call sites that ask whether one stamp is older than a bound (`last-poke`, `stuck-since`, `conflict-at`, `last-ask-note`, `halt-notice`); a straddled reading cannot reorder anything there because nothing sorts on those answers. The ranking loop takes `rank_now=$(date -u +%s)` once, after the stamping loop, and every `age2` is measured against it -- which is what the comment above that sort has promised since `H-0007` ("rows with the same age tie on the age key and the number decides"), a sentence the per-row read made false whenever the two stamps shared a second. Taken BEFORE the stamping loop the snapshot would clamp this pass's own new stamps to 0 and throw a real age gap away, so its position is part of the repair and the second cell of the first leg pins it.
+ -
+ - Options 1, 2 and 4 each leave the interval in place. Planting ages (#335's proposal 1) cannot help a leg that does not plant: `…then starts a tick for unit B` and #335's guard control (`proc_guard_is_the_difference`, `factory/selftest.sh:4300` here and `:4061` when that issue was filed) both read the unstamped fixture, so both stay coin flips -- which is what run 43532152285 proves, three days after `H-0135` planted the polarities. Option 2 was refused on what the assertion is for: "A ticked whenever A got quarantined, wherever it sorted" is true of the broken order too, and run 43532152285 is precisely the run where that would have printed an ok over a pass that dispatched the clean unit first; the leg exists to pin "the quarantine stopped the pass before the healthy unit", and the run's own journal says why -- `…and gives the rescued unit its turn` PASSED beside it, so A did tick after line 14 and only B's position moved. Option 4 held the measurement for two `gh` reads and then went: #335 reserves a diagnosis ("the second boundary between them is a coin toss under CPU load"), not a repair, and none of the four reserved classes is anywhere in this. Nor is this branch's diff implicated: `git diff --name-only origin/main...HEAD` at the red head is `DECISIONS.md` plus seven `testing/capture` and `scripts/attack-capture-self-test.py` paths, no `factory/` file and no `.go` file -- `check-mutations` printed an empty name list and `grep -l` over `scripts/mutations/*.json` for `common.sh`, `factory.sh` and `selftest.sh` answers nothing, so the pre-existing flake had to be fixed where it lives. Tie-break 1 is silent (no `go.mod` change, stdlib only, #856); tie-break 2 does not apply -- nothing here decides a lockout, and the sentinel's direction is untouched (an unstamped unit still answers 999999999, still first, still what that comment has always promised); tie-break 3 is the refusal kept inside `factory_age_at` rather than a silent default; tie-break 4 is what chose the argument over hoisting `date` into the loop body -- three files plus the guide, against a new shared helper and the threshold call sites it would drag in. Tie-break 6 is the house pattern, read before writing: `q_halt_now=$(date -u +%s)` at `factory/selftest.sh:4735` takes one reading and computes both of a leg's offsets against it precisely so the leg cannot straddle, and `factory.sh:1257` and `:1303` re-read `now` per iteration on purpose because a pass *budget* is supposed to notice the clock moving -- this harness already separates an instant that must track the clock from one that must not, and the ranking was the site that had not been told which one it was.
+ -
+@@ -8760,7 +8760,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   shadow the other's -- and the pass total, not the census, is the verdict:
+   `bash factory/selftest.sh` 649 passed, 0 failed. `main`'s disclosed duplicate definitions
+   `branch_err_lacks()` and `emit()` are still exactly two each on the base, here, on `main` and
+-  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3016` "if ! grep -q '[^[:space:]]'" in a
++  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3062` "if ! grep -q '[^[:space:]]'" in a
+   file whose ONLY `main` hunk enters 22 lines at `:975` (file 3152 -> 3174).
+   What is new since this branch was cut, and it changes the merge message rather than the splice:
+   `H-0166` shipped `scripts/check-commit-verbs.sh`, and `make verify` now runs it over every message
+@@ -8784,7 +8784,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `H-0143`/`H-0144` settled and `H-0161` and `H-0167` repeated -- an in-place rewrite deletes lines
+   the other side wrote and so poisons the zero-deletion census that is the only evidence a splice
+   kept both intents, and a coordinate is a measurement at a head: `H-0167`'s
+-  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3016` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
++  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3062` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
+   call `H-0167` followed from `:876` to `:919` is at merged `factory/factory.sh:1189` "factory_stop_marker TICK-UNDELIVERED", because
+   `main` moved `factory_tick` again; `H-0167`'s `54a7cf7:factory/selftest.sh:12887`, this branch's dense-log
+   leg, is at merged `factory/selftest.sh:13855` "a dense log is read, not mulled over". `main`'s 15 fresh probes: 13 land, 2 name no file
+@@ -9088,7 +9088,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `2026-11-14T13:41:48Z`, so at this head the label the ticket withholds is read by the classifier
+   (`factory/triage.sh:230` "park_json=$(printf '%s'" reads it into the queue read, and
+   `is_parked` asks the same map at the row emit) and honoured by the dispatcher
+-  (`factory/factory.sh:1501` "a stop that no later pass can read is not a stop": the `parked` arm logs
++  (`factory/factory.sh:1522` "a stop that no later pass can read is not a stop": the `parked` arm logs
+   `PARKED` and starts no tick). Does a unit create the label, rename
+   the one home at `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}",
+   or stop?
+@@ -9395,3 +9395,87 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   and exactly one id line on stdout, not the order of the two notes within stderr, which was never a
+   contract; and the clock-bound flake above stays unrepaired for whoever prices it next. No GitHub
+   write, no label, no merge, no governing file edited by this decision.
++
++## H-0194 · The guard printed its repair instruction 92 times at an operator who is not the actor, so the loop -- the only actor able to move its own tree -- now moves it when the move is provably safe, exits 9 so the next activation execs the merged code, and calls itself STALE when it cannot
++
++- Question: `SUPERVISOR-STALE` exists to catch the failure that bit on 10 Nov -- a stale tree
++  cannot report its own staleness (#260) -- and it fires loudly on every activation while the loop
++  keeps running on the old code. Measured in the ledger at issue #342's filing: 92 activations
++  printed the line, the last naming a tree 38 commits behind `origin/main`, six of those commits
++  touching the harness and five of them executable code the running pass would have used. For the
++  whole of 12-13 Nov the supervisor triaged, allocated decision ids and halted with pre-#320/#330
++  code while the trunk carried the fixes. Every other `SUPERVISOR-*` line describes state the
++  operator acts on; this one describes state only the supervisor itself can fix, at a moment when
++  fixing it is safe -- the pass holds `factory/run/lock`, no tick has started, and the tree is clean
++  by the same read that printed the line. What does the loop do with that moment?
++- Options: repair at activation top and exit 9 so the next activation runs the merged code | repair
++  and continue the same pass on the moved tree | exec the new code from inside the activation |
++  halt a stale tree and let #249's machinery own it | keep printing and wait for a human
++- Chose: repair at activation top and exit 9 so the next activation runs the merged code
++- Why: the tree moves only when every condition is checkable at that instant -- `dirty=0` by
++  `factory_tree_dirt`'s own verdict (not the guard's informational field), `behind>0` AND `ahead=0`
++  so the trunk is a pure descendant, never a merge and never a rebase of local work, and the tree
++  is the one the installed unit's `ExecStart` names, checked in this function rather than trusted
++  from the guard (a unit pointing elsewhere must not be moved: #260's finding wearing a new hat).
++  The act is journalled `SUPERVISOR-FF <old8> -> <new8> commits=<n> exit=9 ...` and names what the
++  reader must not hunt for: no tick ran in the activation that moved, the next one runs the moved
++  code. Refusals are per-condition and loud -- `SUPERVISOR-FF-REFUSED dirty=<n> <finding>`,
++  `diverged ahead=<n>`, `not-ff-only behind=<n>`, `unit=other exec=<path>` -- and none of them
++  merges, rebases or stashes. After `FACTORY_STALE_ESCALATE` (default 3) consecutive activations
++  that reported stale and did not repair it, `factory_verdict` reads `STALE` rather than
++  `IDLE`/`WORKING`, so `--status` and any watcher see a defect instead of background noise; 92
++  identical per-activation lines is the measured evidence that the line alone does not escalate.
++  `SUPERVISOR-AT` gains `main=<sha> behind=<n>` (#342 demand 4) so the pair a machine reads is one
++  line, and it prints on every activation including `behind=0`, which is the case that proves the
++  repair ran. A clean tree 3 behind, measured on the fixture after this change: `SUPERVISOR-FF`,
++  no `TICK-START` in that activation, exit 9, and the next activation ticks on the moved tree.
++  The option list lost three ways and each loss is why: repair-and-continue is what bash forbids --
++  it reads a running script incrementally, so a pass that moved its own tree would run merged
++  triage dispatches against old pass code mid-activation, which is #260's own "do not touch
++  `factory.sh` mid-pass" hazard manufactured on purpose. exec-ing the new code fuses two
++  version-runs into one systemd activation, and if the new code dies on first execution the exit
++  status blames the pass that journalled the repair, not the code that failed -- and #341's family
++  made pass exit codes contractual. Halting is #249's verb for a tree with uncommitted work, and
++  two paths moving or freezing the same tree would compete. Print-and-wait is the opening
++  measurement: a line that has printed 92 times has no reader-on-call.
++- Checkpoint: f6689abd9ba3b0050476e716ed4c823a1271703b
++- Effect: `factory/common.sh` gains `FACTORY_EXIT_FFD=9` (owned beside the halt's 8, because the
++  generated unit must name the same number `factory.sh` returns), the streak triple over the
++  ledger key `supervisor stale-streak`, `factory_supervisor_repair`, the verdict arm that reads
++  `STALE` at the escalate bound, and the AT-line extension; `factory/factory.sh` calls the repair
++  after the lock and before triage and exits 9 on its success, keeping the repair's return code
++  off the pass accumulator; `factory/install-timer.sh` renders `SuccessExitStatus=@HALT_EXIT@
++  @FFD_EXIT@` from the same constants, so an upgrading operator learns a repair is named `failed`
++  until the unit is reinstalled -- 9 still re-arms the timer, and the `SUPERVISOR-FF` line is the
++  plain-English witness that the run was meant to end. `factory/selftest.sh` gains one section
++  appended below every line either log cites: 9 legs and 2 controls (move-and-exit-9 with no tick,
++  diverged refused with `HEAD` unchanged and the trunk not merged, dirty refused with the dirt
++  byte-identical afterwards, a unit naming a different tree refused, verdict `STALE` on the third
++  refused activation, the streak retiring aloud, dry-run declining the move, the AT pair, the
++  installed unit naming 8 and 9; controls: a current tree does tick, a planted reset never
++  escalates). Suite read-back on the exact bytes: `bash factory/selftest.sh` -> 693 passed, 0
++  failed, exit 0. Four measured corrections landed on the way, each pinned by a leg now: a repair
++  call written `|| rc=$?` poisoned the pass accumulator so a REFUSED repair ended the whole
++  activation `rc=1` (fixed: dedicated `repair_rc`); the dirt arm first read `factory_tree_dirt`'s
++  `rc=1` as the dirty answer and refused a clean fixture -- the contract is rc 0 WITH a finding is
++  dirt, rc 1 empty is clean, and both non-clean arms refuse here, because a refusal costs a pass
++  while moving a tree on a wrong "clean" is the #228 asymmetry; `dirty=<n>` counts finding CLAUSES,
++  not `; ` separators, because a finding's own `; git said:` text and its in-clause path lists
++  would invent dirt that is not there; and the AT leg first compared two `rev-parse --short`
++  captures taken at different times of one ever-growing suite, which the abbreviation widening
++  made a flake -- it pins line-field against full-oid prefix now. The commit carrying this entry
++  also moves 20 `path:line` coordinates in this log that this branch's insertions caused, with one
++  erratum: an initial HEAD-based shift table double-moved `H-0173`'s anchor because this branch had
++  already corrected that pointer to the working tree earlier in the same branch; the gate caught
++  the second move on read-back and the digits were restored to where the quoted sentence actually
++  stands. One pre-edit full run redd the unrelated clock-bound leg `the ranking age is one clock
++  reading`, which H-0182 already filed at once-in-three; it shares no fixture with this section.
++  Rollback: `git revert` of the effect commit retires the repair, the exit, the unit line, the legs
++  and this entry together, and the loop returns to printing 92 lines; the checkpoint pre-dates all
++  of it. What lost: a diverged tree stays stale until a human acts -- demand 2's asymmetry, a
++  refusal costs a pass and a merge steals judgement; the streak clears only on an activation that
++  saw the tree current or moved it, so an operator who fast-forwards by hand between refusals must
++  know the counter does not care who moved it, only that the tree is current on the next read; and
++  the escalate bound counts ACTIVATIONS not elapsed time, so a loop on a 60-second timer escalates
++  in three minutes and one on a 30-minute timer in ninety. No GitHub write, no label, no merge, no
++  governing file edited by this decision.
+diff --git a/factory/common.sh b/factory/common.sh
+index 9665fa6..4dfc6b4 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -253,6 +253,12 @@ FACTORY_HALT_NOTICE_AFTER=${FACTORY_HALT_NOTICE_AFTER:-3600}
+ # grandchild holding the cgroup while the timer read `active`) is.
+ FACTORY_STALL_SECS=${FACTORY_STALL_SECS:-3600}
+ 
++# Consecutive activations that reported the loop behind its trunk and could not repair it before
++# `factory_verdict` stops calling the pass IDLE or WORKING and calls it STALE (#342 demand 3).
++# Three, the number the issue asked for: one refusal can be a tick that died mid-edit, two can be
++# the same work, three is a state nobody is going to fix by accident. 13 Nov counted 92.
++FACTORY_STALE_ESCALATE=${FACTORY_STALE_ESCALATE:-3}
++
+ # The timer this supervisor is triggered by, named rather than derived: `--status` has to quote what
+ # systemd will do next, and the unit's name is the one fact the script cannot read out of its own
+ # state -- it is decided by whoever ran `install-timer.sh`.
+@@ -355,6 +361,17 @@ FACTORY_UNITS_DIR=${FACTORY_UNITS_DIR:-}
+ # file: shellcheck analyses common.sh alone, so a constant that both consumers need looks dead here.
+ # The alternative -- duplicating the 8 in each -- is the drift this constant exists to prevent.
+ FACTORY_EXIT_HALT=8
++# The exit code a pass leaves behind when it fast-forwarded the tree it runs from (#342). Like the
++# halt's 8 it is a code the machine reads: `install-timer.sh` renders it into `SuccessExitStatus=`
++# beside the halt's, because an activation that repaired the loop and exited on purpose is a
++# SUCCESSFUL activation -- without the entry systemd logs `Failed with result 'exit-code'` every
++# time the loop updates itself, which is the false-crash class #254 fixed for 8. Unlike the halt
++# it demands nothing of anyone: the timer's `OnUnitInactiveSec=` arms the next activation seconds
++# later, and that one reads the new code. The pass must NOT continue in place after the merge --
++# bash reads a running script incrementally, which is #249/#260's own documented reason for never
++# moving the tree under a running pass.
++# shellcheck disable=SC2034  # read by factory.sh and install-timer.sh, both of which source this file
++FACTORY_EXIT_FFD=9
+ DRY_RUN=${DRY_RUN:-0}
+ 
+ # --------------------------------------------------------------------------- directories
+@@ -920,13 +937,30 @@ EOF
+ # It reads local state only -- a marker, a file, one systemctl query -- because the times it matters
+ # most are the times GitHub may not be reachable either.
+ factory_verdict() {
+-	local tick pass
++	local tick pass streak
+ 	if factory_halted; then
+ 		printf 'HALTED %s\n' "$(factory_halt_report)"
+ 		return 0
+ 	fi
+ 	tick=$(factory_journal_age 'TICK-START ')
+ 	pass=$(factory_file_age "$FACTORY_LOG/supervisor.log")
++	# STALE outranks WORKING and IDLE (#342 demand 3). The ordering is the whole demand: 13 Nov had
++	# 92 activations journaling `SUPERVISOR-STALE` while `--status` read IDLE and `SUPERVISOR-STALE`
++	# itself had printed 92 times — a per-activation log line alone does not escalate, because nobody
++	# watches a log and everybody reads a verdict. A healthy loop running a tree its own repair has
++	# refused to move for FACTORY_STALE_ESCALATE consecutive activations is a defective loop, and the
++	# verdict is the one line that says so to `--status` and to any watcher. The streak is written by
++	# `factory_supervisor_repair` (same pass, before this read), and only by activations that actually
++	# tried and refused — a loop whose timer is dead has no streak and still reads STALLED, the true
++	# cause. Unknown streak (`?`) never escalates: a failed read is not evidence of the defect (#228
++	# polarity), and STALLED/IDLE/WORKING already answer the question the streak does not.
++	streak=$(factory_stale_streak_get)
++	if [ "$streak" != '0' ] && [ "$streak" != '?' ] &&
++		[ "$streak" -ge "$FACTORY_STALE_ESCALATE" ] 2>/dev/null; then
++		printf 'STALE the tree this loop runs from has been behind its trunk for %s consecutive activations and the repair is refusing; see SUPERVISOR-FF-REFUSED in %s\n' \
++			"$streak" "$FACTORY_LOG/supervisor.log"
++		return 0
++	fi
+ 	if [ "$tick" -le "$FACTORY_STALL_SECS" ]; then
+ 		printf 'WORKING last tick started %s ago\n' "$(factory_age_human "$tick")"
+ 	elif [ "$pass" -le "$FACTORY_STALL_SECS" ]; then
+@@ -2514,7 +2548,19 @@ EOF
+ 		printf 'SUPERVISOR-UNKNOWN git could not read %s, so the code this pass is running is not known\n' "$tree"
+ 		return 0
+ 	fi
+-	printf 'SUPERVISOR-AT %s dirty=%s\n' "$sha" "$dirty"
++	printf 'SUPERVISOR-AT %s dirty=%s' "$sha" "$dirty"
++	# `main=<sha> behind=<n>` (#342 demand 4). Before this the pair a reader needed was split across
++	# two lines that only exist together when the tree is BEHIND -- a current tree printed a bare sha,
++	# and #260's `UNIT-DIVERGED` (which tree the timer execs) had no activation-side witness of WHICH
++	# revision that tree was against the trunk. One line, machine-readable, printed on every pass:
++	# the case where behind=0 is exactly the case a watcher wants to see, because it is the only one
++	# that proves the repair ran. `main=?` when the base ref cannot be resolved in this checkout (the
++	# exit-3 tree), never a swallowed error printed as a sha.
++	local base_sha='?'
++	if [ "$behind" != '?' ]; then
++		base_sha=$(git -C "$tree" rev-parse --short "$base" 2>/dev/null) || base_sha='?'
++	fi
++	printf ' main=%s behind=%s\n' "$base_sha" "$behind"
+ 	if [ "$behind" = '?' ]; then
+ 		printf 'SUPERVISOR-NOBASE %s cannot be resolved in %s, so the loop cannot say whether it is running merged code\n' \
+ 			"$base" "$tree"
+@@ -3179,3 +3225,215 @@ run_action() {
+ 		return 1
+ 	fi
+ }
++
++# ------------------------------------------- repairing a stale supervisor tree (#342)
++#
++# #260 taught the pass to SAY which tree it execs and how far that tree trails the trunk; #252 made
++# the staleness loud. What nobody wrote was the act, and the measured cost of that gap is the line
++# count of `SUPERVISOR-STALE` in the journal on 13 Nov: 92 activations, while `origin/main` ran 38
++# commits ahead of the code doing the triaging — six of the 38 touching the harness, five of them
++# executable code the running pass would have used (`common.sh`, `factory.sh`, `next-decision-id.sh`,
++# `selftest.sh`, `triage.sh`). The loop spent 12–13 Nov triaging, allocating decision ids and
++# halting with pre-#320/#330 code while the fixes for exactly that behaviour sat merged. A guard
++# that only speaks is a guard whose finding is a queue for a human who is not there: in an
++# unattended loop the only actor able to fix the state IS the loop, and the instant it holds the
++# lock, has triaged nothing, and has read its own tree clean (`dirty=0` on the same read that
++# produced the finding) is the instant the fix is safe.
++#
++# What "safe" means here is decidable from refs, and all five conditions are checked at that instant
++# against that tree — never inferred from the guard's earlier read:
++#
++#   1. the tree is this unit's `ExecStart` tree (`factory_installed_tree`). Repairing a tree the
++#      timer does not exec is #260's finding wearing a new hat, and it is the condition that makes
++#      the whole act meaningful rather than cosmetic;
++#   2. no dirt, counted by `factory_tree_dirt` — the halt's own content read (#228), not
++#      `git status --porcelain`, because a stale stat cache answers CLEAN for real work and this
++#      verdict MOVES the tree instead of merely halting on it;
++#   3. `behind > 0` and `ahead == 0` — a pure descendant. A fork gets a refusal naming its own
++#      count, because `merge --ff-only` on divergent history is a command git refuses, and the
++#      guard already prints `SUPERVISOR-FORKED` for it;
++#   4. the base ref resolves in this tree;
++#   5. `git merge --ff-only` itself succeeds — the last word is git's, not the arithmetic's.
++#
++# Never merge, never rebase, never stash: a divergent or dirty tree is refused with the condition
++# that failed, and #249's quarantine keeps sole ownership of dirty trees. This path competes with
++# nothing because it acts only where the halt would not act.
++#
++# On success the CALLER exits with `FACTORY_EXIT_FFD` rather than continuing: bash reads a running
++# script incrementally, so a pass that merged its own tree and carried on executing is running the
++# bytes of the commit it just replaced — the exact hazard #249/#260 document against moving a tree
++# mid-pass. Exiting is the half that keeps the timer's ledger straight: a normal rc 0 would count as
++# "the pass completed on this code", which is false, while 9 names a pass that moved the code out
++# from under itself on purpose, is listed in the unit's `SuccessExitStatus` so systemd still calls
++# the activation a success, and is followed in seconds by `OnUnitInactiveSec=` — the next activation
++# reads the new scripts. There is deliberately no re-exec from inside: it would break the manual
++# `--once` run (no timer to catch it) to buy nothing the timer does not already deliver.
++
++# The streak: activations that found the tree behind and refused to move it. Ledger-backed like
++# every other timestamp with consequences, and it is the counter `factory_verdict` escalates on —
++# 92 identical `SUPERVISOR-STALE` lines are the measurement that a per-activation line alone is
++# background noise. Bumped by the refusals, cleared by a current tree and by a completed repair,
++# never touched by a dry run (a rehearsal that armed the escalation would tell `--status` the loop
++# is defective because somebody typed `--dry-run`). An unreadable ledger answers `?`, and `?` is
++# never printed or compared as a number — #228 polarity again.
++factory_stale_streak_get() {
++	local v
++	v=$(factory_ledger_get supervisor stale-streak)
++	if [ -z "$v" ]; then
++		printf '0\n'
++		return 0
++	fi
++	printf '%s\n' "$v"
++}
++
++factory_stale_streak_set() { # <n> -> stamp the streak; dry-run writes nothing
++	factory_ledger_set supervisor stale-streak "$1"
++}
++
++factory_stale_streak_bump() { # -> the new count; one line so a control can plant the reset
++	local n
++	n=$(factory_stale_streak_get)
++	case "$n" in
++	'' | *[!0-9]*) n=0 ;;
++	esac
++	n=$((n + 1))
++	factory_stale_streak_set "$n"
++	printf '%s\n' "$n"
++}
++
++# factory_supervisor_repair <tree> -> stdout: one journal line (empty when there is nothing to say)
++#   0  the tree moved to the trunk (`SUPERVISOR-FF` — the caller MUST exit FACTORY_EXIT_FFD)
++#   1  nothing to do: the tree is current, unreadable, or has no base ref. The guard's own lines
++#      (SUPERVISOR-STALE / -FORKED / -UNKNOWN / -NOBASE) are already journaled by
++#      `factory_supervisor_lines`; this function says nothing they said.
++#   3  behind but NOT safe to move (`SUPERVISOR-FF-REFUSED <condition>` — streak bumped)
++#
++# exit 1 covers "current" and "cannot judge" alike on purpose: both leave the queue's treatment of
++# this pass identical to yesterday's, and the sentence that distinguishes them is the guard's,
++# already on the wire. The caller acts on 0 and journals whatever line came back either way.
++factory_supervisor_repair() {
++	local tree=$1 rc=0 pos='' sha='' branch='' behind='' ahead='' dirty='' base='' base_sha=''
++	local installed='' inst_rc=0 dirt='' streak='' old8='' out=''
++	base=$(factory_supervisor_base)
++	base=${base#refs/remotes/}
++
++	# Condition 1 first: WHAT tree may be touched at all. A unit that is not installed (exit 1), not
++	# readable (4), or names something other than this harness (3) all mean "the tree this pass can
++	# prove the timer will exec does not exist as a fact", and repairing an unproven tree is the act
++	# #260 was filed against. No streak: without a installed unit the loop's staleness has no
++	# actor at all, and `UNIT-UNINSTALLED` is the line that says so.
++	installed=$(factory_installed_tree) || inst_rc=$?
++	if [ "$inst_rc" -ne 0 ]; then
++		return 1
++	fi
++	if [ "$installed" != "$tree" ]; then
++		printf 'SUPERVISOR-FF-REFUSED unit=other exec=%s -- this pass runs from %s, so moving it would not move what the timer execs (#342)\n' \
++			"$installed" "$tree"
++		streak=$(factory_stale_streak_bump)
++		return 3
++	fi
++
++	# The position is re-read HERE, against this tree, now — the guard's line was printed from the
++	# same reads minutes earlier at most, but this verdict moves files, so it asks its own question
++	# and refuses on `?` rather than acting on a field it could not resolve.
++	rc=0
++	pos=$(factory_supervisor_position "$tree") || rc=$?
++	IFS=$'\t' read -r sha branch behind ahead dirty <<EOF
++$pos
++EOF
++	if [ "$rc" -eq 2 ]; then
++		return 1
++	fi
++	if [ "$rc" -eq 3 ] || [ "$behind" = '?' ] || [ "$ahead" = '?' ]; then
++		printf 'SUPERVISOR-FF-REFUSED base=%s -- not resolvable in %s, so behind and ahead are unknown and an unknown is never moved (#342)\n' \
++			"$base" "$tree"
++		streak=$(factory_stale_streak_bump)
++		return 3
++	fi
++	# Both shas are needed by three arms (CLEARED prints the trunk even when it moves nothing), and
++	# a failure to read either one now means the tree state shifted between the position read and
++	# this one — refuse by returning 1, which says nothing and changes nothing.
++	old8=$(git -C "$tree" rev-parse --short HEAD 2>/dev/null) || return 1
++	base_sha=$(git -C "$tree" rev-parse --short "$base" 2>/dev/null) || return 1
++	if [ "$behind" = "0" ]; then
++		# Current: the streak is over, whatever it was. Reset here rather than at the FF because a
++		# tree may become current by a human's act too, and the verdict line must not keep shouting
++		# STALE at a loop that has been fixed by other hands. The line prints the streak it is
++		# retiring — read before the reset, because after it the number is gone.
++		local was
++		was=$(factory_stale_streak_get)
++		if [ "$was" != "0" ]; then
++			factory_stale_streak_set 0
++			printf 'SUPERVISOR-STALE-CLEARED streak=%s main=%s -- the tree is at the trunk again\n' \
++				"$was" "$base_sha"
++		fi
++		return 1
++	fi
++	if [ "$ahead" != "0" ]; then
++		printf 'SUPERVISOR-FF-REFUSED diverged ahead=%s -- %s holds %s %s the trunk does not have; this path never merges or rebases a fork (#342)\n' \
++			"$ahead" "$branch" "$ahead" "$(factory_plural "$ahead")"
++		streak=$(factory_stale_streak_bump)
++		return 3
++	fi
++
++	# Condition 2, and it is the halt's OWN read -- `factory_tree_dirt` counts staged, unstaged and
++	# untracked content, refreshes the stat cache first, and treats git's failure to answer as dirt.
++	# Not the `dirty=` field of the guard's line: that one informs; this one moves files. Read its
++	# contract from the function: rc 0 WITH a finding is dirt, rc 1 with empty output is clean
++	# (that is how the halt's caller reads it: `dirt=$(factory_tree_dirt) || dirt_rc=$?`, and the
++		# halt fires on rc 0 + non-empty), and rc 2 is a tree whose reads could not be trusted. Both
++		# non-clean arms refuse here: a refusal costs a pass, moving a tree on a wrong "clean" is the
++		# #228 asymmetry, and my first draft of this arm read rc 1 as the dirty answer and refused a
++		# fixture tree that had nothing in it — caught by the smoke test, pinned by a leg now.
++	local dirt_rc=0 dirt_n=''
++	dirt=$(factory_tree_dirt "$tree") || dirt_rc=$?
++	if [ "$dirt_rc" -ne 1 ] || [ -n "$dirt" ]; then
++		# `dirty=<n>` is #342 demand 2's token -- the count is what a watcher alerts on; the finding
++		# text that follows is what a human acts on, so the line carries both. Count CLAUSES, not
++		# `; ` separators: a finding's own text carries `; git said: ...`, and a path list is joined
++		# with `; ` inside a clause -- counting separators invents dirt that is not there.
++		if [ -n "$dirt" ]; then
++			dirt_n=$(printf '%s' "$dirt" |
++				awk '{t=$0; c=0;
++					while (match(t, /staged-but-uncommitted: |modified: |unmerged: |untracked: /)) {
++						c++; t=substr(t, RSTART+RLENGTH) }
++					print c}')
++			[ -n "$dirt_n" ] && [ "$dirt_n" -gt 0 ] || dirt_n='?'
++		else
++			dirt_n='?'
++		fi
++		printf 'SUPERVISOR-FF-REFUSED dirty=%s %s -- a tree with uncommitted work is #249'"'"'s to halt, not this path'"'"'s to move; nothing was stashed (#342)\n' \
++			"$dirt_n" "${dirt:-tree-unknown (dirt read exited $dirt_rc)}"
++		streak=$(factory_stale_streak_bump)
++		return 3
++	fi
++
++	if [ "$DRY_RUN" = "1" ]; then
++		# The rehearsal says what it declined to do and moves nothing. The refusal arms still call
++		# the bump here, and that is safe for the same reason the whole ledger is safe under
++		# --dry-run: `factory_ledger_set` writes nothing, so a rehearsal cannot arm the escalation.
++		printf 'SUPERVISOR-FF-DEFERRED dry-run %s -> %s commits=%s -- the repair is real code declined by --dry-run (#342)\n' \
++			"$old8" "$base_sha" "$behind"
++		return 1
++	fi
++
++	# Condition 5: git's own verdict, as the last word. `--ff-only` moves the branch to the base iff
++	# the base is a descendant; anything else it refuses without touching the working tree, and a
++	# refusal here (a fetch race moved the base mid-decision, a lock, an index hiccup) is a plain
++	# failure to repair — reported, streaked, and the pass continues on the code it started with,
++	# which is exactly yesterday's state and strictly safer than pretending otherwise.
++	if ! out=$(git -C "$tree" merge --ff-only "$base" 2>&1); then
++		printf 'SUPERVISOR-FF-FAILED %s -> %s -- git refused the fast-forward (%s); the pass continues on the code it started with (#342)\n' \
++			"$old8" "$base_sha" "$(printf '%s\n' "$out" | tail -n 1 | cut -c1-160)"
++		streak=$(factory_stale_streak_bump)
++		return 3
++	fi
++
++	# The repair landed. Count it as the end of the streak it belongs to, and say in the same line
++	# what the caller is about to do — leave without finishing — so a reader hunting for the pass
++	# that "did nothing" finds this one instead.
++	factory_stale_streak_set 0
++	printf 'SUPERVISOR-FF %s -> %s commits=%s exit=%s -- this activation ran on the old code and is exiting so the next one reads the new (#342)\n' \
++		"$old8" "$base_sha" "$behind" "$FACTORY_EXIT_FFD"
++	return 0
++}
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 17b25be..0e69c03 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -1408,6 +1408,27 @@ factory_body() {
+ 		log_event "$reap_line"
+ 	done < <(factory_reap_journal_lines)
+ 	factory_refresh_origin "$(factory_main_checkout)"
++	# The finding has teeth now (#342). `factory_supervisor_lines` printed SUPERVISOR-STALE 92 times
++	# while 38 merged commits, five of them harness code, sat inert -- the residual #260's report
++	# left open, because every other SUPERVISOR-* line describes state a human is expected to act
++	# on and THIS one describes state only this pass can act on, at the one moment it is safe: the
++	# lock is held, triage has not run, no tick exists, and the tree's own dirt and genealogy are
++	# re-read here rather than inherited from the guard's line. A repair that moved the tree means
++	# this activation must NOT continue -- bash reads a running script incrementally, so the rest of
++	# the pass would execute old bytes from a tree holding new ones. It exits 9, named in the unit's
++	# SuccessExitStatus by install-timer.sh the same way the halt's 8 is, and the timer's
++	# OnUnitInactiveSec= arms the activation that runs the merged code seconds later. The journal
++	# line itself says the pass is leaving, so nobody hunts for a pass that never ran.
++	# `repair_rc` and NOT the pass accumulator `rc`: a refusal answers 3 and "nothing to do" answers
++	# 1, and those are the REPAIR's verdicts, not the queue's. The first draft of this line wrote
++	# `|| rc=$?`, and the END of a perfectly healthy refused-repair pass read `END rc=1` — a normal
++	# activation journalling and exiting as a failure. Caught by the fixture run, pinned by a leg.
++	repair_rc=0
++	supervisor_repair_line=$(factory_supervisor_repair "$FACTORY_HARNESS") || repair_rc=$?
++	[ -n "$supervisor_repair_line" ] && log_event "$supervisor_repair_line"
++	if [ "$repair_rc" -eq 0 ]; then
++		return "$FACTORY_EXIT_FFD"
++	fi
+ 	if ! rows=$("$FACTORY_DIR/triage.sh"); then
+ 		log_event "TRIAGE-FAILED the queue could not be read; nothing was attempted"
+ 		return 3
+diff --git a/factory/install-timer.sh b/factory/install-timer.sh
+index 7078575..b80959a 100755
+--- a/factory/install-timer.sh
++++ b/factory/install-timer.sh
+@@ -355,7 +355,8 @@ render() {
+ 		-e "s#@REVIEWER@#$(sed_replacement "$FACTORY_REVIEWER")#g" \
+ 		-e "s#@REVIEWER_TEAM@#$(sed_replacement "$FACTORY_REVIEWER_TEAM")#g" \
+ 		-e "s#@AGENT@#$(sed_replacement "$FACTORY_AGENT")#g" \
+-		-e "s#@HALT_EXIT@#$(sed_replacement "$FACTORY_EXIT_HALT")#g"
++		-e "s#@HALT_EXIT@#$(sed_replacement "$FACTORY_EXIT_HALT")#g" \
++		-e "s#@FFD_EXIT@#$(sed_replacement "$FACTORY_EXIT_FFD")#g"
+ }
+ 
+ service_unit=$(cat <<'UNIT' | render
+@@ -449,7 +450,13 @@ TimeoutStartSec=@STOP@
+ # repository sees, and when it is wrong it does not merely fail to help, it points away from the cause.
+ # The reason and the resume command stay in the log line, which is where the halt's content belongs; the
+ # unit's job is only to say whether the pass did what it was told.
+-SuccessExitStatus=@HALT_EXIT@
++#
++# @FFD_EXIT@ joins the list for the same reason and the same measurement (#342): a pass that
++# fast-forwarded its own tree exits on purpose so the NEXT activation runs the merged code, and a
++# timer that logs `Failed with result 'exit-code'` every time the loop updates itself trains the
++# reader to ignore exactly the line they need. The act is journaled as `SUPERVISOR-FF` with the
++# old and new shas; the unit's job stays "did the pass do what it was told".
++SuccessExitStatus=@HALT_EXIT@ @FFD_EXIT@
+ Nice=10
+ IOSchedulingClass=best-effort
+ IOSchedulingPriority=7
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 8570ee2..4b6b76d 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -16302,6 +16302,390 @@ cv_leg_cmsg_empty() {
+ claim_leg 'an empty range says there was nothing to read' cv_leg_cmsg_empty
+ 
+ 
++# ------------------------------------------------------ the pass repairs its own tree (#342)
++#
++# `SUPERVISOR-STALE` printed 92 times while the tree it described sat 38 commits behind, five of them
++# harness files: the guard named the condition every activation and nothing in the loop could act on
++# it (#342). The repair is `factory_supervisor_repair`, called once per activation in `factory_body`
++# after the origin refresh and before `triage.sh` -- the one window where moving the tree is safe,
++# because the lock is held, no tick exists, and the next activation is seconds away. A tree it moves
++# is a tree whose SCRIPTS it just replaced under its own feet -- bash reads a running file
++# incrementally -- so the repair's success exit is 9 (`FACTORY_EXIT_FFD`) and the activation leaves
++# immediately; every other answer (0=clean, 1=nothing to do, 3=refused) means this pass continues to
++# triage. The legs below drive the SHIPPED `factory.sh` end to end, because the finding is about the
++# shipped path, and the fixture answers GitHub with a shim that never opens a socket.
++#
++# Two measurements written before the legs, because both changed code on the way here:
++#  1. The first draft read `factory_tree_dirt` as "rc 0 is dirty", the way the halt's caller does NOT
++#     read it (`dirt=$(...) || dirt_rc=$?`; rc 1 + empty IS clean). A clean fixture tree was refused
++#     as dirty -- `SUPERVISOR-FF-REFUSED dirt-unknown` on a tree with nothing in it -- and the smoke
++#     run caught it. The condition is `[ dirt_rc -ne 1 ] || [ -n dirt ]`; a leg below plants a clean
++#     tree specifically so that regression cannot return quietly.
++#  2. The call site first read `|| rc=$?` against the pass accumulator `rc`, so a healthy pass that
++#     refused (rc 3) or found nothing (rc 1) journalled `END rc=1` and exited as a failure. The fix
++#     is `repair_rc`; the leg 'a refused repair still ends the pass clean' is its pin.
++ff_root=$work/ff
++
++ff_mk() { # ff_mk <name> -> fixture $ff_dir: origin.git, tree AT the shipped bytes, adv clone, unit
++	local d=$ff_root/$1
++	rm -rf "$d"
++	mkdir -p "$d/bin" "$d/units" "$d/log" "$d/ledger" "$d/run" "$d/trees" "$d/fixture" "$d/xdg"
++	git init -q --bare "$d/origin.git"
++	git -C "$d/origin.git" config user.email fixture@invalid
++	git -C "$d/origin.git" config user.name fixture
++	git init -q "$d/seed"
++	git -C "$d/seed" config user.email fixture@invalid
++	git -C "$d/seed" config user.name fixture
++	(
++		cd "$d/seed" || exit 1
++		printf '/factory/log/\n/factory/ledger/\n/factory/run/\n' >.gitignore
++		mkdir -p factory
++		# The shipped harness, byte-identical, or the legs test a copy of the box instead.
++		cp "$HERE/common.sh" "$HERE/factory.sh" "$HERE/triage.sh" \
++			"$HERE/escalation-label.sh" "$HERE/next-decision-id.sh" factory/
++		echo fixture >README.md
++		git add -A && git commit -qm 'A: harness at shipped bytes'
++		git branch -M main
++		git remote add origin "$d/origin.git"
++		git push -q origin main
++	)
++	git clone -q "$d/origin.git" "$d/tree" 2>/dev/null
++	git -C "$d/tree" config user.email fixture@invalid
++	git -C "$d/tree" config user.name fixture
++	git clone -q "$d/origin.git" "$d/adv" 2>/dev/null
++	git -C "$d/adv" config user.email fixture@invalid
++	git -C "$d/adv" config user.name fixture
++	git -C "$d/tree" checkout -q -B main origin/main
++	git -C "$d/adv" checkout -q -B main origin/main
++	# The unit the guard reads, naming THIS tree -- the #260 rule that the verdict is a read of the
++	# installed artifact, here so the repair can refuse a tree the timer does not exec.
++	printf '[Service]\nType=oneshot\nExecStart=%s/factory/factory.sh\n' "$d/tree" >"$d/units/ff.service"
++	# shims: gh answers the queue from $FF_FIX and NEVER reaches a socket; opencode records that a
++	# tick would have started and returns success; systemctl/loginctl are the pos-section pattern.
++	cat >"$d/bin/gh" <<'FFGH'
++#!/usr/bin/env bash
++# gh applies its own `--jq`; triage's row shape IS that expression's output, so the shim evaluates
++# it with jq rather than handing the raw payload back as one "row".
++gh_jq=''
++gh_args=()
++while [ "$#" -gt 0 ]; do
++	case "$1" in
++	'--jq') gh_jq=${2:-}
++		shift ;;
++	*) gh_args+=("$1") ;;
++	esac
++	shift
++done
++set -- ${gh_args[@]+"${gh_args[@]}"}
++case " $* " in *' auth status '*) exit 0 ;; esac
++gh_out=''
++case "${1:-}" in
++	'auth') exit 0 ;;
++	'api')
++		case "${2:-}" in
++		'graphql') gh_out=$(cat "$FF_FIX/graphql.json") ;;
++		'user') gh_out='{"login":"supervisor"}' ;;
++		*) gh_out='[]' ;;
++		esac
++		;;
++	'pr') gh_out='[]' ;;
++	'label') gh_out='[{"name":"bug"}]' ;;
++	'issue')
++		if [ "${FF_TICK:-0}" = 1 ]; then gh_out=$(cat "$FF_FIX/issues.json"); else gh_out='[]'; fi
++		;;
++	'repo') gh_out='example/repo' ;;
++	*)
++		printf 'ff-shim gh unhandled: %s\n' "$*" >>"$FF_FIX/unknown.log"
++		gh_out='[]'
++		;;
++esac
++if [ -n "$gh_jq" ]; then
++	printf '%s' "$gh_out" | jq -r "$gh_jq"
++else
++	printf '%s\n' "$gh_out"
++fi
++exit 0
++FFGH
++	printf '#!/usr/bin/env bash\nprintf "HIT\\n" >> "$FF_OC"\nexit 0\n' >"$d/bin/opencode"
++	printf '#!/usr/bin/env bash\nprintf "ff-shim systemctl %%s\\n" "$*"\nexit 0\n' >"$d/bin/systemctl"
++	printf '#!/usr/bin/env bash\nprintf "yes\\n"\nexit 0\n' >"$d/bin/loginctl"
++	for ff_tool in go gofmt make python3; do
++		printf '#!/usr/bin/env bash\nexit 0\n' >"$d/bin/$ff_tool"
++	done
++	chmod +x "$d/bin"/*
++	# empty queue; the tick scenario swaps `issues.json` in through FF_TICK=1 in the shim.
++	printf '{"data":{"repository":{"pullRequests":{"pageInfo":{"hasNextPage":false},"nodes":[]},"issues":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}\n' \
++		>"$d/fixture/graphql.json"
++	printf '[{"number":900,"title":"unit 900: the tree that would have ticked","updatedAt":"2026-11-14T00:00:00Z"}]\n' \
++		>"$d/fixture/issues.json"
++	ff_dir=$d
++	ff_a=$(git -C "$d/tree" rev-parse --short HEAD)
++}
++
++ff_advance() { # ff_advance <n> -- n commits on origin, outside factory/ so the tree's scripts stay shipped
++	local i d=$ff_dir
++	for i in $(seq 1 "$1"); do
++		(
++			cd "$d/adv" || exit 1
++			git pull -q origin main
++			echo "origin work $i" >>README.md
++			git commit -qam "origin $i"
++			git push -q origin main
++		) || return 1
++	done
++	git -C "$d/tree" fetch -q origin
++}
++
++ff_run() { # ff_run [factory.sh args...] -> $ff_rc, journal at $ff_dir/log/supervisor.log
++	: >"$ff_dir/log/supervisor.log"
++	ff_rc=0
++	env PATH="$ff_dir/bin:/usr/bin:/bin" \
++		FF_FIX="$ff_dir/fixture" FF_OC="$ff_dir/oc-hits.log" FF_TICK="${FF_TICK:-0}" \
++		FACTORY_DIR="$ff_dir/tree/factory" FACTORY_ROOT="$ff_dir/tree" FACTORY_HARNESS="$ff_dir/tree" \
++		FACTORY_REPO=example/repo FACTORY_REVIEWER=someone FACTORY_REVIEWER_TEAM=workers \
++		FACTORY_OPENCODE=opencode FACTORY_AGENT=factory \
++		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_RUN="$ff_dir/run" \
++		FACTORY_TREES="$ff_dir/trees" FACTORY_UNITS_DIR="$ff_dir/units" \
++		FACTORY_SERVICE_UNIT=ff.service FACTORY_BASE=main FACTORY_HALT="$ff_dir/HALT" \
++		FACTORY_BUDGET=120 FACTORY_MAX_TICKS=4 FACTORY_TICK_TIMEOUT=30 FACTORY_FETCH_TIMEOUT=10 \
++		timeout --signal=TERM --kill-after=5 120 \
++		bash "$ff_dir/tree/factory/factory.sh" --once "$@" >"$ff_dir/pass.out" 2>&1 || ff_rc=$?
++}
++
++ff_streak() { cat "$ff_dir/ledger/supervisor.stale-streak" 2>/dev/null || printf 'none'; }
++ff_verdict_here() {
++	(
++		# shellcheck disable=SC2034  # the verdict reads the ledger through factory_ledger_get, which lives in the sourced common.sh
++		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_HALT="$ff_dir/HALT"
++		factory_verdict
++	)
++}
++ff_say() { printf '%s\n' "$*" | sed 's/^/          /' >&2; }
++
++# leg: the whole point of #342, end to end. A clean ancestor tree, a unit that names it, two merged
++# commits ahead: the repair fast-forwards, the activation exits 9 before triage, and -- the control
++# under it -- an otherwise-identical tree that is NOT behind does start the tick the planted issue
++# offers, so "no TICK-START above" measures the early exit and not a fixture that never ticks.
++ff_tick() { # ff_tick -> the journal's TICK lines
++	grep -c 'TICK-START' "$ff_dir/log/supervisor.log" 2>/dev/null || true
++}
++ff_ff_moves() {
++	ff_mk moves
++	ff_advance 2 || { ff_say 'the fixture could not advance origin'; return 1; }
++	local tip8
++	tip8=$(git -C "$ff_dir/tree" rev-parse --short origin/main)
++	FF_TICK=1 ff_run
++	[ "$ff_rc" = 9 ] || { ff_say "exit was $ff_rc, want 9:"; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
++	grep -q "SUPERVISOR-FF $ff_a -> $tip8 commits=2 " "$ff_dir/log/supervisor.log" || {
++		ff_say 'no SUPERVISOR-FF naming old, new and count:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
++	[ "$(git -C "$ff_dir/tree" rev-parse --short HEAD)" = "$tip8" ] || { ff_say 'the tree did not move:'; return 1; }
++	# The #260 half of the same fact: the moved tree is the tree the installed unit execs, or the ff
++	# moved a tree the timer will never boot from.
++	grep -q "ExecStart=$ff_dir/tree/factory/factory.sh" "$ff_dir/units/ff.service" || {
++		ff_say 'the unit does not name the tree that moved'; return 1; }
++	[ "$(ff_tick)" = 0 ] || { ff_say 'the repairing activation dispatched a tick anyway:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
++	return 0
++}
++claim_leg 'ff moves, exits 9, starts no tick' ff_ff_moves
++
++ff_control_ticks() {
++	ff_mk control
++	FF_TICK=1 ff_run
++	[ "$(ff_tick)" -ge 1 ] || {
++		ff_say 'the fixture does NOT dispatch a tick when triage is reached, so the no-tick leg above'
++		ff_say 'passes against a dead queue rather than against an early exit:'
++		ff_say "$(cat "$ff_dir/log/supervisor.log"; cat "$ff_dir/pass.out" 2>/dev/null)"
++		return 1; }
++	return 0
++}
++# control: no `pass` increment for the wrong reason -- it counts, but it pins the fixture's own
++# precondition, and every future run pays for the proof again (H-0182's convention).
++claim_leg 'control: a current tree does start the tick' ff_control_ticks
++
++ff_refuses_diverged() {
++	ff_mk diverged
++	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work main does not have'
++	ff_advance 2
++	local before
++	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
++	ff_run
++	[ "$ff_rc" = 0 ] || { ff_say "a refused repair must still run the pass, rc=$ff_rc"; return 1; }
++	grep -q 'SUPERVISOR-FF-REFUSED diverged ahead=1 ' "$ff_dir/log/supervisor.log" || {
++		ff_say 'no diverged refusal:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
++	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say 'the fork MOVED: a merge happened'; return 1; }
++	git -C "$ff_dir/tree" merge-base --is-ancestor origin/main HEAD && {
++		ff_say 'origin/main became an ancestor of HEAD: the "refusal" merged the trunk'; return 1; }
++	grep -q 'END rc=0' "$ff_dir/log/supervisor.log" || {
++		ff_say 'the refused pass did not end 0 -- the repair verdict poisoned the pass accumulator:'
++		ff_say "$(cat "$ff_dir/log/supervisor.log")"
++		return 1; }
++	return 0
++}
++claim_leg 'a fork is refused, not merged; pass still 0' ff_refuses_diverged
++
++ff_refuses_dirty() {
++	ff_mk dirty
++	echo 'half-finished work' >>"$ff_dir/tree/README.md"
++	echo 'untracked thought' >"$ff_dir/tree/notes.txt"
++	git -C "$ff_dir/tree" diff >"$ff_dir/dirt.before"
++	ff_advance 2
++	ff_run
++	local line
++	line=$(grep -c 'SUPERVISOR-FF-REFUSED dirty=2 modified: README.md' "$ff_dir/log/supervisor.log")
++	[ "$line" = 1 ] || {
++		ff_say 'no one-line dirt refusal naming the modified file:'
++		ff_say "$(cat "$ff_dir/log/supervisor.log")"
++		return 1; }
++	# #249's discipline, re-pinned for this path: the refusal leaves every byte it refused to move.
++	git -C "$ff_dir/tree" diff >"$ff_dir/dirt.after"
++	cmp -s "$ff_dir/dirt.before" "$ff_dir/dirt.after" || { ff_say 'the diff changed across the refusal'; return 1; }
++	[ "$(cat "$ff_dir/tree/notes.txt")" = 'untracked thought' ] || { ff_say 'an untracked file moved'; return 1; }
++	return 0
++}
++claim_leg 'a dirty tree is refused and untouched' ff_refuses_dirty
++
++ff_refuses_other_unit() {
++	ff_mk otherunit
++	printf '[Service]\nType=oneshot\nExecStart=%s/trees/factory/factory.sh\n' "$ff_dir" >"$ff_dir/units/ff.service"
++	ff_advance 2
++	local before
++	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
++	ff_run
++	grep -q 'SUPERVISOR-FF-REFUSED unit=other ' "$ff_dir/log/supervisor.log" || {
++		ff_say 'the repair moved (or tried to) a tree the installed unit does NOT exec:'
++		ff_say "$(cat "$ff_dir/log/supervisor.log")"
++		return 1; }
++	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say 'it moved anyway'; return 1; }
++	return 0
++}
++claim_leg 'only the ExecStart tree may be moved' ff_refuses_other_unit
++
++ff_verdict_stale() {
++	ff_mk escalate
++	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work'
++	ff_advance 2
++	ff_run
++	ff_run
++	ff_run
++	[ "$(ff_streak)" = 3 ] || { ff_say "streak ledger is $(ff_streak), want 3"; return 1; }
++	local v
++	v=$(ff_verdict_here)
++	printf '%s' "$v" | grep -q '^STALE ' || { ff_say "verdict is not STALE: $v"; return 1; }
++	printf '%s' "$v" | grep -q 'see .*SUPERVISOR-FF-REFUSED' || {
++		ff_say 'the STALE verdict does not name where the reason is: '; ff_say "$v"; return 1; }
++	return 0
++}
++claim_leg 'verdict STALE on the third refused pass' ff_verdict_stale
++
++ff_control_reset() {
++	ff_mk ctrlreset
++	git -C "$ff_dir/tree" commit -q --allow-empty -m 'local work'
++	ff_advance 2
++	local i
++	for i in 1 2 3; do
++		ff_run
++		rm -f "$ff_dir/ledger/supervisor.stale-streak"
++	done
++	local v
++	v=$(ff_verdict_here)
++	printf '%s' "$v" | grep -q '^STALE ' && {
++		ff_say 'STALE fired with the streak reset between every activation: the verdict reads the'
++		ff_say 'diverged tree, not the streak -- the escalation is decoration:'
++		ff_say "$v"
++		return 1; }
++	return 0
++}
++# control (uncounted evidence lives inside a counted leg per this file's convention -- the plant is
++# the ticket's: "a control resets the counter between activations and the leg must go red").
++claim_leg 'control: reset streak never escalates' ff_control_reset
++
++ff_cleared() {
++	ff_mk cleared
++	ff_advance 2
++	ff_run # the repair moves it; streak lands at 0 through the FF path
++	printf '3\n' >"$ff_dir/ledger/supervisor.stale-streak" # plant a paid history
++	local tip8
++	tip8=$(git -C "$ff_dir/tree" rev-parse --short origin/main)
++	ff_run
++	grep -q "SUPERVISOR-STALE-CLEARED streak=3 main=$tip8 " "$ff_dir/log/supervisor.log" || {
++		ff_say 'a current tree with a streak did not retire it in words:'
++		ff_say "$(cat "$ff_dir/log/supervisor.log")"
++		return 1; }
++	[ "$(ff_streak)" = 0 ] || { ff_say "streak not zeroed: $(ff_streak)"; return 1; }
++	printf '%s' "$(ff_verdict_here)" | grep -q '^STALE ' && { ff_say 'STALE survives its own clearing'; return 1; }
++	return 0
++}
++claim_leg 'the streak retires aloud, once cleared' ff_cleared
++
++ff_dry_declines() {
++	ff_mk dry
++	ff_advance 2
++	local before
++	before=$(git -C "$ff_dir/tree" rev-parse HEAD)
++	ff_run --dry-run
++	[ "$ff_rc" = 0 ] || { ff_say "dry run exited $ff_rc"; return 1; }
++	[ "$(git -C "$ff_dir/tree" rev-parse HEAD)" = "$before" ] || { ff_say '--dry-run MOVED the tree'; return 1; }
++	grep -q 'SUPERVISOR-FF-DEFERRED dry-run ' "$ff_dir/log/supervisor.log" || {
++		ff_say '--dry-run declined in silence:'; ff_say "$(cat "$ff_dir/log/supervisor.log")"; return 1; }
++	return 0
++}
++claim_leg '--dry-run declines the move aloud' ff_dry_declines
++
++# leg: #260's machine-readable demand on the same line the guard already prints -- a script must be
++# able to read the trunk sha and the distance without parsing prose.
++ff_at_reads() {
++	ff_mk atline
++	ff_advance 2
++	# Pin the fields the line carries rather than comparing two `--short` spellings: git widens
++	# abbreviations with object count, and a suite that has built hundreds of fixture repos since
++	# the leg's ff_mk captured its sha can print a wider short form than the captured one. The
++	# comparison that survives that is line-field against line-field plus the count.
++	local line sha_f main_f head_f base_f
++	line=$(factory_supervisor_lines "$ff_dir/tree" | awk '/^SUPERVISOR-AT/{print; exit}')
++	sha_f=$(printf '%s\n' "$line" | awk '{print $2}')
++	main_f=$(printf '%s\n' "$line" | sed -n 's/.*main=\([^ ]*\) behind=.*/\1/p')
++	head_f=$(git -C "$ff_dir/tree" rev-parse HEAD)
++	base_f=$(git -C "$ff_dir/tree" rev-parse origin/main)
++	[[ "$head_f" == "$sha_f"* ]] || { ff_say "sha field '$sha_f' is not HEAD '$head_f': $line"; return 1; }
++	[[ "$base_f" == "$main_f"* ]] || { ff_say "main field '$main_f' is not origin/main '$base_f': $line"; return 1; }
++	printf '%s\n' "$line" | grep -q 'behind=2$' || { ff_say "behind is not 2: $line"; return 1; }
++	git -C "$ff_dir/tree" merge -q --ff-only origin/main
++	line=$(factory_supervisor_lines "$ff_dir/tree" | awk '/^SUPERVISOR-AT/{print; exit}')
++	printf '%s\n' "$line" | grep -q 'behind=0$' || { ff_say "behind is not 0 after the move: $line"; return 1; }
++	printf '%s\n' "$line" | grep -q " dirty=0 main=$main_f " || {
++		ff_say "the moved tree lost the trunk pair: $line"; return 1; }
++	return 0
++}
++claim_leg 'AT names the trunk sha and the count' ff_at_reads
++
++# leg: the unit the timer actually loads names BOTH deliberate exits, or the self-repair makes the
++# journal of every updating activation read `Failed with result 'exit-code'` -- and a loop that
++# cries failure when it updates itself trains the reader past the failures that matter (H-0036's
++# argument, re-run for 9).
++ff_install_unit() {
++	ff_mk unitfile
++	local rc=0 out
++	# The installer derives the unit name from the REPOSITORY, not FACTORY_NAME -- measured: passing
++	# FACTORY_NAME=fffix still installs `repo-factory.service`, which is exactly why the leg reads
++	# the name out of the TIMER-INSTALLED line instead of spelling it.
++	out=$(PATH="$ff_dir/bin:/usr/bin:/bin" XDG_CONFIG_HOME="$ff_dir/xdg" \
++		FACTORY_REPO=example/repo FACTORY_DIR="$ff_dir/tree/factory" FACTORY_ROOT="$ff_dir/tree" \
++		FACTORY_LOG="$ff_dir/log" FACTORY_LEDGER="$ff_dir/ledger" FACTORY_RUN="$ff_dir/run" \
++		bash "$HERE/install-timer.sh" --install 2>&1) || rc=$?
++	[ "$rc" = 0 ] || { ff_say "installer rc=$rc: $out"; return 1; }
++	local name
++	name=$(printf '%s\n' "$out" | sed -n 's/.*TIMER-INSTALLED \([^ ]*\) .*/\1/p' | tail -1)
++	[ -n "$name" ] || { ff_say "no TIMER-INSTALLED name in: $out"; return 1; }
++	grep -q "^SuccessExitStatus=$FACTORY_EXIT_HALT $FACTORY_EXIT_FFD$" \
++		"$ff_dir/xdg/systemd/user/$name.service" || {
++		ff_say 'the installed unit does not name both deliberate exits:'
++		grep 'SuccessExitStatus' "$ff_dir/xdg/systemd/user/$name.service" >&2 || ff_say '(no such line at all)'
++		return 1; }
++	return 0
++}
++claim_leg 'the installed unit names exit 8 and 9' ff_install_unit
++
++
+ # The tally names the world it was counted in, because it is not one number everywhere. H-0045
+ # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
+ # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

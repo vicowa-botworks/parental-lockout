@@ -1,0 +1,905 @@
+diff --git a/testing/capture/cdp.py b/testing/capture/cdp.py
+index 648c962..9d22886 100755
+--- a/testing/capture/cdp.py
++++ b/testing/capture/cdp.py
+@@ -339,6 +339,115 @@ def refusal_reason(exc):
+     return str(exc) if isinstance(exc, SystemExit) else f"{type(exc).__name__}: {exc}"
+ 
+ 
++def tell(message):
++    """One operator-facing sentence, written on whichever stream still takes writes.
++
++    Every other print in this package can raise, and #317 measures what that costs: a refusal whose
++    report dies in a handler that has nothing below it escapes `main()` as a traceback, and Python's
++    exit 1 for an uncaught exception is the same code the refusal was supposed to produce -- so the
++    run looks like the refusal it never finished reporting.
++
++    That makes the sentence which says "a report died" the one sentence that must not be able to die
++    with it. It goes to stderr first, because that is where this package keeps its refusals, and to
++    stdout when stderr has stopped taking writes -- the operator's other channel, not a private log.
++    Silence is only the last resort, once both have refused. The fallback marks itself and names the
++    stream that failed, because a sentence that changes stream without saying so is how a truncated
++    transcript reads as a complete one.
++
++    Whether it landed is nobody's to report: there is no third stream left to report it to. That is
++    also why this is used for the guard's own sentence and NOT for the refusals themselves -- an
++    ordinary `report_refusal` that dies is a finding #317 wants *stated*, not absorbed, and only a
++    sentence with nothing beneath it is allowed to be swallowed.
++    """
++    try:
++        print(message, file=sys.stderr, flush=True)
++        return True
++    except (Exception, SystemExit) as exc:  # a dead stderr is the case, not a bug in this line
++        try:
++            print(f"{message}\n  (stderr refused the line above: {refusal_reason(exc)}. It is on "
++                  "stdout because there is nothing left below it and a missing sentence must not "
++                  "become a silent one.)", file=sys.stdout, flush=True)
++            return True
++        except (Exception, SystemExit):
++            return False
++
++
++def guarded_disposal(mode, out, action):
++    """Run one refusal disposal so a report that dies costs the refusal, not the run.
++
++    `D-0065` gave the two single-frame drivers a once-flag, and it does its job where there is a
++    second handler to misread a dead report as a second refusal. It cannot reach the arm that IS the
++    disposal -- the outer handler of `lock.py` and `testlock.py`, and each of the sweep's three
++    sibling arms -- because below a raise there is only `main()`. #317 measures both: the fixture arm
++    of each single-frame driver escapes as `OSError: [Errno 9] the report's own print died` at both of
++    its death points, and the sweep's escape takes the exit code, the note, every frame, and every
++    page that had not been photographed yet.
++
++    So the disposal is wrapped where it is entered and a raise inside it becomes a returned reason.
++    The replacement is not a quieter print: the guard says what died, reads the disk to say how much
++    of the disposal actually landed, and leaves the caller in charge of the exit code -- the same
++    division `report_refusal` was reshaped around (#304). `SingleRefusal` still decides *how many
++    times* a refusal is disposed of; this decides what happens when one disposal does not finish.
++
++    Measured 13 Nov on `origin/main` at `9d15457`, three death points, one refusal at both viewports
++    of a 6-page x 2-viewport sweep, against the same sweep with a healthy sink (12 of 12 measurements,
++    2 frames, `REFUSED.txt` with both lines, exit 1):
++
++      * the `REFUSED:` headline: 6 of 12 measurements, 0 frames, no `REFUSED.txt`, a 0-byte transcript;
++      * the pointer sentence after the frame lands: 6 of 12, 1 frame, no `REFUSED.txt`, 78 bytes;
++      * the epilogue after the note lands: 12 of 12, 2 frames, the note, 558 bytes and BOTH count
++        sentences gone.
++
++    Every one of them exited 1 -- `RAISED OSError: [Errno 9] the report's own print died` -- which is
++    the code a finished refusal prints, and the reason the guard is entered at all three.
++
++    The sentence is read off the disk rather than off a flag, for the reason `SingleRefusal.refuse`
++    gives for the same choice: a disposal that died in its first print never wrote `REFUSED.txt`, and
++    assuring the operator that a note exists which does not is the invention that sends the next pair
++    of hands looking for a file that was never written.
++
++    Returns `(value, died)` -- what `action` returned plus None, or None plus the reason when it did
++    not finish. A caller that keeps something from the return (`keep_refused`'s frame list) has to
++    read None as "nothing was kept", which is also the truth on that path.
++
++    `action` takes no arguments, which is why every call site below hands a lambda rather than the
++    verb and its arguments: forwarding them would put the caller's keyword arguments in the same call
++    as this function's own `mode` and `out`, and `guarded_disposal(mode, out, keep_refused, keep,
++    note=note, out=out)` is a `TypeError: got multiple values for argument 'out'` measured on the
++    first run of this code -- a guard that dies on its own call signature is the defect it was
++    written to close.
++    """
++    try:
++        return action(), None
++    except (Exception, SystemExit) as exc:  # noqa: BLE001 -- the refusal outranks its own report
++        reason = refusal_reason(exc)
++        keep = refused_dir(mode)
++        note = op.join(keep, REFUSED_NOTE)
++        try:
++            frames = [f for f in os.listdir(keep) if f.endswith(".png")] if op.isdir(keep) else []
++        except OSError:
++            # The drawer is what this sentence describes, not what it depends on: a directory that
++            # cannot be listed is reported as unreadable rather than killing the report about the
++            # report that just died.
++            frames = None
++        if op.isfile(note):
++            told = (f"{len(frames)} frame(s) beside it" if frames else "no frame beside it")
++            tell(f"  the report about this refusal raised ({reason}) part way through, so part of "
++                 f"what it had to say never printed. {note} is there with the refusals written "
++                 f"before it died and {told}; nothing was written to {out}. The page's own refusal "
++                 "stands -- this is its sentence failing, not the page refusing again.")
++        else:
++            frames_part = (f"{len(frames)} frame(s) are in {keep}" if frames else
++                           f"{keep} holds no frame" if frames == [] else
++                           f"{keep} could not be listed")
++            tell(f"  the report about this refusal raised ({reason}) before {REFUSED_NOTE} was "
++                 f"written, so this refusal has no note of its own; it will not be retried on a "
++                 f"stream that has already refused one write. {frames_part}, and nothing was "
++                 f"written to {out}. The refusal happened; only its report died, and the count "
++                 "this run prints at the end says so.")
++        return None, reason
++
++
+ class SingleRefusal:
+     """One disposal per refusal for a driver that photographs one page, decided in one place.
+ 
+@@ -404,6 +513,28 @@ class SingleRefusal:
+         self.disposed = True
+         return refuse_single_shot(cap, self.mode, self.out, self.name, self.frame, why)
+ 
++    def refuse_guarded(self, cap, why):
++        """The arm with nothing beneath it: refuse once, and let `main()` still return 1.
++
++        `refuse` is the nested arm's verb and stays able to raise on purpose. That raise is what
++        reaches the handler above and gets read as a second refusal, and the suppression living there
++        is #304's whole fix -- wrapping the nested call would retire the mechanism that ticket asked
++        for and the rule that keeps it honest.
++
++        `refuse_guarded` is for the arm where the same raise is the last thing the process does before
++        an uncaught traceback: `lock.py`'s and `testlock.py`'s outer handler, which is the only arm a
++        fixture refusal ever reaches, and the only arm left standing when the nested disposal is what
++        died. #317 measures it at both death points on both drivers as
++        `main() raised OSError: [Errno 9] the report's own print died`, with `--out` intact and
++        nothing more
++        for the operator to read. `lock.py`'s own comment on the nested arm says "a traceback is not
++        an answer; a refusal is"; this is what makes that true of the outer one too.
++
++        Returns the reason the report died, or None when it did not, so a caller with a count of its
++        own can say a refusal went unreported instead of printing a fit count over it.
++        """
++        return guarded_disposal(self.mode, self.out, lambda: self.refuse(cap, why))[1]
++
+ 
+ def fixture(name):
+     """The run directory for one capture, and the fixture's own answers."""
+diff --git a/testing/capture/lock.py b/testing/capture/lock.py
+index 8f1a78b..bcdaf78 100755
+--- a/testing/capture/lock.py
++++ b/testing/capture/lock.py
+@@ -266,8 +266,12 @@ def main():
+         # The fixture refused before there was a browser to photograph: no `lock-setup.sh` has run,
+         # no daemon binary, a port somebody else is holding. The refusal and the stale-file sentence
+         # are still owed to the operator, and so is the note; there is simply no page to look at. And
+-        # when the inner disposal is what raised, this is the arm that sees it -- and writes nothing.
+-        disposal.refuse(None, cdp.refusal_reason(exc))
++        # when the inner disposal is what raised, this is the arm that sees it -- which is why it
++        # calls the GUARDED verb. #317 measures the unguarded one: this arm is the disposal, so a
++        # report that dies here has nothing left beneath it, and it escaped `main()` as
++        # `OSError: [Errno 9] the report's own print died` at both of its death points -- an exit 1
++        # that reads as a refusal while the note, the frames and the last sentence are all missing.
++        disposal.refuse_guarded(None, cdp.refusal_reason(exc))
+     # Every refusal lands here and the exit code is decided once, on the outside. It used to come
+     # from the refusal helper raising, which also made the disposal on the line after every call to
+     # it dead code -- and a disposal that never ran is how a refused run came to destroy the only
+diff --git a/testing/capture/pages.py b/testing/capture/pages.py
+index 4c0e66f..5d00986 100755
+--- a/testing/capture/pages.py
++++ b/testing/capture/pages.py
+@@ -894,6 +894,71 @@ def _refused_frame(cap, keep, out, spec, width, exc, notes):
+     cdp.refused_frame(cap, keep, out, frame=f"{spec.artifact}@{width}.png")
+ 
+ 
++def _dispose_refusal(cap, keep, out, mode, spec, width, name, exc, notes, unreported):
++    """One refusal's disposal in the sweep, where a dying report must cost a page and not a run.
++
++    The three arms in `main` used to call `cdp.report_refusal` and `_refused_frame` themselves, on
++    the line before the `append` that decides whether the run still has a page to count. Nothing
++    catches a raise from inside an arm here: the three are siblings, not nested, which is exactly why
++    #304's symptom never lived in this file -- and also why nothing stood between a dead `print` and
++    `main()`. #317 measures it on `origin/main` at `9d15457`: one stderr that refuses one write, at
++    the first refusal's `REFUSED:` line, on the 6-page census at 2 viewports, stopped the run at 6
++    of 12 measurements with no `REFUSED.txt`, no frame, an empty transcript and exit 1 -- the code a
++    refusal was supposed to produce, laundering the loss of every page that had not been photographed.
++
++    So each step goes through `cdp.guarded_disposal`, and each step is guarded SEPARATELY. That is
++    the difference between costing a page and costing a refusal's evidence: when the refusal sentence
++    dies, the frame of the page that refused and its line in `REFUSED.txt` still have to land,
++    because those are what the next pair of hands reads.
++
++    What died is recorded in `unreported[width]`, which is read twice below: once to add a clause to
++    that viewport's count sentence, so the transcript says a refusal went unreported instead of
++    printing a fit count over it, and once as a section of `REFUSED.txt` itself, so the file beside
++    the frames certifies the same thing. It does NOT go into `notes`: that list is what
++    `cdp.refusal_note` prints under `refusals (N)`, and a line about a dead report is not a further
++    refusal -- inflating that count would be a new lie bought to paper an old one. The refusal's own
++    line is always in `notes` regardless, because `_refused_frame` appends it as its first statement,
++    before anything in it can raise.
++    """
++    parts = []
++    _sent, why = cdp.guarded_disposal(mode, out, lambda: cdp.report_refusal(name, exc))
++    if why:
++        parts.append(f"the refusal sentence died: {why}")
++    _kept, why2 = cdp.guarded_disposal(
++        mode, out, lambda: _refused_frame(cap, keep, out, spec, width, exc, notes))
++    if why2:
++        parts.append(f"the keeping died: {why2}")
++    if parts:
++        unreported.setdefault(width, []).append(f"{spec.url} ({'; '.join(parts)})")
++
++
++def _frame_count_said(keep, out):
++    """The two sentences that close a refused run, on whichever stream is still there.
++
++    A step rather than two statements in `main`, so that the `os.listdir` and the two prints share
++    one guard: a drawer that will not list gets no count printed over it, because "0 frame(s)" about
++    a directory nobody read is an invention, and the guard's own sentence already names what failed.
++    Both sentences go through `cdp.tell` for the other half of #317 -- a stream that refuses a write
++    costs this sentence, not the run's exit code. `out` is a parameter rather than a captured name so
++    the sentence can name both directories, and so the attack that sends the reader to `--out` is a
++    swap of two arguments and not a `NameError` wearing a mutation.
++
++    The wording is what existing rules read back, so it is byte for byte what the unguarded pair
++    printed; only the verb changed.
++    """
++    left = sorted(f for f in os.listdir(keep) if f.endswith(".png"))
++    named = f": {', '.join(left)}" if left else ""
++    cdp.tell(f"  {len(left)} frame(s) this run measured are in {keep}, with {cdp.REFUSED_NOTE} "
++             f"beside them{named}")
++    # The retracting sentence, and the reason this block is not just a `cp`. Every FITS line the
++    # driver printed named a path under `out`, and `out` does not hold those files and never held
++    # them this run: the bytes were staged, then moved here. Left alone, the transcript of a refused
++    # run is a list of filenames that do not exist.
++    cdp.tell("  the paths the FITS lines above print are files this run did NOT write. "
++             f"They are in {keep}, and they are not evidence: no manifest names them and "
++             "nothing certifies them, which is where a refused page belongs.")
++
++
+ def main(shoot_fn=None, record_fn=None):
+     # Resolved at call time rather than as a default argument. `def main(shoot_fn=shoot)` binds
+     # the function object when this module is imported, so a caller that patches `pages.shoot`
+@@ -951,6 +1016,10 @@ def main(shoot_fn=None, record_fn=None):
+     # of re-argue (#220). Built from `cdp.RUNS`, never from `out`; see `cdp.refused_dir`.
+     keep = cdp.refused_dir(mode)
+     notes = []
++    # Refusals whose own report died, keyed by the viewport that was refused, because every count
++    # sentence below is a sentence about one width. Empty on every run that has ever been green; see
++    # `_dispose_refusal` for what puts a page in it and #317 for what it replaces.
++    unreported = {}
+     with cdp.Capture(mode, CHROME_FLAGS) as cap:
+         for width in WIDTHS:
+             refused_here = []
+@@ -970,22 +1039,22 @@ def main(shoot_fn=None, record_fn=None):
+                 except FixtureRefusal as exc:
+                     # Before the SystemExit arm, which would otherwise swallow it. Reported exactly
+                     # as any other refusal is, and additionally remembered.
+-                    cdp.report_refusal(name, exc)
+-                    _refused_frame(cap, keep, out, spec, width, exc, notes)
++                    _dispose_refusal(cap, keep, out, mode, spec, width, name, exc, notes, unreported)
+                     refused_here.append(spec.url)
+                     fixture_failed.add(spec.url)
+                 except SystemExit as exc:
+-                    # `report_refusal` and not a raising helper: this handler is the only thing
++                    # `_dispose_refusal` and not a raising helper: this handler is the only thing
+                     # standing between one bad page and the four that were measured fine, and until
+                     # this head the helper raised from inside it, so both `append` lines below were
+                     # unreachable and the run died on the first refusal while looking like a refusal.
+-                    cdp.report_refusal(name, exc)
+-                    _refused_frame(cap, keep, out, spec, width, exc, notes)
++                    # #317 is the second half of that sentence: the helper stopped raising *about the
++                    # refusal*, and then its own `print` started raising, which cost the same run
++                    # everything. Neither statement in here may reach `main()` any more.
++                    _dispose_refusal(cap, keep, out, mode, spec, width, name, exc, notes, unreported)
+                     refused_here.append(spec.url)
+                 except Exception as exc:  # a traceback is not an answer; a refusal is
+-                    cdp.report_refusal(name, f"{type(exc).__name__}: {exc}")
+-                    _refused_frame(cap, keep, out, spec, width, f"{type(exc).__name__}: {exc}",
+-                                   notes)
++                    _dispose_refusal(cap, keep, out, mode, spec, width, name,
++                                     f"{type(exc).__name__}: {exc}", notes, unreported)
+                     refused_here.append(spec.url)
+                 if outcome == "untested":
+                     untested_here.append(spec.url)
+@@ -1017,14 +1086,35 @@ def main(shoot_fn=None, record_fn=None):
+             # is all the hoist buys off: the anchor is this call's own text, so renaming `note` or
+             # giving `keep_refused` a kwarg retires it too -- loudly (INVALID, exit 1), not silently.
+             note = cdp.refusal_note(mode, out, fixture_envs(selected), notes)
+-            kept = cdp.keep_refused(keep, note=note, out=out)
++            if unreported:
++                # The file beside the frames carries this too. Its reader sees one refusal line per
++                # refused page and no way to know that some of them were never read aloud -- and the
++                # run that produces this section is exactly the one where that matters: the frames and
++                # the note are fine, and the argument nobody heard is the one they are about to
++                # re-litigate. Deliberately NOT appended to `notes`, which is what
++                # `cdp.refusal_note` prints under `refusals (N)`: a dead report is not a second
++                # refusal, and inflating that count buys a new lie to paper an old one.
++                note += ("\nunreported: the report about these refusals died, so its sentence never "
++                         "reached the transcript. The refusal lines above are the pages' own words, "
++                         "and the run finished measuring every page.\n"
++                         + "".join(f"  at {w} px: {u}\n"
++                                   for w, us in sorted(unreported.items()) for u in us))
++            # The keep is a `guarded_disposal` and every sentence below it is a `cdp.tell`, because
++            # #317 measured the epilogue itself dying: with the sink armed on `REFUSED.txt` existing,
++            # the first print taken after the note landed raised, and the run lost BOTH viewport
++            # counts, the frame count and the `return 1` -- it exited 1 as a traceback over a run that
++            # had already written its note and moved its frames. Two shapes, two verbs: `tell` for a
++            # sentence (the stream is the only thing that can refuse it), `guarded_disposal` for the
++            # `os.replace` and `makedirs` inside the keep.
++            kept, _keep_died = cdp.guarded_disposal(
++                mode, out, lambda: cdp.keep_refused(keep, note=note, out=out))
+             for width, pages, untested in refused:
+                 # A fixture-untested page is in neither the numerator nor the refused list: it did
+                 # not fail this viewport, and it did not prove anything about it either. The third
+                 # clause is what keeps those two apart in the sentence.
+                 # `selected`, never PAGES: the denominator is "pages this run looked at". A fixture
+-                # mode photographs one page, and `1/7 pages fit` would be a sentence about a sweep
+-                # that did not happen -- while `7/7` after a one-page run would be worse. The mode is
++                # mode photographs one page, and `1/6 pages fit` would be a sentence about a sweep
++                # that did not happen -- while `6/6` after a one-page run would be worse. The mode is
+                 # in the line so a one-page transcript cannot be read as the whole set.
+                 line = (f"{len(selected) - len(pages) - len(untested)}/{len(selected)} pages fit "
+                         f"at {width} px (fixture {mode})")
+@@ -1032,21 +1122,19 @@ def main(shoot_fn=None, record_fn=None):
+                     line += f"; refused: {', '.join(pages)}"
+                 if untested:
+                     line += f"; untested (fixture): {', '.join(untested)}"
+-                print(line, file=sys.stderr, flush=True)
+-            print(f"Nothing was written to {out}.", file=sys.stderr, flush=True)
++                if unreported.get(width):
++                    # The count is only honest with this clause on the end of it. `5/6 pages fit;
++                    # refused: /users` over a run whose sentence about /users died reports a refusal
++                    # the operator never heard, which is the report #317 opens with.
++                    line += (f"; {len(unreported[width])} refusal(s) went UNREPORTED -- their own "
++                             f"report raised: {', '.join(unreported[width])}")
++                cdp.tell(line)
++            cdp.tell(f"Nothing was written to {out}.")
+             if kept is not None:
+-                left = sorted(f for f in os.listdir(keep) if f.endswith(".png"))
+-                print(f"  {len(left)} frame(s) this run measured are in {keep}, with "
+-                      f"{cdp.REFUSED_NOTE} beside them"
+-                      + (f": {', '.join(left)}" if left else ""), file=sys.stderr, flush=True)
+-                # The retracting sentence, and the reason this block is not just a `cp`. Every FITS
+-                # line above printed a path under `out`, and `out` does not hold those files and
+-                # never held them this run: the bytes were staged, then moved here. Left alone, the
+-                # transcript of a refused run is a list of filenames that do not exist.
+-                print("  the paths the FITS lines above print are files this run did NOT write. "
+-                      f"They are in {keep}, and they are not evidence: no manifest names them and "
+-                      "nothing certifies them, which is where a refused page belongs.",
+-                      file=sys.stderr, flush=True)
++                # One guarded step, so that a directory which cannot be listed is not owed a number:
++                # "0 frame(s)" over a drawer that would not list is the same invention in the cheap
++                # direction, and the guard's own sentence already names what failed.
++                cdp.guarded_disposal(mode, out, lambda: _frame_count_said(keep, out))
+             return 1
+         cap.session.publish()
+     for width, pages, untested in refused:
+@@ -1132,9 +1220,20 @@ def main(shoot_fn=None, record_fn=None):
+ # page a second time -- two `refusals (1):` blocks, one frame, and the note ending on the diagnostic.
+ # That rule drives the same two drivers with the operator's stderr dying once, after the note has
+ # landed, and reads back the count, the note's shape and the sentence the operator is still owed.
++# Plus three from #317, the same hazard one layer down. That rule attacks the page arm, because the
++# fixture arm cannot be refused twice; #317 is what the fixture arm DOES do -- `disposal.refuse()` was
++# the last statement in it, so a report that raised inside that call had nothing beneath it but
++# `main()`, and both drivers exited 1 as a traceback with the transcript cut off mid-sentence. The
++# first rule drives those two arms at both death points and at `always`, where both streams refuse
++# every write and only the return code and the disk are left to assert. The second drives the sweep's
++# three arms at the two death points that exist there, because the sweep is the run with five more
++# pages behind the refusal and it lost every one of them: measured on `9d15457`, 6 of 12 measurements,
++# no `REFUSED.txt`, no frames, an empty transcript, exit 1. The third is the epilogue -- the block that
++# writes the note and then states the counts, where the thing lost was the count sentence, which IS
++# the exit status.
+ # The two canaries are registered like every other rule and deliberately not counted: they exist to
+ # prove the helper is not hollow.
+-EXPECTED_RULES = 78
++EXPECTED_RULES = 81
+ 
+ 
+ class _FakeSession:
+@@ -1286,7 +1385,7 @@ def _expected_pass(mode="pages"):
+ 
+ 
+ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None, argv=(),
+-              out=None, box=None):
++              out=None, box=None, dies_at=None, dies_always=False):
+     """Call the real main() with the machine stubbed out; report what the driver actually did.
+ 
+     `refuse` names URLs that fail at EVERY viewport. `refuse_at` names `"url@width"` pairs that
+@@ -1298,6 +1397,16 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
+     artifact pass only -- the shape the cross-pass carry has to be tested against, because a stub
+     that refused at both widths would prove nothing about carrying anything.
+ 
++    `dies_at` replaces the stderr with one that refuses its own write inside a disposal, at the
++    moment `_StderrThatDiesOnce` arms on: `"headline"` (the first refusal's `REFUSED:` line, before
++    a byte of note or frame exists), `"frame"` (the first print after the drawer holds a PNG, which
++    is the sweep's mid-loop death point) or `"note"` (the first print after `REFUSED.txt` exists,
++    which in this driver is the epilogue). `dies_always` refuses EVERY write on BOTH streams, the
++    case with no surviving sentence at all. #317 measures all four on `origin/main` at `9d15457`
++    escaping `main()` as a traceback. The witness that the injection fired is a
++    `("report-died", n)` entry in `sink`, for the reason every rule here gives: a run where nothing
++    was attacked cannot grade anything, and it looks exactly like a run that was fixed.
++
+     Returns (rc, entered, stderr_text, stdout_text, published, discard_calls). `rc` is the string
+     "raised" when main() let an exception escape instead of returning a code -- itself a finding,
+     because an escaping exception and a refusal both exit 1 and only the return proves the driver
+@@ -1327,7 +1436,7 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
+     err = io.StringIO()
+     console = io.StringIO()
+     def go(box_dir, out_dir):
+-        nonlocal rc
++        nonlocal rc, err, console
+         # Where this run's scratch tree is, for a rule that reads what the refusal left on disk.
+         # The log already carries `publish` and `discard`; the frames a refusal keeps are files,
+         # and a rule cannot assert about a directory it has not been told the name of.
+@@ -1335,6 +1444,16 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
+         with _stubbed(log, out_dir):
+             saved_argv = list(sys.argv)
+             sys.argv = ["pages.py"] + list(argv)
++            if dies_at is not None or dies_always:
++                # Built here, not at the top of the function, because the arms that fire on disk
++                # state are armed on THIS box's refused directory -- `cdp.RUNS` only points inside
++                # the box once `_stubbed` is in effect and the mode is only known once argv is set.
++                note_path = op.join(cdp.refused_dir(fixture_mode()), cdp.REFUSED_NOTE)
++                if dies_always:
++                    err = _StderrThatDiesOnce(note_path, when="always", once=False)
++                    console = _StderrThatDiesOnce(note_path, when="always", once=False)
++                else:
++                    err = _StderrThatDiesOnce(note_path, when=dies_at)
+             try:
+                 with contextlib.redirect_stdout(console), contextlib.redirect_stderr(err):
+                     # The manifest step is stubbed for the same reason the browser is: it asks git
+@@ -1348,8 +1467,20 @@ def _run_main(refuse=(), refuse_at=(), fixture_refuse=(), crash=None, sink=None,
+                     rc = main(stub, lambda out, envs=(), shot=(): log.append("record"))
+             except SystemExit as exc:
+                 rc = f"raised:{exc.code}"
++            except BaseException as exc:  # an escaping exception is the thing #317 grades
++                # Spelled out because an uncaught exception exits 1 exactly like a refusal does, so
++                # a rule watching only the exit code cannot tell a finished decision from a run that
++                # died mid-report. Same convention, and the same reason, as `_run_single_shot`.
++                rc = f"raised:{type(exc).__name__}: {exc}"
+             finally:
+                 sys.argv = saved_argv
++                # In the `finally`, because the run that escaped `main()` is exactly the run whose
++                # injection has to be on the record: the witness proves the sink fired, and `rc`
++                # proves what the driver did about it afterwards. Two entries, because a rule about
++                # `cdp.tell`'s fallback has to be able to say WHICH stream refused -- one number
++                # would read the same whether the fallback landed on stdout or was refused there too.
++                log.append(("report-died", getattr(err, "refused", 0)))
++                log.append(("stdout-died", getattr(console, "refused", 0)))
+ 
+     # Every run gets a scratch tree, not only the rules that ask for one: the refusal path writes
+     # frames, and a self-test whose summary line promises "nothing written outside a temp box" has
+@@ -1623,7 +1754,7 @@ _PLANTED_FRAME = b"a committed frame planted by --self-test, not a PNG"
+ 
+ 
+ class _StderrThatDiesOnce(io.StringIO):
+-    """A stderr that refuses exactly one write, at one of two moments, and then works again.
++    """A stderr that refuses a write at one armed moment -- once, or for good -- and then works again.
+ 
+     `when="note"` fires on the first write taken while `REFUSED_NOTE` exists on disk -- the shape #304
+     is written about. The note is the line a disposal has to cross before a second block becomes
+@@ -1638,25 +1769,46 @@ class _StderrThatDiesOnce(io.StringIO):
+     and the first version of this fix printed "that file holds the one note this run wrote" straight
+     over that, which is the invention the second cell exists to keep impossible.
+ 
+-    One death either way. A stderr that failed every write would take the retry's own report down at
+-    its first print too, and the run would end in a traceback for a reason the driver had already
+-    handled; one death isolates "this report died" from "stderr is gone". And `refused` counts what the
+-    sink actually refused, because a rule that asserts about an injection that never fired is a green
+-    rule that measured nothing -- the objection #1048 raises against a mutant whose pattern matched
+-    zero times.
++    `when="frame"` fires on the first write taken while the refused drawer holds a PNG -- again disk
++    state, never prose. That is the sweep's middle death point, and the `note` arm cannot reach it:
++    `pages.py` writes `REFUSED.txt` once, at the end, so a sink armed on the note is inert for every
++    print the page loop makes, and the sentence written just after a frame lands is
++    `cdp.capture_refused`'s pointer. #317 measures that print dying mid-sweep on `origin/main` at
++    `9d15457`: the raise left the loop, took the remaining pages with it and exited 1.
++
++    `once=False` (with `when="always"`) refuses EVERY write instead of the first. One death isolates
++    "this report died" from "stderr is gone", which is why it is the default everywhere else; this is
++    the other one, and it is the case the guard has no sentence for -- `cdp.tell`'s surviving sentence
++    cannot be written either, so the only thing left to assert is that the run still returned 1 rather
++    than escaping, and that the note and the frames it wrote by file I/O are on disk anyway.
++
++    Either way `refused` counts what the sink actually refused, because a rule that asserts about an
++    injection that never fired is a green rule that measured nothing -- the objection #1048 raises
++    against a mutant whose pattern matched zero times.
+     """
+ 
+-    def __init__(self, note_path, when="note"):
++    def __init__(self, note_path, when="note", once=True):
+         super().__init__()
+         self.note_path = note_path
+         self.when = when
++        self.once = once
+         self.refused = 0
+ 
++    def _drawer_holds_a_frame(self):
++        drawer = op.dirname(self.note_path)
++        return op.isdir(drawer) and any(f.endswith(".png") for f in os.listdir(drawer))
++
+     def _now(self, s):
+-        return s.startswith("REFUSED:") if self.when == "headline" else op.isfile(self.note_path)
++        if self.when == "headline":
++            return s.startswith("REFUSED:")
++        if self.when == "frame":
++            return self._drawer_holds_a_frame()
++        if self.when == "always":
++            return True
++        return op.isfile(self.note_path)
+ 
+     def write(self, s):
+-        if self.refused == 0 and self._now(s):
++        if (not self.once or self.refused == 0) and self._now(s):
+             self.refused += 1
+             raise OSError(9, "the report's own print died")
+         return super().write(s)
+@@ -1682,7 +1834,9 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False, dies_at=None):
+     one-shot failures inside the disposal -- `"headline"`, the operator's stderr dying on
+     `report_refusal`'s first line, before anything is written; `"note"`, the same sink dying on the
+     first sentence taken after `REFUSED.txt` exists; `"shot"`, the browser refusing the photograph
+-    between the note landing and the frame landing, which is the trigger #304 itself names. Each is the
++    between the note landing and the frame landing, which is the trigger #304 itself names; and
++    `"always"`, both streams refusing EVERY write, which is #317's destructive case -- the one where
++    the guard's surviving sentence has nowhere to go either. Each of the first three is the
+     one failure that lets a disposal both write and raise, and each leaves a different thing on disk to
+     be honest about. `report_died` and `shot_refused` say whether the armed injection actually fired, so
+     a rule can refuse to grade a run where nothing was attacked. The frames and the note come off
+@@ -1722,12 +1876,22 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False, dies_at=None):
+             cdp.Capture = lambda name="pages", *a, **k: _FakeCap(log, name, die_once=True)
+         else:
+             cdp.Capture = lambda name="pages", *a, **k: _FakeCap(log, name)
+-        err = (_StderrThatDiesOnce(op.join(keep, cdp.REFUSED_NOTE),
+-                                   when="headline" if dies_at == "headline" else "note")
+-               if dies_at in ("headline", "note") else io.StringIO())
++        err = io.StringIO()
++        out_stream = io.StringIO()
++        if dies_at in ("headline", "note"):
++            err = _StderrThatDiesOnce(op.join(keep, cdp.REFUSED_NOTE), when=dies_at)
++        elif dies_at == "always":
++            # Both streams, every write. This is not the "stderr is gone" operator meets -- it is
++            # the case the guard has no SENTENCE for, because `cdp.tell`'s fallback is the other
++            # stream and both are closed. What is left to assert is that the driver still returned
++            # 1 instead of escaping, and that the note and the frame it wrote by file I/O landed
++            # anyway; anything the transcript claims at this point is unreadable by definition.
++            err = _StderrThatDiesOnce(op.join(keep, cdp.REFUSED_NOTE), when="always", once=False)
++            out_stream = _StderrThatDiesOnce(op.join(keep, cdp.REFUSED_NOTE), when="always",
++                                             once=False)
+         rc = "raised"
+         try:
+-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
++            with contextlib.redirect_stdout(out_stream), contextlib.redirect_stderr(err):
+                 rc = mod.main()
+         except SystemExit as se:
+             rc = f"raised:{se.code}"
+@@ -1743,7 +1907,9 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False, dies_at=None):
+             with open(op.join(keep, cdp.REFUSED_NOTE), encoding="utf-8") as fh:
+                 note = fh.read()
+         got = {"rc": rc, "keeps": len(keeps), "discards": log.count("discard"),
+-               "err": err.getvalue(), "frames": frames, "note": note, "keep": keep, "out": out,
++               "err": err.getvalue(), "stdout": out_stream.getvalue(),
++               "stdout_refused": getattr(out_stream, "refused", 0),
++               "frames": frames, "note": note, "keep": keep, "out": out,
+                "report_died": getattr(err, "refused", 0), "shot_refused": log.count("shot-refused")}
+         got["planted"] = open(planted_at, "rb").read() if op.exists(planted_at) else None
+     return got
+@@ -2267,6 +2433,9 @@ def self_test():
+         failure is asserted beside the absence of a second refusal. The page arm is the one attacked:
+         the fixture arm has a single handler, so nothing downstream can mistake a dying report for a
+         second refusal there, and a rule that graded it would be grading the absence of a hazard.
++        That disclaimer held for the property graded here and not for the arm: the hazard the fixture
++        arm does carry -- a report with no handler beneath it, escaping as a traceback -- is the one
++        #317 is titled about, and the rule beside this one grades it.
+         """
+         exc = SystemExit("the page is 999 px wide at a 360 px viewport")
+         markers = {"note": "the report's own print died",
+@@ -2388,6 +2557,296 @@ def self_test():
+                         problems.append(f"{where}: the transcript sends the operator to the fixture "
+                                         "for a refusal that had a browser and lost only the picture")
+ 
++    def a_refusal_whose_report_dies_in_the_fixture_arm_still_returns_1(problems):
++        """#317: the arm that IS the disposal has no handler beneath it, so it must not raise.
++
++        The rule above attacks the page arm and says out loud that it does not grade the fixture arm,
++        because that arm cannot be refused twice. True -- and not the failure. The fixture arm is the
++        `except` at the end of `lock.py`'s and `testlock.py`'s `main()`, and its failure is the raise
++        itself: `disposal.refuse(None, ...)` was the last statement in it, so a report that died
++        inside that call had nothing below it but `main()`. Measured 13 Nov on `origin/main` at
++        `9d15457`, both drivers at both death points:
++
++            lock/fixture/report-dies-headline    raised: OSError: [Errno 9] the report's own print died
++            lock/fixture/report-dies-note        raised: OSError: [Errno 9] the report's own print died
++            testlock/fixture/same two cells      the same two strings
++
++        Exit 1, the code a refusal was supposed to produce, with the transcript cut off mid-sentence
++        and nothing distinguishing the two. `D-0065`'s `What lost:` names exactly this row.
++
++        Six cells, because the two death points owe opposite sentences and the third case owes none:
++        `headline` dies before `REFUSED.txt` exists, so the only honest transcript owns the absence;
++        `note` dies after the note landed, so the only honest transcript names the file that IS there
++        and does not invent a frame beside it (`cap is None` in this arm, so the photograph never
++        happened); `always` refuses every write on both streams, so `cdp.tell`'s fallback has nowhere
++        to go either and what is left to assert is the return code, the disk, and the witness that
++        both streams were actually attacked -- a green run where nothing was injected is the failure
++        mode #1048 is about.
++        """
++        exc = SystemExit("the page is 999 px wide at a 360 px viewport")
++        for mod_name in ("lock", "testlock"):
++            mod = importlib.import_module(mod_name)
++            for when in ("headline", "note", "always"):
++                where = f"{mod_name}/fixture-report-dies-{when}"
++                got = _run_single_shot(mod, exc, at="fixture", dies_at=when)
++                err, note = got["err"], got["note"]
++                if not got["report_died"]:
++                    problems.append(f"{where}: the report never raised, so nothing was attacked -- "
++                                    "this rule is its own injection and the injection did not fire")
++                    continue
++                # The assertion every other line in this cell is decoration next to.
++                if got["rc"] != 1:
++                    problems.append(f"{where}: main() returned {got['rc']!r}, want 1 -- an escaping "
++                                    "diagnostic exits 1 exactly like a refusal, which is the "
++                                    "laundering #317's title names")
++                if got["keeps"] > 1:
++                    problems.append(f"{where}: the fixture arm ran the keep {got['keeps']} times for "
++                                    "one refusal")
++                if got["planted"] != _PLANTED_FRAME:
++                    problems.append(f"{where}: the refusal changed {mod.ARTIFACT}.png at --out while "
++                                    "its own report was failing (#222: that file is the committed "
++                                    "evidence)")
++                if when == "always":
++                    # Nothing anyone could read was written, by construction. What still has to be
++                    # true is that the driver decided rather than died, and that the fallback was
++                    # tried on the second stream and refused there too -- otherwise this cell is
++                    # green because nothing ran.
++                    if not got["stdout_refused"]:
++                        problems.append(f"{where}: stdout took the write, so the surviving sentence "
++                                        "was never attacked and this cell proves nothing about a "
++                                        "stream that is gone rather than merely punctured")
++                    continue
++                if "the report's own print died" not in err:
++                    problems.append(f"{where}: nothing in the transcript names what raised, so the "
++                                    f"operator has a dead sentence and no diagnosis: "
++                                    f"{err.strip()[-160:]!r}")
++                if when == "headline":
++                    if note is not None:
++                        problems.append(f"{where}: the report died before {cdp.REFUSED_NOTE} existed "
++                                        f"and a note was written anyway ({note.count('refusals (')} "
++                                        "block(s)) -- the retry is a second chance to die on a "
++                                        "stream that has already refused one write")
++                    elif "no note of its own" not in err:
++                        problems.append(f"{where}: nothing was written and the transcript does not "
++                                        f"own that: {err.strip()[-160:]!r} -- the next pair of hands "
++                                        f"will look for a {cdp.REFUSED_NOTE} that does not exist")
++                    elif "The refusal happened" not in err:
++                        problems.append(f"{where}: the transcript reports a dead print without "
++                                        "saying the refusal itself stands, which reads as though "
++                                        "the page was never refused at all")
++                else:
++                    if note is None:
++                        problems.append(f"{where}: a report that raised after writing "
++                                        f"{cdp.REFUSED_NOTE} left no {cdp.REFUSED_NOTE}")
++                        continue
++                    if (note.count("# What this run refused"), note.count("refusals (")) != (1, 1):
++                        problems.append(f"{where}: {cdp.REFUSED_NOTE} carries "
++                                        f"{note.count('# What this run refused')} header(s) and "
++                                        f"{note.count('refusals (')} block(s) for one refusal, want "
++                                        "1 and 1")
++                    if "part way through" not in err:
++                        problems.append(f"{where}: the report died after the note landed and the "
++                                        "transcript does not say how far it got, so the operator "
++                                        "cannot tell which sentence is missing")
++                    if "no frame beside it" not in err:
++                        problems.append(f"{where}: this arm has no browser to photograph with, and "
++                                        f"the transcript does not say the drawer is empty: "
++                                        f"{err.strip()[-160:]!r}")
++                    if got["frames"]:
++                        problems.append(f"{where}: the fixture arm has no browser and the drawer "
++                                        f"holds {got['frames']}")
++
++    def a_refusal_whose_report_dies_mid_sweep_costs_that_page_and_not_the_run(problems):
++        """#317's expensive row: the sweep has no outer handler either, and five more pages behind it.
++
++        The three arms in `main` are siblings rather than nested, which is why #304's double disposal
++        never lived in this file -- and why nothing at all stood between a raise inside an arm and the
++        end of the run. The run's only `keep_refused` is one statement after both loops, so the raise
++        took the exit code, both count sentences, the note and every page that had not been
++        photographed. Measured 13 Nov on `origin/main` at `9d15457`, one page refusing at both
++        viewports, one stderr refusing one write at the first refusal's `REFUSED:` line:
++
++            entered 6 of 12, REFUSED.txt absent, 0 frames, transcript empty, rc RAISED OSError
++
++        against the same sweep with a healthy sink: 12 entered, 2 frames, `REFUSED.txt` with the page
++        named twice, exit 1. One dead `print` cost every page after it.
++
++        Six cells: three arms x two death points. The arms are separate because they are three
++        statements and each used to dispose of the page in its own copy of the same two calls --
++        fixing one of the three is precisely the mistake this file exists to catch. The death points
++        are armed on the `REFUSED:` prefix and on disk state, never on prose: `headline` is before
++        anything lands, `frame` is the first print taken once the drawer holds a PNG. `note` cannot
++        reach the page loop in this driver at all, because `pages.py` writes `REFUSED.txt` once, at
++        the end -- that cell is the epilogue's, and it is the rule below this one.
++
++        Every cell owes the same thing, and it is the sentence in the issue's title: the loop reaches
++        the end (`_expected_pass()` measurements entered, the number a healthy run enters), exit 1,
++        the frames kept, the refusal named in `REFUSED.txt`, and the count sentence saying a refusal
++        went UNREPORTED rather than printing a fit count over a sentence nobody heard.
++        """
++        urls = [u for u, _ in CENSUS["pages"]]
++        victim = urls[-1]
++        want = len(_expected_pass())
++        # label, how the page is made to refuse, refusals this run records, the count sentence's
++        # numerator, and the frames the drawer holds. The three arms are the three `except` clauses in
++        # `main`, and the numbers differ because the fixture arm refuses one viewport and carries the
++        # other as untested while the crash arm refuses everything at both.
++        arms = (("page", {"refuse": [victim]}, 2, len(urls) - 1, 2),
++                ("fixture", {"fixture_refuse": [victim]}, 1, len(urls) - 1, 1),
++                ("crash", {"crash": TypeError("a real bug inside shoot")}, 2 * len(urls), 0,
++                 2 * len(urls)))
++        for label, kw, refusals, fits, frames_exp in arms:
++            for when in ("headline", "frame"):
++                where = f"sweep/{label}-report-dies-{when}"
++                rec = []
++                rc, entered, err, _pub, _disc, kept, note = refused_run(sink=rec, dies_at=when,
++                                                                        **kw)
++                # The log is a mix of bare step names and 2-tuples, so the witness is read by type
++                # rather than by unpacking every entry -- `for k, n in rec` dies on the string
++                # entries long before it reaches a number.
++                died = sum(v[1] for v in rec
++                           if isinstance(v, tuple) and v[:1] == ("report-died",))
++                if not died:
++                    problems.append(f"{where}: the report never raised, so nothing was attacked -- "
++                                    "this rule is its own injection and the injection did not fire")
++                    continue
++                if rc != 1:
++                    problems.append(f"{where}: main() returned {rc!r}, want 1 -- an escaping "
++                                    "diagnostic exits 1 too, so only the return proves the sweep "
++                                    "finished deciding")
++                if len(entered) != want:
++                    problems.append(f"{where}: the loop stopped at {len(entered)} of {want} "
++                                    "measurements -- a refusal's dead report cost every page after "
++                                    "it, which is #317's title")
++                if note is None:
++                    problems.append(f"{where}: no {cdp.REFUSED_NOTE} at all, so the run lost the "
++                                    "file #211 exists to require")
++                elif note.count("refused at ") != refusals:
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE} holds {note.count('refused at ')} "
++                                    f"refusal line(s), want {refusals}")
++                elif f"refusals ({refusals})" not in note:
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE} states its own count as something "
++                                    f"other than {refusals}, so the unreported section inflated a "
++                                    "count of refusals with a line about a report")
++                elif victim not in note:
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE} does not name {victim}, so the "
++                                    "page whose report died is missing from the file beside its "
++                                    "own frame")
++                elif "unreported:" not in note:
++                    problems.append(f"{where}: a refusal went unreported and {cdp.REFUSED_NOTE} "
++                                    "says nothing about it, so the file reads as a complete "
++                                    "transcript of the run")
++                if not kept:
++                    problems.append(f"{where}: the drawer is empty -- a dead report destroyed the "
++                                    "frames the run had already measured (#220)")
++                elif len(kept) != frames_exp:
++                    problems.append(f"{where}: the drawer holds {len(kept)} frame(s) {kept}, want "
++                                    f"{frames_exp} -- one death in one page's report must cost that "
++                                    "page's frame at the very most")
++                want_count = f"{fits}/{len(urls)} pages fit at {ARTIFACT_WIDTH} px"
++                if want_count not in err:
++                    problems.append(f"{where}: the artifact viewport's count sentence "
++                                    f"({want_count!r}) was never printed: {err.strip()[-160:]!r}")
++                if "UNREPORTED" not in err:
++                    problems.append(f"{where}: the count sentence prints a fit count over a refusal "
++                                    f"nobody was told about: {err.strip()[-200:]!r}")
++                elif victim not in err.split("UNREPORTED")[-1]:
++                    problems.append(f"{where}: the UNREPORTED clause does not name {victim}, so the "
++                                    "operator is told one went missing and not which")
++                # Which step died is the cell: the two death points lose different things, and a fix
++                # that reports the wrong one sends the operator to the wrong file.
++                lost = "the refusal sentence died" if when == "headline" else "the keeping died"
++                if lost not in err:
++                    problems.append(f"{where}: nothing says that {lost}, so the run says a refusal "
++                                    f"went unreported without saying how: {err.strip()[-200:]!r}")
++                # One death, one lost sentence. The refusals after it still have to be reported,
++                # which is the difference between guarding a step and silencing the transcript.
++                want_lines = refusals - (1 if when == "headline" else 0)
++                if err.count("REFUSED: ") != want_lines:
++                    problems.append(f"{where}: {err.count('REFUSED: ')} `REFUSED:` lines printed for "
++                                    f"{refusals} refusals where one sentence died, want "
++                                    f"{want_lines} -- either the run is silencing refusals it could "
++                                    "have reported, or the injection did not land where it is armed")
++
++    def a_refusal_whose_report_dies_after_the_note_still_prints_the_count_and_returns_1(problems):
++        """#317's third row: the epilogue is part of the disposal path, and it died too.
++
++        With the sink armed on `REFUSED.txt` existing, the first print it takes is inside the block
++        that writes the note and then states the counts. Measured 13 Nov on `origin/main` at
++        `9d15457`: `rc RAISED OSError`, both `N/6 pages fit` sentences gone, `Nothing was written to
++        <out>` gone, and exit 1 as a traceback over a run that had already written its note and moved
++        its frames. The count is the exit status -- losing exactly that sentence is what #304's
++        docstring calls the laundering, in the one place it still happened.
++
++        Two cells, the punctured stream and the gone one. With one death, `cdp.tell` has stdout left
++        to fall back to, so every sentence is still readable somewhere -- which is only assertable
++        because this harness keeps stdout, and it is what `tell`'s marked fallback buys: a sentence
++        that changes stream silently is a sentence nobody looks for. With both streams refusing every
++        write there is nothing left to read, and the honest assertions are the ones that do not go
++        through a stream at all: the note and the frames are written by `open()`, and the run still
++        returns 1.
++        """
++        urls = [u for u, _ in CENSUS["pages"]]
++        victim = urls[-1]
++        want = len(_expected_pass())
++        for when, always, cell in (("note", False, "one write refused"),
++                                   (None, True, "both streams gone")):
++            where = f"sweep/epilogue-{cell}"
++            # The box is held open here rather than going through `refused_run`, because this cell is
++            # the one that needs stdout: with one death the surviving sentence lands there, and a rule
++            # that cannot see stdout cannot tell "moved to another stream" from "lost".
++            rec = []
++            with _refusal_box() as (box, out_dir):
++                rc, entered, err, console, published, _disc = _run_main(
++                    refuse=[victim], sink=rec, box=box, out=out_dir, dies_at=when,
++                    dies_always=always)
++                drawer = op.join(box, "pages-refused")
++                kept = (sorted(f for f in os.listdir(drawer) if f.endswith(".png"))
++                        if op.isdir(drawer) else [])
++                note_path = op.join(drawer, cdp.REFUSED_NOTE)
++                note = None
++                if op.isfile(note_path):
++                    with open(note_path, encoding="utf-8") as fh:
++                        note = fh.read()
++            err_died = sum(v[1] for v in rec if isinstance(v, tuple) and v[:1] == ("report-died",))
++            out_died = sum(v[1] for v in rec if isinstance(v, tuple) and v[:1] == ("stdout-died",))
++            if not err_died:
++                problems.append(f"{where}: nothing refused a write on stderr, so nothing was "
++                                "attacked and this cell measured an ordinary run")
++                continue
++            if rc != 1:
++                problems.append(f"{where}: main() returned {rc!r}, want 1 -- the run had already "
++                                "written its note and moved its frames; a traceback here costs the "
++                                "count, which IS the exit status")
++            if len(entered) != want:
++                problems.append(f"{where}: the loops stopped at {len(entered)} of {want}")
++            if published:
++                problems.append(f"{where}: a refused run published the stage")
++            if note is None:
++                problems.append(f"{where}: the note is the first casualty of a dying sentence about "
++                                "a note -- the refusal and the frames have to outlive the transcript")
++            if not kept:
++                problems.append(f"{where}: no frames were kept, so a dead print destroyed bytes the "
++                                "run had already measured (#220)")
++            if always:
++                # The cell with no surviving sentence: both streams refused, so `cdp.tell` had
++                # nowhere to go and the transcript asserts nothing. What is left to pin is that the
++                # fallback was tried (stdout refused, or the run is green because nobody reached it)
++                # and that everything written by `open()` outlived everything written by `print`.
++                if not out_died:
++                    problems.append(f"{where}: stdout took the write, so `cdp.tell`'s fallback was "
++                                    "never attacked and this cell is green about the wrong hazard")
++                continue
++            for width in WIDTHS:
++                want_line = f"{len(urls) - 1}/{len(urls)} pages fit at {width} px"
++                if want_line not in err and want_line not in console:
++                    problems.append(f"{where}: no count sentence survived for {width} px in either "
++                                    "stream, so the run says nothing about what it measured at that "
++                                    "width")
++            if "stderr refused the line above" not in console:
++                problems.append(f"{where}: a sentence moved to stdout without saying so, and a "
++                                "reader of stderr alone has a transcript with a hole in it")
++
+     def desktop_only_refusal(problems):
+         # The trap #149 exists for: a page that fits at 360 px and is a 1471 px document at
+         # 1024 px -- which is exactly what `overflow-wrap: break-word` alone produces. A driver
+@@ -4116,6 +4575,12 @@ def self_test():
+          a_single_frame_keep_cannot_be_read_as_evidence)
+     rule("a refusal whose own report raises is disposed of once",
+          a_refusal_whose_report_raises_is_disposed_of_once)
++    rule("a refusal report that dies in a single-frame driver's fixture arm still returns 1",
++         a_refusal_whose_report_dies_in_the_fixture_arm_still_returns_1)
++    rule("a refusal report that dies mid-sweep costs that page and not the run",
++         a_refusal_whose_report_dies_mid_sweep_costs_that_page_and_not_the_run)
++    rule("a refusal report that dies after the note still prints the count and returns 1",
++         a_refusal_whose_report_dies_after_the_note_still_prints_the_count_and_returns_1)
+     rule("a desktop-only refusal fails the run", desktop_only_refusal)
+     rule("every page is measured at every viewport", every_viewport_measured)
+     rule("each summary line names its viewport", summary_names_each_viewport)
+diff --git a/testing/capture/testlock.py b/testing/capture/testlock.py
+index 3fe395d..eadc504 100755
+--- a/testing/capture/testlock.py
++++ b/testing/capture/testlock.py
+@@ -233,8 +233,10 @@ def main():
+     except (Exception, SystemExit) as exc:
+         # The probe fixture refused before a browser existed -- no `testlock-setup.sh`, no binary.
+         # And the arm that sees a disposal raise on its own report, which it must not answer with a
+-        # second refusal.
+-        disposal.refuse(None, cdp.refusal_reason(exc))
++        # second refusal -- which is why it takes the GUARDED verb, the same one `lock.py` takes for
++        # the same measured reason (#317): this arm is the disposal, so an unguarded report that dies
++        # here leaves nothing beneath it but a traceback exiting 1 exactly like a refusal.
++        disposal.refuse_guarded(None, cdp.refusal_reason(exc))
+     # One explicit 1, outside both handlers, exactly as in lock.py: reaching the end of this function
+     # means a refusal happened, and the keeping has already run beside the live browser.
+     return 1

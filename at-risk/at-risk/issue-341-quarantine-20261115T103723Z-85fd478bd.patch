@@ -1,0 +1,1382 @@
+diff --git a/Makefile b/Makefile
+index c689c35..7a0b13c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -22,7 +22,7 @@ LDFLAGS_ASM = ld="-s -w -X \"$${PKG}.Version=$${VERSION}\" -X \"$${PKG}.Commit=$
+ 
+ .DEFAULT_GOAL := build
+ 
+-.PHONY: build fmt vet test selftest verify check-scripts check-shell check-denies check-mutations mutate package package-verify clean install uninstall run-dev
++.PHONY: build fmt vet test selftest verify check-scripts check-shell check-denies check-mutations mutate mutation-audit package package-verify clean install uninstall run-dev
+ 
+ build:
+ 	@mkdir -p bin
+@@ -229,6 +229,15 @@ check-denies:
+ mutate: check-mutations
+ 	@GO="$(GO)" python3 -u scripts/mutate.py
+ 
++# mutation-audit deletes a standing-halt guard in a scratch copy of the factory harness and names the
++# self-test legs that notice. It is the shell side of `mutate`, which cannot cover it: every set under
++# scripts/mutations/ names a Go `package` and reads its verdict from `go test`, so a guard in
++# factory/common.sh is invisible to it and a leg in factory/selftest.sh can never go red for it.
++# Not part of `verify` for the same reason `mutate` is not: one harness run is 43s, the audit is 18 of
++# them, and a gate that takes a quarter of an hour becomes a gate people skip.
++mutation-audit:
++	@bash factory/mutation-audit.sh
++
+ # package builds the installable artifacts (.deb and .rpm) under dist/.
+ #
+ # It is not a prerequisite of `install` and not part of `verify`, for the reason the repo
+diff --git a/docs/factory.md b/docs/factory.md
+index c8e4768..0de4ab9 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -1641,7 +1641,7 @@ answering in a shell that has never sourced the harness.
+ 
+ ```bash
+ printf 'why, in one line\n' > factory/HALT      # stop
+-rm factory/HALT                                  # resume
++rm factory/HALT                                  # resume; since #341 the pass resumes itself too -- the last section
+ ```
+ 
+ The file is checked between units *and* by the agent at every step boundary. Between units is not
+@@ -2126,3 +2126,54 @@ python3 scripts/check-decisions.py                      # the counts, in the ref
+ python3 scripts/check-decisions.py --citations          # what the debt is made of, by target file
+ python3 scripts/check-decisions.py --citations AGENTS.md # every pointer aimed at one file: ask BEFORE editing it
+ ```
++
++## A standing halt is re-asked, not just read (#341)
++
++`factory/HALT` used to be a file test and an exit: `if factory_halted; then log HALTED; exit 8`, with
++no verb anywhere in the harness that removes the file except a person. The ticket measured what that
++cost: one unit that stopped short of delivery twice stopped **every activation for 14h34m across 77
++activations, with 34 issues open**, on a tree the harness itself had cleaned before arming the marker.
++The cause was gone by the second tick; the halt outlived it because nothing was ever asked again.
++
++An activation now asks once, before it triages, in `factory_halt_release` (`factory/common.sh`). It
++releases on two proofs and refuses on every arm it is not certain about, naming the arm:
++
++| The journal says | What it means |
++| --- | --- |
++| `HALT-RELEASED <key> cause-cleared tree-clean releases=1/2 stash=<sha> mirror=<path>` | the cause is dealt with and the tree is clean, so the pass took the marker back and went on to triage |
++| `HALTED cause recorded 3 hours ago, re-asked every activation and it still stands: <cause> — kept because <arm>` | it still stands, and `<arm>` is the reason the ask refused (`HALT-STAYS … cause=<arm>` is the journal's own line) |
++| `HALT-STUBBORN <key> releases=N cause-cleared tree-clean` | the loop has taken this same halt back `FACTORY_HALT_RELEASE_MAX` times; it stops and waits for a person |
++
++A clean tree is not enough, and that is the whole point of the change. A quarantine-streak halt is
++armed by a pass that *made* the tree clean -- `factory_tree_quarantine` mirrors and stashes the dirt
++before the second refusal writes the marker -- so "clean" is a consequence of the halt, not evidence
++anybody acted on it. Release therefore needs the tree clean **and** one of two proofs that the cause
++was addressed (`factory_halt_addressed`):
++
++- the quarantine kept a copy: the stash entry still resolves in that repository and the mirror file is
++  non-empty -- somebody looked at it and left it recoverable;
++- or a tick started after the marker was written: the unit was worked, committed and dispatched by the
++  same loop that reads it now.
++
++The refusal arms, in the order they are asked: `rehearsal` (a dry run removes nothing real),
++`no-provenance` (the ledger names no unit and tree this harness wrote), `marker-changed` (the marker's
++sentence names a different tree than the ledger, so the two are not the same halt), `tree-unreadable`,
++`mid-merge`, `unmerged-index`, `still-dirty`, `verdict-unreadable`, and `unaddressed` (clean, with
++neither proof). The two shapes a mirror never covered -- a half-merged index and unmerged paths -- are
++refused outright rather than stashed, because guessing there is a person's call.
++
++Two bounds, because a release puts the queue back in motion: `FACTORY_HALT_RELEASE_MAX` (default 2) is
++how many times the loop may take the *same* halt back before `HALT-STUBBORN` makes it a person's job,
++and the marker's own `halt-notice` throttle is cleared on release so a halt that re-arms can announce
++itself again. Unbounded, a unit whose cause keeps clearing itself would re-arm and re-release every
++eleven minutes forever.
++
++`rm factory/HALT` is still how a person overrides any of this: it answers no question, which is the
++right verb once you have looked. `factory/factory.sh --status` and the tree guard only *read* the
++marker -- nothing on a read-only path can take a halt back -- and `--status` prints the same
++`halt: YES -- …` sentence the journal does, including the reason it was kept.
++
++Re-derive the arithmetic: `make mutation-audit` (or `bash factory/mutation-audit.sh`) deletes each guard
++in a scratch copy of the harness, one at a time, and prints `SURVIVED` for any guard whose removal leaves
++every leg green. The legs themselves are the section `the standing halt, re-asked (#341, H-0193)` in
++`factory/selftest.sh`.
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 62dd72d..10d75b3 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -8760,7 +8760,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   shadow the other's -- and the pass total, not the census, is the verdict:
+   `bash factory/selftest.sh` 649 passed, 0 failed. `main`'s disclosed duplicate definitions
+   `branch_err_lacks()` and `emit()` are still exactly two each on the base, here, on `main` and
+-  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3016` "if ! grep -q '[^[:space:]]'" in a
++  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3249` "if ! grep -q '[^[:space:]]'" in a
+   file whose ONLY `main` hunk enters 22 lines at `:975` (file 3152 -> 3174).
+   What is new since this branch was cut, and it changes the merge message rather than the splice:
+   `H-0166` shipped `scripts/check-commit-verbs.sh`, and `make verify` now runs it over every message
+@@ -8784,8 +8784,8 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `H-0143`/`H-0144` settled and `H-0161` and `H-0167` repeated -- an in-place rewrite deletes lines
+   the other side wrote and so poisons the zero-deletion census that is the only evidence a splice
+   kept both intents, and a coordinate is a measurement at a head: `H-0167`'s
+-  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3016` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
+-  call `H-0167` followed from `:876` to `:919` is at merged `factory/factory.sh:1189` "factory_stop_marker TICK-UNDELIVERED", because
++  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3249` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
++  call `H-0167` followed from `:876` to `:919` is at merged `factory/factory.sh:1195` "factory_stop_marker TICK-UNDELIVERED", because
+   `main` moved `factory_tick` again; `H-0167`'s `54a7cf7:factory/selftest.sh:12887`, this branch's dense-log
+   leg, is at merged `factory/selftest.sh:13855` "a dense log is read, not mulled over". `main`'s 15 fresh probes: 13 land, 2 name no file
+   (`8437eea:factory.sh:1257`, `8437eea:gitlayout.md:7290`), inherited whole and belonging to their own entries.
+@@ -9088,7 +9088,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `2026-11-14T13:41:48Z`, so at this head the label the ticket withholds is read by the classifier
+   (`factory/triage.sh:230` "park_json=$(printf '%s'" reads it into the queue read, and
+   `is_parked` asks the same map at the row emit) and honoured by the dispatcher
+-  (`factory/factory.sh:1501` "a stop that no later pass can read is not a stop": the `parked` arm logs
++  (`factory/factory.sh:1507` "a stop that no later pass can read is not a stop": the `parked` arm logs
+   `PARKED` and starts no tick). Does a unit create the label, rename
+   the one home at `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}",
+   or stop?
+diff --git a/factory/common.sh b/factory/common.sh
+index 9665fa6..f616448 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -247,6 +247,16 @@ FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}
+ # 115 `HALTED` lines and 15h57m of frozen queue that only a person opening the journal could see).
+ FACTORY_HALT_NOTICE_AFTER=${FACTORY_HALT_NOTICE_AFTER:-3600}
+ 
++# How many times the loop may take a halt back on its own reading before it stops and waits for a
++# person. The bound is the trade, so state what it buys: a release puts the queue back in motion, and
++# a unit that keeps stopping short of delivery can therefore spend `FACTORY_HALT_RELEASE_MAX` more
++# activations before the halt is a human's job again (`HALT-STUBBORN` says so and stays halted). It
++# exists because a streak halt's cause clears itself -- `factory_tree_quarantine` mirrors the dirt and
++# cleans the tree, so a later re-probe answers "clean" for exactly the reason the halt was written.
++# Unbounded, that is #341's 14h34m turned into a loop that re-halts on its own success every eleven
++# minutes. `docs/factory.md` carries the same arithmetic beside the queue's other bounded retries.
++FACTORY_HALT_RELEASE_MAX=${FACTORY_HALT_RELEASE_MAX:-2}
++
+ # Longer than this with no pass at all, and `--status` calls it STALLED. The timer's own cadence is
+ # `OnUnitInactiveSec=600`, so one hour is roughly five missed activations: enough that a single slow
+ # pass is not reported as a stall, short enough that tonight's 91-minute freeze (#246, a leaked
+@@ -527,7 +537,7 @@ factory_timer_state() {
+ # So the marker stays sticky, the line stops pretending to be new, and all three readers of the
+ # marker -- `factory_verdict`, `factory.sh --status`, and the journal's `HALTED` line -- print this
+ # one. `factory/selftest.sh` refuses a shipped script that prints the stored sentence without it.
+-factory_halt_report() { # -> 'cause recorded <age> ago, and not re-probed since: <sentence>'
++factory_halt_report() { # -> 'cause recorded <age> ago, re-asked every activation and it still stands: <sentence>'
+ 	local reason mtime now
+ 	reason=$(factory_halt_reason)
+ 	# One `stat`, deliberately not `factory_file_age`. The unit stays the shared one -- every age here
+@@ -545,20 +555,205 @@ factory_halt_report() { # -> 'cause recorded <age> ago, and not re-probed since:
+ 		# A time that is merely absent is the bug this line exists to fix: no age is what a fresh
+ 		# detection looks like. Reachable for real when the marker is removed between
+ 		# `factory_halted()` and this read. Say the time could not be read, visibly.
+-		printf 'cause recorded at a time that could not be read, and not re-probed since: %s' "$reason"
++		printf 'cause recorded at a time that could not be read, re-asked every activation and it still stands: %s' "$reason"
+ 		return 0
+ 		;;
+ 	esac
+ 	now=$(date -u +%s)
+ 	if [ "$mtime" -gt "$now" ]; then
+-		printf 'cause recorded %s ahead of this clock, so its age is unknown, and not re-probed since: %s' \
++		printf 'cause recorded %s ahead of this clock, so its age is unknown, re-asked every activation and it still stands: %s' \
+ 			"$(factory_age_human "$((mtime - now))")" "$reason"
+ 		return 0
+ 	fi
+-	printf 'cause recorded %s ago, and not re-probed since: %s' \
++	printf 'cause recorded %s ago, re-asked every activation and it still stands: %s' \
+ 		"$(factory_age_human "$((now - mtime))")" "$reason"
+ }
+ 
++# The stored halt, re-asked.
++#
++# Until #341 the composer above ended `and not re-probed since` in the present tense, and nothing in
++# the harness could make it false: the top-of-pass guard read the marker and exited, and nothing ever
++# removed the file. Measured in `factory/log/supervisor.log` over that outage -- 77 activations,
++# 14h34m, 34 units queued behind a cause the harness itself had dealt with in the second before the
++# marker was written (the dirt was in `stash@{0}` and mirrored under `~/prj/at-risk/`, and
++# `factory_tree_dirt` on that tree answered clean the whole time). The loop printed its own gap 77
++# times and never closed it; a person ended it with `rm factory/HALT` after checking by hand that both
++# copies existed. This verb is that check, and the composer's sentence changed with it -- a halt that
++# has been re-probed 77 times may not print as one nobody looked at again, which is #237's defect with
++# the sign flipped.
++#
++# What it refuses to do is treat "the tree is clean" as the whole answer, for two reasons measured
++# here rather than argued:
++#
++#   - The quarantine that armed the streak is what made the tree clean, so releasing on that alone
++#     re-halts on the next tick that stops short of delivery. Hence the bound in
++#     `FACTORY_HALT_RELEASE_MAX` and `HALT-STUBBORN`, and the requirement that the cause has been
++#     ADDRESSED: either the dirt demonstrably exists outside the tree, which `factory_halt_addressed`
++#     reads out of the `quarantine-stash` and `quarantine-mirror` ledger entries and checks by opening
++#     both, or a tick has started on the unit since the marker, which is
++#     `factory_halt_last_tick`'s question.
++#   - A halt a person wrote is not the harness's to take back. Provenance is therefore the first
++#     read: the marker's unit and tree come from the ledger the halt verb writes beside the file, and
++#     a marker with nothing behind it is left standing, however clean the tree in its prose looks.
++#
++# The re-probe belongs to the acting path and not to the reporting one, and the reason is a write:
++# `factory_tree_dirt` runs `git update-index --refresh`, which rewrites `.git/index`. `factory.sh
++# --status` calls the composer, so a report would be an unasked-for write to a tree at any moment,
++# including while a person is working in it. This is the pass that is about to dispatch into that tree
++# anyway -- `factory_tree_stop` runs the same verdict on every tree before every tick, so the refresh is not a new kind of write to this
++# repository's worktrees; it is the same one, moved earlier by one read). What the ordering buys is
++# the false direction: the naive reads in `factory/selftest.sh`'s `naive:` column answer CLEAN where
++# the content verdict answers DIRTY, and a release assembled from one of those would reopen the queue
++# over a person's uncommitted work. So this asks the content verdict, and only the content verdict.
++#
++# usage: factory_halt_release
++# exit:  0 the marker is gone, the journal says why, and the pass may go on to triage;
++#        1 the halt stands, with the arm that refused it named in a journal line.
++factory_halt_release() {
++	local unit tree key dirt="" rc=0 n gitdir="" mirror="" sha=""
++	# A rehearsal removes nothing. `factory/HALT` is real state that a real pass wrote, and #217's
++	# rule about the ledger ("print, don't do" cannot be partial) applies with more force to the one
++	# file that stops the whole queue.
++	if [ "$DRY_RUN" = "1" ]; then
++		log_event "DRY-RUN HALT-STAYS cause=rehearsal the marker is real and a rehearsal does not remove it"
++		return 1
++	fi
++	unit=$(factory_ledger_get halt unit)
++	tree=$(factory_ledger_get halt tree)
++	if [ -z "$unit" ] || [ -z "$tree" ]; then
++		log_event "HALT-STAYS cause=no-provenance the marker names no unit and tree in the ledger, so this harness did not write it and does not take it back"
++		return 1
++	fi
++	# The prose and the ledger have to still agree. A second halt for a different unit overwrites both
++	# files, so a marker whose sentence names some other tree is a marker somebody else wrote over --
++	# and releasing that on the strength of the ledger's tree would clear a halt about a state this
++	# read never looked at.
++	if [ "$(factory_halt_cause_tree)" != "$tree" ]; then
++		log_event "HALT-STAYS cause=marker-changed the marker names a tree other than $tree, so the sentence and the ledger are not the same halt"
++		return 1
++	fi
++	key=${unit:-$tree}
++	# `--absolute-git-dir`, not `--git-dir`: the plain form answers `.git` for a standalone repository,
++	# and a file test on that path runs against whatever directory the PASS is standing in, not the
++	# tree the halt is about. Measured in the fixture: `[ -e .git/MERGE_HEAD ]` on a mid-merge tree
++	# read the supervisor's own repository and answered "no", so the arm this exists for silently
++	# passed through to the content verdict. A linked worktree answers absolutely already, which is
++	# why the wrong form looks harmless in the one shape the harness runs most.
++	if ! gitdir=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null); then
++		log_event "HALT-STAYS $key cause=tree-unreadable $tree answers no git question, and a tree that cannot be read is not evidence its cause is gone"
++		return 1
++	fi
++	# The two shapes a mirror never covered, and the reason the halt was reserved for them: a
++	# half-merged index cannot be stashed, so guessing has to stay with a person.
++	if [ -e "$gitdir/MERGE_HEAD" ]; then
++		log_event "HALT-STAYS $key cause=mid-merge $gitdir/MERGE_HEAD exists; a half-merged index is not clean and nothing here resolves it"
++		return 1
++	fi
++	if [ -n "$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
++		log_event "HALT-STAYS $key cause=unmerged-index $tree has unmerged paths; a clean-looking status over conflict stages is not a clean tree"
++		return 1
++	fi
++	dirt=$(factory_tree_dirt "$tree") && rc=0 || rc=$?
++	case "$rc" in
++	1) : ;;
++	0)
++		log_event "HALT-STAYS $key cause=still-dirty ${dirt:-git named nothing}"
++		return 1
++		;;
++	*)
++		log_event "HALT-STAYS $key cause=verdict-unreadable ${dirt:-git gave no reason}"
++		return 1
++		;;
++	esac
++	# Clean, and now: is that a decision somebody made, or the same tick leaving the same mess?
++	sha=$(factory_ledger_get "$key" quarantine-stash)
++	mirror=$(factory_ledger_get "$key" quarantine-mirror)
++	if ! factory_halt_addressed "$key" "$tree" "$sha" "$mirror"; then
++		log_event "HALT-STAYS $key cause=unaddressed the tree reads clean and nothing shows what made it clean -- neither a preserved copy outside it nor a tick since the marker"
++		return 1
++	fi
++	n=$(factory_ledger_int "$key" halt-releases)
++	if [ "$n" -ge "$FACTORY_HALT_RELEASE_MAX" ]; then
++		log_event "HALT-STUBBORN $key releases=$n cause-cleared tree-clean; the loop has taken this halt back $n times and stops for a person"
++		return 1
++	fi
++	factory_ledger_set "$key" halt-releases "$((n + 1))"
++	factory_ledger_now "$key" halt-released-at
++	factory_ledger_clear halt unit
++	factory_ledger_clear halt tree
++	# The throttle the recovery in #341 removed by hand: `halt-notice` is what stops the loop
++	# commenting on the same issue every eleven minutes, and a marker that survives to be re-armed
++	# has to be able to announce itself again.
++	factory_ledger_clear "$key" halt-notice
++	rm -f -- "$FACTORY_HALT"
++	log_event "HALT-RELEASED $key cause-cleared tree-clean releases=$((n + 1))/$FACTORY_HALT_RELEASE_MAX stash=${sha:-none} mirror=${mirror:-none}"
++	return 0
++}
++
++# The tree the marker's own sentence names, as one string. First occurrence, and the delimiter the
++# verb writes -- `uncommitted work: <tree> -- what it holds:` -- because a finding that quotes a
++# filename is free to contain that phrase and a greedy match would then name the finding's path as
++# the cause's tree.
++#
++# It reads the file and not `factory_halt_reason`, and that is the guard `no ageless halt line` in
++# `factory/selftest.sh` asking, not a preference: that scan allows only the composer and the notice
++# to hold the sentence, because every reader that re-prints it is a reader free to leave the age off
++# (#237, eleven hours read as eleven detections). This parses one field out of the marker for a
++# verdict and prints nothing to a human, so it takes the bytes at their source and stays out of that
++# list. The scan's own comment is the rule it enforces; this comment is the reason the rule is right
++# here.
++factory_halt_cause_tree() {
++	[ -f "$FACTORY_HALT" ] || return 0
++	awk '
++		{
++			m = "uncommitted work: "
++			i = index($0, m)
++			if (i) {
++				r = substr($0, i + length(m))
++				j = index(r, " --")
++				if (j) print substr(r, 1, j - 1)
++			}
++		}' "$FACTORY_HALT" | sed -n '1p'
++}
++
++# Has anything been DONE about the recorded cause, as opposed to it merely being out of sight?
++#
++# Two honest answers, and the journal says which one it took:
++#
++#   - the quarantine kept a copy: the stash entry still resolves in that repository and the mirror is
++#     a non-empty file. Naming the sha rather than `stash@{0}` is deliberate -- `refs/stash` is
++#     repo-global, one `git stash list` shows every unit's entries (`factory_tree_unstash` is written
++#     around exactly that), so an index into the stack is somebody else's work the moment another unit
++#     has an accident.
++#   - somebody worked the unit: a tick started after the marker was written, which means the tree has
++#     been read, dispatched and cleaned by the loop that also reads it now. That is what a person who
++#     followed the marker's own instruction (`commit it to its branch`) leaves behind, and it is the
++#     only evidence that shape has.
++#
++# usage: factory_halt_addressed KEY TREE STASH MIRROR  ->  0 addressed, 1 not
++factory_halt_addressed() {
++	local key=$1 tree=$2 sha=$3 mirror=$4 then_ts=0 mtime=0
++	if [ -n "$sha" ] && [ -n "$mirror" ] && [ -s "$mirror" ] &&
++		git -C "$tree" cat-file -e "$sha" 2>/dev/null; then
++		return 0
++	fi
++	then_ts=$(factory_halt_last_tick "$key") || return 1
++	mtime=$(stat -c %Y -- "$FACTORY_HALT" 2>/dev/null) || return 1
++	case "$mtime" in ('' | *[!0-9]*) return 1 ;; esac
++	[ "$then_ts" -gt "$mtime" ]
++}
++
++# When this unit's tick last started, as an epoch -- or no answer at all, because "never" and "I could
++# not read it" have to stay different: this number decides whether a halt is taken back.
++factory_halt_last_tick() { # key -> epoch on stdout, exit 1 when there is none
++	local v then_ts
++	v=$(factory_ledger_get "$1" last-tick)
++	[ -n "$v" ] || return 1
++	then_ts=$(date -u -d "$v" +%s 2>/dev/null || printf '0\n')
++	[ "$then_ts" != 0 ] || return 1
++	printf '%s\n' "$then_ts"
++}
++
+ # systemd's own lines about this unit, oldest first, newest `FACTORY_REAP_TAIL` of them -- and only
+ # systemd's. `-t systemd` is a filter, not an addition: measured on the live unit here on 11 Nov, a
+ # 400-line window asked for with it holds 0 of the 325 lines the unit's own processes wrote in the
+@@ -1876,8 +2071,8 @@ factory_tree_dirt_read() {
+ # by the probe too, because a site that asks the question and drops the `|| return $?` is a site that
+ # reads the answer and throws it away, which is the same bug as misreading it with different syntax.
+ factory_tree_halt() {
+-	local verb=$1 unit=$2 tree=$3 state=${4:-} finding=${5:-}
+-	local dirt dirt_rc=0 how
++	local verb=$1 unit=$2 tree=$3 state=${4:-} finding=${5:-} rescued=${6:-}
++	local dirt dirt_rc=0 how rsha="" rmir=""
+ 	if [ "$state" = confirmed ]; then
+ 		# The caller has already established the finding, and the tree may no longer show it. Since
+ 		# #248 that is the normal case for the streak halt: the quarantine succeeds, the tree is clean
+@@ -1898,6 +2093,27 @@ factory_tree_halt() {
+ 	2) how="make the tree readable and its index rewritable, then \`git -C $tree update-index --refresh\` to see what is really there" ;;
+ 	*) how="resolve the work it names (commit it to its branch, or discard it on purpose)" ;;
+ 	esac
++	# Unless the harness already put the work somewhere else. #341: the marker that froze every
++	# activation for 14h34m told its reader to "commit it to its branch, or discard it on purpose"
++	# about a tree whose dirt the quarantine had already stashed and mirrored, so the sentence
++	# described work that was no longer anywhere the instruction could reach, and the person who
++	# finally ended the outage did the one thing the sentence never asked for -- checked that both
++	# copies existed, and deleted the file. A halt whose cause is preserved is a different
++	# instruction, and the difference decides whether a reader has to go and find out for themselves.
++	#
++	# `stash@{0}` is deliberately not the spelling even though that is how the outage was described:
++	# `refs/stash` is repository-global, so an index into the stack names whatever the next accident
++	# pushes on top of it (`factory_tree_unstash` is written around exactly that), while the sha the
++	# quarantine printed after verifying the stash subject against the unit is this unit's work and
++	# nothing else's.
++	rsha=${rescued#stash=}
++	[ "$rsha" = "$rescued" ] && rsha=""
++	rsha=${rsha%% *}
++	rmir=${rescued##* mirror=}
++	[ "$rmir" = "$rescued" ] && rmir=""
++	if [ -n "$rsha" ] && [ -n "$rmir" ] && [ -s "$rmir" ]; then
++		how="the work is already preserved in stash $rsha and in $rmir, so removing the marker loses nothing"
++	fi
+ 	case "$verb" in
+ 	TICK-HALTED)
+ 		log_event "$verb $unit $tree has uncommitted work (${dirt:-no reason returned}); refusing to work in it"
+@@ -1908,6 +2124,13 @@ factory_tree_halt() {
+ 	esac
+ 	printf '%s\n' "a working tree was found with uncommitted work: $tree -- what it holds: ${dirt:-nothing, but the verdict could not be read}. $how, then \`rm $FACTORY_HALT\` to resume" \
+ 		>"$FACTORY_HALT"
++	# Which halt this is, for the verb that re-asks it. The ledger is written before the marker and the
++	# marker last on purpose: `factory_halt_release` takes back only a halt this harness recorded, so a
++	# crash between these two lines leaves a marker with nothing behind it, and the arm that reads that
++	# combination refuses to release. The order fails toward the halt standing, which is the only
++	# direction this file locks.
++	factory_ledger_set halt unit "$unit"
++	factory_ledger_set halt tree "$tree"
+ 	# A halt nobody can see is a halt nobody resolves. The marker is a file in a directory no one
+ 	# opens; the unit's own issue or pull request is where someone is already looking.
+ 	factory_notice_halt "$unit"
+@@ -2092,6 +2315,16 @@ factory_tree_quarantine() {
+ 		return 2
+ 	fi
+ 
++	# Both copies, by name, where a later pass can look them up. They are the whole evidence that a
++	# halt's cause has been dealt with -- `factory_halt_release` will not take a halt back without a
++	# preserved copy it can still open -- and the record is worth having only because it is written at
++	# the one point where both halves are verified: the stash subject has been checked against this
++	# unit two arms up, and the mirror has just been written and read back. The full sha goes in the
++	# ledger while stdout keeps the nine characters it has always printed, because an abbreviation is
++	# for a human reading one line and the ledger is read by a machine three days later.
++	factory_ledger_set "$unit" quarantine-stash "$sha"
++	factory_ledger_set "$unit" quarantine-mirror "$patch"
++
+ 	printf 'stash=%s mirror=%s\n' "${sha:0:9}" "$patch"
+ 	return 0
+ }
+@@ -2342,14 +2575,14 @@ factory_tree_stop() {
+ 	case "$verb" in
+ 	TICK-HALTED)
+ 		if [ "$qrc" -eq 0 ]; then
+-			factory_tree_halt TICK-HALTED "$unit" "$tree" confirmed "$qfinding" || return $?
++			factory_tree_halt TICK-HALTED "$unit" "$tree" confirmed "$qfinding" "$q" || return $?
+ 		else
+ 			factory_tree_halt TICK-HALTED "$unit" "$tree" || return $?
+ 		fi
+ 		;;
+ 	*)
+ 		if [ "$qrc" -eq 0 ]; then
+-			factory_tree_halt CONFLICT-HALTED "$unit" "$tree" confirmed "$qfinding" || return $?
++			factory_tree_halt CONFLICT-HALTED "$unit" "$tree" confirmed "$qfinding" "$q" || return $?
+ 		else
+ 			factory_tree_halt CONFLICT-HALTED "$unit" "$tree" || return $?
+ 		fi
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 17b25be..19b8c7d 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -183,14 +183,20 @@ fi
+ factory_preflight
+ 
+ if factory_halted; then
+-	# The marker's age, from the one composer (#237): this line is printed on EVERY activation for
+-	# one cause, so without the age a halt that has stood for nine hours and one that is three
+-	# seconds old are the same sentence. Measured on this branch: three passes over one
+-	# eight-hour-old marker wrote three byte-identical `HALTED` lines.
+-	log_event "HALTED $(factory_halt_report)"
+-	# Named in the unit's `SuccessExitStatus=`, because a halt is a decision the supervisor made and not
+-	# something that broke. See H-0036 for why the difference is not cosmetic.
+-	exit "$FACTORY_EXIT_HALT"
++	# #341: this block used to be a file test and an exit, and nothing else in the harness could ever
++	# undo the file. So a halt outlived its cause and the queue paid for it -- 77 activations over
++	# 14h34m, 34 units waiting behind a tree the harness itself had cleaned before writing the marker --
++	# while the line below printed "not re-probed since" as a fact the script had no power to change.
++	# The marker is now re-asked once per activation, by a verb that refuses on every arm it is not
++	# certain about and prints which arm it took. A halt that still stands says exactly what it used
++	# to say, plus the reason it was kept; a halt whose cause has been dealt with says
++	# `HALT-RELEASED` and the pass goes on to triage.
++	if ! factory_halt_release; then
++		log_event "HALTED $(factory_halt_report)"
++		# Named in the unit's `SuccessExitStatus=`, because a halt is a decision the supervisor made and not
++		# something that broke. See H-0036 for why the difference is not cosmetic.
++		exit "$FACTORY_EXIT_HALT"
++	fi
+ fi
+ 
+ # `factory_worktree`'s stderr goes to a per-PID file so a refusal can be read back by name, and both
+diff --git a/factory/mutation-audit.sh b/factory/mutation-audit.sh
+new file mode 100755
+index 0000000..ea6e0db
+--- /dev/null
++++ b/factory/mutation-audit.sh
+@@ -0,0 +1,288 @@
++#!/usr/bin/env bash
++# ======================================= factory/mutation-audit.sh (#341, H-0193) ================
++#
++# Delete a guard the standing-halt legs claim to hold, and name the legs that notice.
++#
++# `factory/selftest.sh` gained 40 legs about `factory_halt_release` on this branch, and a leg that
++# stays green while the code it is about is deleted is not a leg: it is a line in a tally. That is not
++# a hypothetical here. The first version of the empty-mirror leg stayed green with the shipped `! -s`
++# deleted, because the fixture spelled its rescue `stash <sha>` while the shipped quarantine spells it
++# `stash=<sha>`, so the arm under test was unreachable from the fixture no matter what the code did.
++# Only the deletion said so. This file keeps that deletion available to the next reader instead of
++# leaving it in one agent's /tmp.
++#
++# It works on copies. The tree it reads is never written: each mutation is applied to a copy of
++# `factory/*.sh` inside a scratch git repository, and the copied `selftest.sh` is the real harness with
++# all 722 legs -- not an extracted subset, which would need its own copy of `claim_leg` and the `q_gh`
++# shim, and would start reporting on a harness that no longer exists the day either one changes.
++#
++# A leg's identity is its verdict and its label -- characters 1..42 of the printed line, the fixed field
++# `claim_leg` puts them in -- and nothing else: the detail after the label carries scratch paths,
++# timestamps and byte counts, so two runs of one tree disagree there. Measured on the first full pass,
++# which kept the detail and stripped paths by pattern: `no-mid-merge-arm` claimed 20 legs killed and the
++# named legs were quarantine legs whose only difference was `mirror=repo-quarantine-T1002` against
++# `T100231`. A mutation BITES when a key appears, changes, or disappears; a mutation that changes
++# nothing SURVIVES, which is `exit 1` naming it. A row whose `old` no longer matches the copied file is
++# MUTATION-STALE and reported apart -- it is not evidence about a guard, it is a row that tests nothing
++# and has to be repaired against the current source -- but it refuses the run just the same. That is the
++# failure `scripts/check-mutations.py` documents for the Go battery, arriving here the same way: an edit
++# to the file, not to this table.
++#
++# The unmutated copy is run TWICE, and a key that differs between the two refusals stops the audit: the
++# whole table is a diff against that baseline, so a harness that cannot repeat itself makes every row
++# read as bitten. That is the direction that fails quietly -- a noisy audit can never print SURVIVED.
++#
++# Cost, measured on this branch: one harness run is 43s, so a full audit is 18 runs (baseline, the
++# repeat, 16 mutants), about 13 minutes. It is not in `make verify` for the reason `make mutate` is
++# not: a gate that takes a quarter of an hour becomes a gate people skip. Run it after changing
++# `factory_halt_release`, `factory_notice_halt`, `factory_halt_addressed`, or the halt block at the top
++# of the activation pass in `factory.sh`.
++#
++#   factory/mutation-audit.sh              # every mutation, then the tally
++#   factory/mutation-audit.sh no-bound     # one of them, by name
++#   factory/mutation-audit.sh --list       # the names and the claim each row is about
++set -euo pipefail
++export LC_ALL=C
++
++SRC=${SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}
++ROOT=${TMPDIR:-/tmp}/plock-mutation-audit.$$
++# The leg whose presence proves the copy reached this section. See the precondition in `main`.
++HR_PROBE_LEG='and the release counts itself'
++HR_NEVER='if [ "${HR_NEVER-x}" = y ]'
++
++MUT_NAMES=()
++MUT_FILES=()
++MUT_OLDS=()
++MUT_NEWSS=()
++MUT_WHYS=()
++mut() { # mut <name> <file> <old, matched literally and once> <new> <the claim this row is about>
++	MUT_NAMES+=("$1")
++	MUT_FILES+=("$2")
++	MUT_OLDS+=("$3")
++	MUT_NEWSS+=("$4")
++	MUT_WHYS+=("$5")
++}
++
++# --- factory_halt_release's arms ---------------------------------------------------------------
++mut no-mid-merge-arm common.sh \
++	'	if [ -e "$gitdir/MERGE_HEAD" ]; then' \
++	"	$HR_NEVER && [ -e \"\$gitdir/MERGE_HEAD\" ]; then" \
++	'a half-merged index is not clean and nothing here resolves it'
++mut no-unmerged-arm common.sh \
++	'	if [ -n "$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null)" ]; then' \
++	"	$HR_NEVER && [ -n \"\$(git -C \"\$tree\" diff --name-only --diff-filter=U 2>/dev/null)\" ]; then" \
++	'conflict stages are dirt even when status reads the tree clean'
++mut no-provenance-arm common.sh \
++	'	tree=$(factory_ledger_get halt tree)
++	if [ -z "$unit" ] || [ -z "$tree" ]; then' \
++	"	tree=\$(factory_ledger_get halt tree)
++	$HR_NEVER; then" \
++	'a halt this harness did not write is not this harness to take back'
++mut no-marker-changed-arm common.sh \
++	'	if [ "$(factory_halt_cause_tree)" != "$tree" ]; then' \
++	"	$HR_NEVER && [ \"\$(factory_halt_cause_tree)\" != \"\$tree\" ]; then" \
++	'a marker whose sentence names another tree is not the halt the ledger describes'
++mut no-addressed-arm common.sh \
++	'	if ! factory_halt_addressed "$key" "$tree" "$sha" "$mirror"; then' \
++	"	$HR_NEVER && ! factory_halt_addressed \"\$key\" \"\$tree\" \"\$sha\" \"\$mirror\"; then" \
++	'clean by itself is not evidence anybody dealt with the cause (#341)'
++mut no-tick-arm common.sh \
++	'	[ "$then_ts" -gt "$mtime" ]' \
++	'	return 1' \
++	'a tick that ran since the marker is the second of the two proofs'
++mut no-bound common.sh \
++	'	if [ "$n" -ge "$FACTORY_HALT_RELEASE_MAX" ]; then' \
++	"	$HR_NEVER && [ \"\$n\" -ge \"\$FACTORY_HALT_RELEASE_MAX\" ]; then" \
++	'the loop stops taking the halt back after the bound and leaves it for a person'
++mut no-marker-delete common.sh \
++	'	rm -f -- "$FACTORY_HALT"' \
++	'	:' \
++	'releasing means removing the file, not logging that one would like to'
++mut keeps-provenance common.sh \
++	'	factory_ledger_clear halt unit
++	factory_ledger_clear halt tree' \
++	'	:' \
++	'the next halt must not inherit this halt about a different tree'
++mut forgets-notice-clear common.sh \
++	'	factory_ledger_clear "$key" halt-notice' \
++	'	:' \
++	'a re-armed halt has to be able to announce itself again'
++# --- what the marker promises -------------------------------------------------------------------
++mut marker-lies-about-copies common.sh \
++	'	if [ -n "$rsha" ] && [ -n "$rmir" ] && [ -s "$rmir" ]; then
++		how="the work is already preserved in stash $rsha and in $rmir, so removing the marker loses nothing"
++	fi' \
++	'	if [ "${HR_NEVER-x}" = y ]; then
++		how="the work is already preserved in stash $rsha and in $rmir, so removing the marker loses nothing"
++	fi' \
++	'the marker may only promise nothing is lost when both copies are named'
++mut copies-named-but-empty common.sh \
++	'	if [ -n "$rsha" ] && [ -n "$rmir" ] && [ -s "$rmir" ]; then' \
++	'	if [ -n "$rsha" ] && [ -n "$rmir" ]; then' \
++	'the promise is earned by the mirror being a non-empty file, not by a path being spelled'
++mut halt-forgets-the-rescue common.sh \
++	'			factory_tree_halt TICK-HALTED "$unit" "$tree" confirmed "$qfinding" "$q" || return $?' \
++	'			factory_tree_halt TICK-HALTED "$unit" "$tree" confirmed "$qfinding" "" || return $?' \
++	'the streak hands the halt the copies it made, or the marker tells a person to resolve work it already took'
++# --- the call site ------------------------------------------------------------------------------
++mut pass-never-asks factory.sh \
++	'	if ! factory_halt_release; then' \
++	'	if true; then' \
++	'the pass re-asks the marker once per activation instead of only reading it (#341)'
++mut pass-exits-before-asking factory.sh \
++	'	if ! factory_halt_release; then' \
++	'	exit "$FACTORY_EXIT_HALT"
++	if ! factory_halt_release; then' \
++	'an ask after an unconditional exit is dead code, which is how this bug comes back'
++mut release-then-exit-anyway factory.sh \
++	'	if ! factory_halt_release; then
++		log_event "HALTED $(factory_halt_report)"' \
++	'	factory_halt_release
++	if true; then
++		log_event "HALTED $(factory_halt_report)"' \
++	'the answer to the question has to decide whether the pass runs'
++
++git_copy() { # git_copy <destination> -> a scratch repository holding $SRC/*.sh under factory/
++	local d=$1
++	# factory/ INSIDE a repository of its own, not the files loose in one. common.sh answers
++	# FACTORY_ROOT with `git -C "$FACTORY_DIR/.." worktree list`, so the copy's parent has to be
++	# the repository -- measured, files laid straight into a repository left FACTORY_ROOT empty and
++	# the harness exited 128 without printing one leg, and this script reported that as "the copy
++	# printed no leg lines" about a harness it had never actually run.
++	mkdir -p "$d/factory"
++	cp -- "$SRC"/*.sh "$d/factory/"
++	# Its own repository: `common.sh` resolves `FACTORY_ROOT` from its own path at source time and asks
++	# git questions then, so a copy in a bare directory dies before any leg runs.
++	git init -q -b main "$d" >/dev/null 2>&1
++	git -C "$d" config user.email audit@invalid
++	git -C "$d" config user.name audit
++	git -C "$d" commit -q --allow-empty -m 'mutation audit root' >/dev/null 2>&1
++}
++
++apply_mutation() { # apply_mutation <index> <copy-to-mutate>
++	python3 - "$1/${MUT_FILES[$2]}" "${MUT_OLDS[$2]}" "${MUT_NEWSS[$2]}" <<'PY'
++import sys
++
++path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
++text = open(path).read()
++hits = text.count(old)
++if hits != 1:
++    sys.stderr.write('this row matches %d times in %s\n' % (hits, path))
++    sys.exit(1)
++open(path, 'w').write(text.replace(old, new))
++PY
++}
++
++run_harness() { # run_harness <directory to run from> <file for the leg keys>
++	local here=$1 out=$2 log
++	# On its own line, and only because `set -u` is on: in `local a=$1 b=$a`, bash expands the whole
++	# command before anything becomes local, so `$a` there is the CALLER's `a` -- unbound here, which
++	# aborted this function before it created the log, and the audit reported "the copy printed no leg
++	# lines" about a copy it had never actually run.
++	log="$out.log"
++	(cd "$here" && bash ./selftest.sh) >"$log" 2>&1 || true
++	# A leg's key is its verdict and its label, and NOTHING else: `printf '  ok    %-34s %s'` puts the
++	# label in a fixed field, so characters 1..42 are the whole identity. The detail after it is cut on
++	# purpose -- it carries fixture paths, ISO timestamps and bundle sizes, so two runs of the SAME tree
++	# disagree there. Measured on the first full pass: with the detail kept and only paths stripped,
++	# `no-mid-merge-arm` reported 20 legs killed and the tail named legs from the quarantine section
++	# whose only difference was `mirror=repo-quarantine-T1002` against `T100231` and `415 bytes` against
++	# `413 bytes`. Every one of those was the scratch directory's name, and the row would have said
++	# "this guard is tested" about a mutation no leg looked at.
++	grep -E '^  (FAIL|ok)  ' "$log" | cut -c1-42 | sort >"$out"
++	[ -s "$out" ]
++}
++
++main() {
++	local i=0 name="" out="" gone="" ran=0 stale=0 surv=0 bitten=0 total=${#MUT_NAMES[@]}
++	case "${1-}" in
++	--list)
++		for ((i = 0; i < total; i++)); do
++			printf '%-28s %s\n' "${MUT_NAMES[$i]}" "${MUT_WHYS[$i]}"
++		done
++		return 0
++		;;
++	esac
++	[ -d "$SRC" ] || { printf 'SRC=%s is not a directory\n' "$SRC" >&2; return 2; }
++	mkdir -p "$ROOT"
++	trap 'rm -rf -- "$ROOT"' EXIT
++	printf 'factory/mutation-audit.sh: baseline, from an unmutated copy of %s\n' "$SRC"
++	git_copy "$ROOT/baseline-tree"
++	if ! run_harness "$ROOT/baseline-tree/factory" "$ROOT/baseline"; then
++		printf 'the copy printed no leg lines, so nothing below means anything\n' >&2
++		tail -n 20 "$ROOT/baseline.log" >&2 || true
++		return 1
++	fi
++	# The precondition, asked rather than assumed. The copy holds `factory/*.sh` and nothing else, so a
++	# harness that needs a Makefile, a built binary, or a sibling script can stop early and still print
++	# legs -- and a section that never ran reports every mutation against it as SURVIVED. That is the
++	# silent direction, so the loud one is required instead: a leg from this section has to be in the
++	# baseline or the audit refuses to start.
++	# The copy holds factory/*.sh and nothing else, so the legs about Go sources, the Makefile and the
++	# built binary fail in it by construction -- 28 of them, measured on this branch. Every row is
++	# therefore a delta against THIS baseline and never an absolute "the suite is green": the 28 sit
++	# on both sides of every comparison, and a row only means something when a verdict MOVED.
++	if ! grep -q "$HR_PROBE_LEG" "$ROOT/baseline"; then
++		printf 'the copy never reached the standing-halt section, so a verdict here is not a statement about it\n' >&2
++		printf 'the copy printed %d leg lines; the tail of its log:\n' "$(wc -l <"$ROOT/baseline")" >&2
++		tail -n 12 "$ROOT/baseline.log" >&2
++		return 1
++	fi
++	# The control, run before any mutant: the SAME tree again, from a second copy. Every row below is a
++	# diff against the baseline, so the baseline has to be a fact and not a draw. Without this, a leg
++	# that prints different keys twice -- a timestamp in its label, a race, a port that moved -- makes
++	# every mutation look bitten and the tally means nothing. This is the direction that fails quietly:
++	# a noisy harness cannot report SURVIVED, so the audit stays green while asserting nothing.
++	git_copy "$ROOT/repeat-tree"
++	if ! run_harness "$ROOT/repeat-tree/factory" "$ROOT/repeat"; then
++		printf 'the second copy printed no leg lines, so the baseline is not reproducible\n' >&2
++		tail -n 20 "$ROOT/repeat.log" >&2 || true
++		return 1
++	fi
++	if ! cmp -s "$ROOT/baseline" "$ROOT/repeat"; then
++		printf 'the unmutated copy disagrees with itself: %s leg key(s) differ between two runs of one tree, so a diff against it is not a finding\n' "$(diff "$ROOT/baseline" "$ROOT/repeat" | grep -c '^[<>]')"
++		diff "$ROOT/baseline" "$ROOT/repeat" | head -n 12 || true
++		return 1
++	fi
++	printf 'baseline repeats exactly (%s leg keys), so a moved verdict below is the mutation\n' "$(wc -l <"$ROOT/baseline")"
++	for ((i = 0; i < total; i++)); do
++		name=${MUT_NAMES[$i]}
++		[ $# -eq 0 ] || [ "$1" = "$name" ] || continue
++		ran=$((ran + 1))
++		git_copy "$ROOT/$name"
++		if ! apply_mutation "$ROOT/$name/factory" "$i"; then
++			printf '%-28s MUTATION-STALE  the copied file no longer holds the line this row names\n' "$name"
++			stale=$((stale + 1))
++			continue
++		fi
++		run_harness "$ROOT/$name/factory" "$ROOT/$name.keys" || true
++		# Both directions. A mutation that makes the harness DIE before a section prints takes legs away,
++		# and a one-sided check reads that as nothing changed -- SURVIVED, for the loudest failure there is.
++		out=$(comm -13 "$ROOT/baseline" "$ROOT/$name.keys")
++		gone=$(comm -23 "$ROOT/baseline" "$ROOT/$name.keys")
++		if [ -z "$out" ] && [ -z "$gone" ]; then
++			printf '%-28s SURVIVED  no leg changed verdict -- %s\n' "$name" "${MUT_WHYS[$i]}"
++			surv=$((surv + 1))
++		else
++			printf '%-28s bitten\n' "$name"
++			bitten=$((bitten + 1))
++			if [ -n "$out" ]; then
++				printf '%s\n' "$out" | sed -E 's/^  FAIL  //; s/ +$//; s/^/    killed by: /'
++			fi
++			if [ -n "$gone" ]; then
++				printf '%s\n' "$gone" | sed -E 's/^  FAIL  //; s/ +$//; s/^/    stopped printing: /'
++			fi
++		fi
++	done
++	printf '\nfactory/mutation-audit.sh: %d of %d rows run -- %d bitten, %d survived, %d stale\n' \
++		"$ran" "$total" "$bitten" "$surv" "$stale"
++	if [ "$surv" -gt 0 ]; then
++		printf 'a SURVIVED row is a guard no leg checks: either the leg is missing, or the guard is dead code\n'
++	fi
++	if [ "$stale" -gt 0 ]; then
++		printf 'a MUTATION-STALE row applies to nothing, so the guard it names is untested by this script and the row has to be repaired against the current source\n'
++	fi
++	[ "$surv" -eq 0 ] && [ "$stale" -eq 0 ]
++}
++
++main "$@"
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 8570ee2..0d9ee09 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -4996,8 +4996,8 @@ q_halt_plant 90
+ q_halt_line=$(factory_halt_report)
+ q_halt_wants "halt line: names the age" "1h30m" "$q_halt_line" \
+ 	"a cause recorded 90 minutes ago reads as 1h30m, the unit every other elapsed figure uses"
+-q_halt_wants "halt line: says it was not re-probed" "not re-probed" "$q_halt_line" \
+-	"the halted path never asks the tree again, and the line may not imply that it did"
++q_halt_wants "halt line: says it is re-asked" "re-asked every activation and it still stands" "$q_halt_line" \
++	"the halted path used to ask the tree never and the line said so; #341 made it ask every activation, so the line has to follow the code or it becomes #237 with the sign flipped -- a standing halt re-probed 77 times printing as one nobody looked at again. 'HALT-STAYS cause=' in the journal is the newest reason it was kept."
+ q_halt_wants "halt line: still quotes the sentence" "tracked.txt" "$q_halt_line" \
+ 	"the age is added to the operator's sentence, never traded for it"
+ 
+@@ -16301,6 +16301,583 @@ cv_leg_cmsg_empty() {
+ }
+ claim_leg 'an empty range says there was nothing to read' cv_leg_cmsg_empty
+ 
++# ============================================== the standing halt, re-asked (#341, H-0193)
++#
++# A halt is a file, and until this branch the harness had a verb that wrote it and a verb that read
++# it. Nothing had a verb that asked whether it was still true. The outage is in
++# `factory/log/supervisor.log` and in the ticket: 77 activations over 14h34m, 34 units behind one
++# cause, and the cause had been dealt with by the harness itself one step before the marker was
++# written -- `factory_tree_quarantine` stashes the dirt and mirrors it under `~/prj/at-risk/`, so by
++# the time the streak armed the halt the tree was clean and stayed clean. The pass printed
++# `HALTED ... not re-probed since` 77 times and never closed its own gap; a person ended it by
++# checking both copies existed and deleting the file.
++#
++# `factory_halt_release` is that check. What the legs below refuse to accept is the easy version of
++# it -- "the tree reads clean, resume" -- because the quarantine that armed the streak is exactly what
++# makes a tree read clean: a release built on that re-halts on the next tick that stops short of
++# delivery, on the issue it just noticed. So the gate is provenance, the two shapes a mirror cannot
++# reach, and evidence that something was DONE about the cause -- with a bound, because the bound is
++# the only thing that keeps a release from being a loop.
++#
++# The `naive:` column is the other half of each claim, and here it says something different from what
++# it says in the verdict legs above: what a probe built on "is the tree clean?" would have DONE. Every
++# row that reads `STAYS` beside `naive:CLEAN` is a state that probe hands the queue back over.
++#
++# Nothing below talks to GitHub. `factory_notice_halt` posts to the issue whose number is the tail of
++# the unit's name, so `hr-plain:1` means `gh issue comment 1` against whatever repository the probe is
++# standing in -- and the scratch harness written for this section, sourcing common.sh with a fake unit
++# and no shim on PATH, put three real halt notices on this repository's issue #1 before the shim was
++# added. Every halt in these legs runs with `$q_gh` in front of PATH, and `Q_GH_REC` is where it
++# records what it was asked for.
++
++echo "factory/selftest.sh: the standing halt is re-asked (#341)"
++FACTORY_DIR=$work/halt-reprobe
++# shellcheck disable=SC2034  # created by factory_paths(), which lives in the sourced common.sh
++FACTORY_LEDGER=$FACTORY_DIR/ledger
++# shellcheck disable=SC2034  # likewise: the lock and per-unit state live here
++FACTORY_RUN=$FACTORY_DIR/run
++FACTORY_LOG=$FACTORY_DIR/log
++FACTORY_HALT=$FACTORY_DIR/HALT
++# shellcheck disable=SC2034  # the mirror directory, read by factory_tree_quarantine
++FACTORY_AT_RISK=$FACTORY_DIR/at-risk
++# shellcheck disable=SC2034  # read by the fixture gh at $q_gh, which every halt below runs through
++export Q_GH_REC=$FACTORY_DIR/gh-calls
++# These legs plant real halts and real quarantines, so they need the real verbs and not a rehearsal.
++DRY_RUN=0
++mkdir -p "$FACTORY_AT_RISK"
++hr_journal=$FACTORY_LOG/supervisor.log
++
++hr_repo() { # name -> a throwaway repository holding one committed file, clean
++	local d=$FACTORY_DIR/repo-$1
++	mkdir -p "$d"
++	git init -q -b main "$d"
++	git -C "$d" config user.email selftest@invalid
++	git -C "$d" config user.name selftest
++	printf 'shared\n' >"$d/notes.md"
++	git -C "$d" add -A
++	git -C "$d" commit -qm 'the committed base'
++	printf '%s\n' "$d"
++}
++
++hr_naive() { # tree -> what the probe that was already possible says: `git status --porcelain`
++	if [ -z "$(git -C "$1" status --porcelain 2>/dev/null)" ]; then
++		printf 'CLEAN\n'
++	else
++		printf 'DIRTY\n'
++	fi
++}
++
++hr_last() { # needle -> the newest journal line carrying it, empty when the journal holds none
++	[ -f "$hr_journal" ] || return 0
++	grep -F -- "$1" "$hr_journal" | tail -n 1 | sed 's/^[^ ]* //'
++}
++
++hr_dirt() { # tree -> one modified path, so a halt has a finding to quote
++	printf 'mine\n' >>"$1/notes.md"
++}
++
++hr_clean() { # tree -> the dirt gone, the way a person leaving would leave it
++	git -C "$1" reset --quiet --hard HEAD >/dev/null 2>&1 || true
++	git -C "$1" clean -qfd >/dev/null 2>&1 || true
++}
++
++# hr_halt KEY TREE [QUARANTINE_OUT]
++#   Plants the halt the way the pass plants it. With the third argument it is the streak arm: the
++#   caller has already quarantined, so the finding is the quarantine's own sentence and the tree is
++#   clean -- the state #341 was written about. Without it the guard probes the tree itself, which is
++#   the shape that leaves a person's uncommitted work in the marker's sentence. Either way the verb
++#   returns the halt's exit code, and `set -e` is on: the `|| true` is the leg's, not an error.
++hr_halt() { # key tree [rescued]
++	local key=$1 tree=$2 rescued=${3:-}
++	if [ -n "$rescued" ]; then
++		PATH="$q_gh:$PATH" factory_tree_halt TICK-HALTED "$key" "$tree" confirmed \
++			"quarantined twice with no tick in between; copies: $rescued" "$rescued" >/dev/null 2>&1 || true
++	else
++		PATH="$q_gh:$PATH" factory_tree_halt TICK-HALTED "$key" "$tree" >/dev/null 2>&1 || true
++	fi
++}
++
++# hr_ask LABEL KEY TREE WANT NEEDLE
++#   One state, one verdict, four things checked: the exit code, the arm named in the journal, and the
++#   two states of the marker itself. The marker is the assertion that matters most, because
++#   `factory_halted()` is a file test and nothing else -- a release that logs `HALT-RELEASED` and
++#   leaves the file stops every activation forever while the journal says the queue resumed, and a
++#   refusal that deletes it resumes the queue while the journal says it was kept. Both are invisible
++#   until the next pass, which is the same distance the outage was invisible for.
++#   NEEDLE is the arm token and the load-bearing half: an arm can be deleted from
++#   `factory_halt_release` without changing any other leg's verdict, exactly the way the halt's
++#   conflict arms were undeletable only because of a substring (#228's note on this file's own
++#   measurement). `cause=` is the house shape for that token.
++hr_ask() { # label key tree want(RELEASED|STAYS) needle
++	local label=$1 key=$2 tree=$3 want=$4 needle=$5
++	local rc=0 line="" bad="" verdict
++	factory_halt_release >"$FACTORY_DIR/ask.out" 2>&1 || rc=$?
++	# `|| true` is load-bearing. `hr_last` greps, and a missing needle is the leg's whole point; with
++	# `set -euo pipefail` on, a bare assignment from a failing substitution ends this file here and
++	# prints nothing -- measured, six legs of this section aborted instead of reporting when their arm
++	# was deleted, which is the failure class #228's note in this file calls the worst kind: a suite
++	# that goes quiet exactly when the thing it guards goes missing.
++	line=$(hr_last "$needle" || true)
++	if [ "$rc" -eq 0 ]; then verdict=RELEASED; else verdict=STAYS; fi
++	if [ "$want" = RELEASED ] && [ "$rc" -ne 0 ]; then
++		bad="refused a halt the leg planted as releasable (rc=$rc)"
++	elif [ "$want" = STAYS ] && [ "$rc" -eq 0 ]; then
++		bad="took the halt back when the leg says it must stand"
++	fi
++	[ -n "$line" ] || bad="${bad:+$bad; }no journal line carries \`$needle\`, so the arm is unnamed"
++	if [ "$want" = RELEASED ] && [ -e "$FACTORY_HALT" ]; then
++		bad="${bad:+$bad; }the marker is still on disk, so the next activation exits 8 on a queue this verb says is free"
++	fi
++	if [ "$want" = STAYS ] && [ ! -e "$FACTORY_HALT" ]; then
++		bad="${bad:+$bad; }the marker is gone, so the queue resumes on a leg that says it was kept"
++	fi
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s naive:%-6s %s\n' "$label" "$(hr_naive "$tree")" "$bad"
++		printf '          want %s naming `%s`; the verb printed: %s\n' "$want" "$needle" \
++			"$(tr '\n' ' ' <"$FACTORY_DIR/ask.out")"
++		return 0
++	fi
++	pass=$((pass + 1))
++	printf '  ok    %-34s %s naive:%-6s %s\n' "$label" "$verdict" "$(hr_naive "$tree")" \
++		"$(printf '%s' "$line" | cut -c1-92)"
++	return 0
++}
++
++hr_tree=$(hr_repo plain)
++hr_other=$(hr_repo other)
++
++# --- the marker's own sentence, which is the whole of what a reader has -------------------------
++#
++# #341 ended with a person doing the one thing the marker never told them to do: check the copies
++# existed, then delete the file. The sentence they read said "commit it to its branch, or discard it
++# on purpose" about work that was in `stash@{0}` and in a patch file -- instructions for a tree that
++# was already clean, naming work that existed at no path the sentence gave. Two requirements, one halt
++# each:
++#
++#   the dirt is preserved  the marker names the stash BY SHA and the mirror by path, and says plainly
++#                          that removing the marker loses nothing. The sha and not `stash@{0}`:
++#                          `refs/stash` is repository-global, so an index into the stack names
++#                          whatever the next accident pushes on top of it, and
++#                          `factory_tree_unstash` is already written around exactly that.
++#   the dirt is not        the marker keeps the old sentence and does NOT claim anything is preserved.
++#                          Without this arm the release's honesty is a decoration: a halt that
++#                          promises its work is safe, for work that is only in the tree, is #248's
++#                          opened-about failure -- an auto-cleaner that can eat work.
++hr_mk=$(hr_repo mark)
++hr_dirt "$hr_mk"
++hr_q=$(PATH="$q_gh:$PATH" factory_tree_quarantine hr-mark:1 "$hr_mk" 2>/dev/null) || true
++hr_halt hr-mark:1 "$hr_mk" "$hr_q"
++hr_preserved_marker() { # -> 0 when the sentence names both copies and promises nothing false
++	local m="" s=""
++	[ -s "$FACTORY_HALT" ] || { printf 'no marker was written\n'; return 1; }
++	m=$(tr '\n' ' ' <"$FACTORY_HALT")
++	s=${hr_q#stash=}
++	s=${s%% *}
++	case "$m" in
++	*"stash $s"*) : ;;
++	*) printf 'the marker does not name the stash entry %s\n' "$s"; return 1 ;;
++	esac
++	case "$m" in
++	*"${hr_q##* mirror=}"*) : ;;
++	*) printf 'the marker does not name the mirror path\n'; return 1 ;;
++	esac
++	case "$m" in
++	*"loses nothing"*) : ;;
++	*) printf 'the marker does not say that removing it loses nothing\n'; return 1 ;;
++	esac
++	case "$m" in
++	*"commit it to its branch"*)
++		printf 'the marker still tells a reader to commit work that is already preserved\n'
++		return 1
++		;;
++	esac
++	return 0
++}
++claim_leg 'a preserved halt names both copies' hr_preserved_marker
++# The ledger half of the same fact, because the release reads the ledger and not the sentence: a
++# marker quoting a sha the ledger does not hold would be lifted by a check of something nobody
++# verified, which is the `Effect:`-before-the-server failure with the polarity of a promise.
++hr_sha=$(factory_ledger_get hr-mark:1 quarantine-stash)
++hr_mir=$(factory_ledger_get hr-mark:1 quarantine-mirror)
++claim_leg 'and the ledger holds what the sentence names' bash -c \
++	'test "${#1}" = 40 && test "$2" = "$3" && test -s "$2" && git -C "$4" cat-file -e "$1"' \
++	_ "$hr_sha" "$hr_mir" "${hr_q##* mirror=}" "$hr_mk"
++hr_dirt "$hr_mk"
++hr_halt hr-mark:1 "$hr_mk"
++claim_leg 'a halt with no rescue behind it claims nothing is safe' bash -c \
++	'! grep -q "loses nothing" "$1" && ! grep -q "preserved in stash" "$1" &&
++     grep -q "resolve the work it names" "$1"' _ "$FACTORY_HALT"
++
++# The promise is only as good as the copy. A mirror path named and empty is the sentence above with
++# its truth value flipped -- "removing the marker loses nothing", about work whose second copy is a
++# zero-byte file -- so the promise is earned by the file being non-empty, not by the string being set.
++# `copies-named-but-empty` in the audit note below is the deletion of exactly that `! -s`, and no
++# other leg reaches it, because every other leg's halt is planted whole.
++# Spelled the way the quarantine spells it. The first version of this leg wrote `stash <sha>` with a
++# space, because that is how the marker's own sentence reads; `factory_notice_halt` parses the rescue
++# with `${rescued#stash=}`, so the space form left `$rsha` empty and the promise arm was unreachable
++# in the fixture no matter what the shipped code did -- `copies-named-but-empty` deleted the `! -s`
++# this leg is about and every leg stayed green. A fixture that cannot fail is the defect, and it took
++# the mutation to say so; the sentence in the marker is a rendering, the `=`-form is the protocol.
++hr_dirt "$hr_mk"
++hr_halt hr-mark:2 "$hr_mk" \
++	"stash=$(git -C "$hr_mk" rev-parse HEAD) mirror=$FACTORY_DIR/no-such-mirror.patch"
++claim_leg 'a named mirror that is not there earns no promise' bash -c \
++	'test -s "$1" && grep -q "uncommitted work" "$1" &&
++	 ! grep -q "loses nothing" "$1" && ! grep -q "preserved in stash" "$1"' _ "$FACTORY_HALT"
++# Both halves of that claim are load-bearing, and the first one is the one that catches a fixture
++# mistake rather than a code mistake: `! grep` against a marker that was never written is green for
++# the wrong reason, which is how this leg started life. The `grep -q "uncommitted work"` says the
++# verb really produced a marker here, and produced it about this halt.
++claim_leg '  and the leg can tell a refusal from a promise' bash -c \
++	'grep -q "resolve the work it names" "$1"' _ "$FACTORY_HALT"
++
++# --- the outage's own shape, made by the shipped call site --------------------------------------
++#
++# Everything above plants its halt with `hr_halt`, which is this file's shape of the verb. A fixture
++# can be wrong in the one way that matters here: the streak is armed by `factory_tree_stop`, which
++# hands the quarantine's own output to the halt as the `rescued` copy, and nothing above goes through
++# that hand-off. The mutation audit found the gap by deleting the argument (`halt-forgets-the-rescue`:
++# every leg green), which is what an unrun path always looks like.
++#
++# So: a dirty tree and the shipped guard twice, with no tick in between. The second call is the arm
++# #341 was written about, and the claims are that outage in order -- the copies exist, the marker says
++# so, the tree reads clean to anything that only looks, and the next activation asks and runs.
++rm -f -- "$FACTORY_HALT"
++hr_treeo=$(hr_repo outage)
++hr_dirt "$hr_treeo"
++PATH="$q_gh:$PATH" factory_tree_stop TICK-HALTED hr-out:11 "$hr_treeo" >"$FACTORY_DIR/stop1.out" 2>&1 || true
++claim_leg 'the first quarantine stops short of a halt' test ! -e "$FACTORY_HALT"
++# The dirt has to come back. The first call stashed it, so a guard run against the tree as the first
++# call left it answers `TREE-CLEAN cause=never-dirty` and never reaches the streak -- measured, that
++# is what the second call did the first time this leg was written, and it is also why a streak in
++# production means the work came back, not that the guard ran twice over one still-dirty tree.
++hr_dirt "$hr_treeo"
++PATH="$q_gh:$PATH" factory_tree_stop TICK-HALTED hr-out:11 "$hr_treeo" >"$FACTORY_DIR/stop2.out" 2>&1 || true
++hr_o_sha=$(factory_ledger_get hr-out:11 quarantine-stash)
++hr_o_mir=$(factory_ledger_get hr-out:11 quarantine-mirror)
++hr_out_marker() { # -> 0 when the shipped streak wrote a marker a person could act on
++	local m="" s=""
++	[ -e "$FACTORY_HALT" ] || { printf 'the second quarantine armed nothing\n'; return 1; }
++	m=$(tr '\n' ' ' <"$FACTORY_HALT")
++	s=${m#*stash }
++	s=${s%% *}
++	case "$s" in
++	'' | *mirror=*) printf 'the marker names no stash entry at all: %s\n' "$m"; return 1 ;;
++	esac
++	# Openable from the sentence, which is a stronger claim than a matching string. The marker carries
++	# the abbreviation the quarantine printed -- measured, 9 characters -- and the ledger carries the
++	# 40-character sha, so what a reader holds is a prefix. Ask git whether it resolves, and whether it
++	# resolves to the entry this unit's work is recorded under, rather than trusting either spelling.
++	git -C "$hr_treeo" cat-file -e "$s" 2>/dev/null || {
++		printf 'the stash entry the marker names does not resolve in the tree: %s\n' "$s"
++		return 1
++	}
++	case "$hr_o_sha" in
++	"$s"*) : ;;
++	*)
++		printf 'the marker names %s, which is not the entry the ledger holds for this unit (%s)\n' \
++			"$s" "$hr_o_sha"
++		return 1
++		;;
++	esac
++	[ -s "$hr_o_mir" ] || {
++		printf 'the mirror the ledger names is not a non-empty file: %s\n' "$hr_o_mir"
++		return 1
++	}
++	case "$m" in
++	*"$hr_o_mir"*) : ;;
++	*) printf 'the marker does not name the mirror path %s\n' "$hr_o_mir"; return 1 ;;
++	esac
++	case "$m" in
++	*"loses nothing"*) : ;;
++	*) printf 'the marker does not say that removing it loses nothing\n'; return 1 ;;
++	esac
++	return 0
++}
++claim_leg 'the second one halts and names both copies' hr_out_marker
++claim_leg 'and the halt knows which unit wrote it' bash -c \
++	'grep -qx "$2" "$1" && grep -qx "$3" "$4"' _ \
++	"$(factory_ledger_path halt unit)" hr-out:11 "$hr_treeo" "$(factory_ledger_path halt tree)"
++printf '        the tree this halt stands on reads naive:%s, which is the whole of #341\n' \
++	"$(hr_naive "$hr_treeo")"
++hr_ask 'the next activation asks, and runs' hr-out:11 "$hr_treeo" RELEASED 'cause-cleared tree-clean'
++hr_rel_line=$(hr_last 'HALT-RELEASED hr-out:11' || true)
++claim_leg 'and the release names the copies it opened' bash -c \
++	'case "$1" in
++	*"stash=$2"*"mirror=$3"*) : ;;
++	(*) printf "the release line does not name what it checked: %s\n" "$1"; exit 1 ;;
++	esac' _ "$hr_rel_line" "$hr_o_sha" "$hr_o_mir"
++
++# --- the arms that keep it, each named by its token ---------------------------------------------
++#
++# Order is the order in the verb, cheapest read first, and every row is a state the naive probe gets
++# wrong or gets right for the wrong reason.
++#
++# The first row is the one that keeps `rm factory/HALT` a person's verb. A marker with nothing in the
++# ledger behind it was not written by this harness -- a person wrote it, or an older build did -- and
++# however clean the tree inside its prose looks, taking it back is not this loop's decision.
++rm -f -- "$FACTORY_HALT"
++factory_ledger_clear halt unit
++factory_ledger_clear halt tree
++printf 'a working tree was found with uncommitted work: %s -- what it holds: notes.md. resolve the work it names, then `rm %s` to resume\n' \
++	"$hr_tree" "$FACTORY_HALT" >"$FACTORY_HALT"
++hr_ask 'a marker nobody here wrote' hr-plain:1 "$hr_tree" STAYS cause=no-provenance
++
++# The prose and the ledger have to be the same halt. A second halt overwrites both files, so a marker
++# whose sentence names a different tree than the ledger does is not this unit's cause, and releasing
++# it would clear a halt about a tree this verb never read.
++hr_dirt "$hr_tree"
++hr_halt hr-plain:1 "$hr_tree"
++printf 'a working tree was found with uncommitted work: %s -- what it holds: notes.md\n' \
++	"$hr_other" >"$FACTORY_HALT"
++hr_ask 'prose and ledger are not one halt' hr-plain:1 "$hr_tree" STAYS cause=marker-changed
++
++rm -f -- "$FACTORY_HALT"
++hr_dirt "$hr_tree"
++hr_halt hr-plain:1 "$hr_tree"
++hr_ask 'the dirt is still there' hr-plain:1 "$hr_tree" STAYS cause=still-dirty
++
++# The two shapes a mirror never covered, which is why the halt stayed in the harness at all. A
++# half-merged index cannot be stashed -- `git stash push -u` answers `needs merge` and leaves every
++# stage entry where it is -- and a tree with conflict stages reports paths, not a decision. Neither is
++# clean, and `git status --porcelain` says CLEAN on the first of them: a merge that stopped on a
++# conflict is not dirty in the sense a porcelain listing means.
++rm -f -- "$FACTORY_HALT"
++hr_tree2=$(hr_repo merge)
++hr_dirt "$hr_tree2"
++hr_halt hr-merge:2 "$hr_tree2"
++hr_clean "$hr_tree2"
++git -C "$hr_tree2" rev-parse HEAD >"$(git -C "$hr_tree2" rev-parse --absolute-git-dir)/MERGE_HEAD"
++hr_ask 'a half-merged index reads clean' hr-merge:2 "$hr_tree2" STAYS cause=mid-merge
++# This row is also the witness for `--absolute-git-dir`. Written with the plain `--git-dir`, that path
++# answers `.git` for a standalone repository and the file test runs against the directory the pass is
++# standing in -- this probe's own repository, which has no MERGE_HEAD -- so the arm reports "not mid
++# merge" about a tree that is one, and the release is then one `git merge --abort` away from throwing
++# away somebody's resolution. Measured that way in the scratch harness: with the plain spelling the
++# verdict fell through to `cause=unaddressed`, an answer about the wrong thing entirely.
++
++rm -f -- "$FACTORY_HALT"
++hr_tree3=$(hr_repo conflict)
++git -C "$hr_tree3" checkout -qb other
++printf 'from-other\n' >"$hr_tree3/notes.md"
++git -C "$hr_tree3" commit -qam 'other says other'
++git -C "$hr_tree3" diff HEAD~1 HEAD >"$FACTORY_DIR/conflict.patch"
++git -C "$hr_tree3" checkout -q main
++printf 'from-main\n' >"$hr_tree3/notes.md"
++git -C "$hr_tree3" commit -qam 'main says main'
++git -C "$hr_tree3" apply --3way "$FACTORY_DIR/conflict.patch" >/dev/null 2>&1 || true
++claim_leg 'the conflict fixture has stages and no merge' bash -c \
++	'test -n "$(git -C "$1" diff --name-only --diff-filter=U)" &&
++     test ! -e "$(git -C "$1" rev-parse --absolute-git-dir)/MERGE_HEAD"' _ "$hr_tree3"
++hr_halt hr-unmerged:3 "$hr_tree3"
++hr_ask 'conflict stages without a merge' hr-unmerged:3 "$hr_tree3" STAYS cause=unmerged-index
++
++# Clean, and nothing has been done about it. This is the state the naive probe releases on -- the tree
++# says CLEAN, which is the whole reason the halt was written -- and the reason it must not: a tick that
++# stops short of delivery twice leaves exactly this shape, nothing preserved and nobody told, and
++# releasing it spends another activation on the tree that just refused to deliver.
++rm -f -- "$FACTORY_HALT"
++hr_tree4=$(hr_repo unaddressed)
++hr_dirt "$hr_tree4"
++hr_halt hr-unaddr:4 "$hr_tree4"
++hr_clean "$hr_tree4"
++hr_ask 'clean, and nothing shows why' hr-unaddr:4 "$hr_tree4" STAYS cause=unaddressed
++
++# --- the arms that take it back ------------------------------------------------------------------
++#
++# Two honest histories, and the journal line says which one it accepted.
++#
++#   preserved  the stash entry still resolves in that repository and the mirror is a non-empty file.
++#              A person who followed the marker's instruction and a person who decided to drop the
++#              work both leave the queue free to run: the copies are outside the tree either way.
++#   worked     a tick started after the marker. That is what "I committed it" leaves behind -- the loop
++#              has read, dispatched and cleaned that tree since -- and it is the only evidence a halt
++#              with no mirror behind it can have.
++rm -f -- "$FACTORY_HALT"
++hr_tree5=$(hr_repo preserved)
++hr_dirt "$hr_tree5"
++hr_q5=$(PATH="$q_gh:$PATH" factory_tree_quarantine hr-rel:5 "$hr_tree5" 2>/dev/null) || true
++hr_halt hr-rel:5 "$hr_tree5" "$hr_q5"
++factory_ledger_set hr-rel:5 halt-releases 1
++factory_ledger_now hr-rel:5 halt-notice
++hr_ask 'preserved, and the queue moves' hr-rel:5 "$hr_tree5" RELEASED 'cause-cleared tree-clean'
++claim_leg 'and the release counts itself' test "$(factory_ledger_get hr-rel:5 halt-releases)" = 2
++claim_leg 'and it un-throttles the next notice' test ! -e "$(factory_ledger_path hr-rel:5 halt-notice)"
++claim_leg 'and it forgets the halt it took back' \
++	test -z "$(factory_ledger_get halt unit)$(factory_ledger_get halt tree)"
++# The notice leg is the throttle the recovery in #341 removed by hand. `halt-notice` is what stops the
++# loop commenting on the same issue every eleven minutes; a marker that survives to be re-armed has to
++# be able to announce itself again, or the second halt is silent and #341's 77 activations return as
++# 77 activations nobody was told about.
++
++# The tick-since arm, on a key with no mirror at all: nothing was preserved, so the only thing that can
++# make this halt safe to lift is that somebody worked the unit after the marker was written.
++rm -f -- "$FACTORY_HALT"
++hr_tree6=$(hr_repo worked)
++hr_dirt "$hr_tree6"
++hr_halt hr-worked:6 "$hr_tree6"
++hr_clean "$hr_tree6"
++touch -d '-5 minutes' "$FACTORY_HALT"
++factory_ledger_now hr-worked:6 last-tick
++hr_ask 'a tick has run since the marker' hr-worked:6 "$hr_tree6" RELEASED 'cause-cleared tree-clean'
++# The same state one tick earlier. Without this row the arm above might only be measuring that a
++# `last-tick` file exists, and a marker that predates the last tick is not the same claim as one that
++# follows it.
++rm -f -- "$FACTORY_HALT"
++hr_tree7=$(hr_repo stale-tick)
++hr_dirt "$hr_tree7"
++hr_halt hr-stale:7 "$hr_tree7"
++hr_clean "$hr_tree7"
++factory_ledger_set hr-stale:7 last-tick "$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
++touch "$FACTORY_HALT"
++hr_ask 'the last tick predates the marker' hr-stale:7 "$hr_tree7" STAYS cause=unaddressed
++
++# --- the bound, which is the row that keeps this from being a loop ------------------------------
++#
++# A release puts the queue back in motion, so a unit that keeps stopping short of delivery can spend
++# `FACTORY_HALT_RELEASE_MAX` more activations before the halt is a person's job again. `naive:` on
++# these rows reads CLEAN: the cause really is cleared and the copies really exist, and the loop still
++# stops on the third -- because #341 unbounded is not an outage that ends, it is a machine re-halting
++# on its own success every eleven minutes and re-noticing the issue each time.
++rm -f -- "$FACTORY_HALT"
++hr_tree8=$(hr_repo stubborn)
++for hr_i in 1 2 3; do
++	hr_dirt "$hr_tree8"
++	hr_q8=$(PATH="$q_gh:$PATH" factory_tree_quarantine hr-bug:8 "$hr_tree8" 2>/dev/null) || true
++	hr_halt hr-bug:8 "$hr_tree8" "$hr_q8"
++	if [ "$hr_i" = 3 ]; then
++		hr_ask 'the third on one cause stops for a person' hr-bug:8 "$hr_tree8" STAYS HALT-STUBBORN
++	else
++		hr_ask "release $hr_i of $FACTORY_HALT_RELEASE_MAX is allowed" hr-bug:8 "$hr_tree8" \
++			RELEASED "releases=$hr_i/"
++	fi
++done
++claim_leg 'the stubborn halt names its own budget' bash -c \
++	'hr_line=$(grep -F "HALT-STUBBORN" "$1" | tail -n 1)
++     case "$hr_line" in *"releases=2"*) : ;; (*) exit 1 ;; esac
++     case "$hr_line" in *"cause-cleared tree-clean"*) : ;; (*) exit 1 ;; esac' _ "$hr_journal"
++# The bound is a number, not a sentence that always says no: with the tunable raised, and nothing else
++# about this state changed, the same third halt releases. The marker that release removes is of no
++# consequence -- every leg below plants its own halt, and the counter stays where the row above read
++# it.
++hr_raised=0
++FACTORY_HALT_RELEASE_MAX=99 factory_halt_release >"$FACTORY_DIR/raised.out" 2>&1 || hr_raised=$?
++claim_leg 'the budget is the counter, not the prose' test "$hr_raised" = 0
++claim_leg 'and raising it still names the tree as clean' bash -c \
++	'grep -q "HALT-RELEASED hr-bug:8 cause-cleared tree-clean releases=3/" "$1"' _ "$hr_journal"
++
++# --- a rehearsal rehearses ----------------------------------------------------------------------
++#
++# #217's rule applied to the one file that stops the whole queue: `--dry-run` prints, it does not do.
++# A rehearsal that lifted a real halt would restart a queue a person stopped on purpose, and the
++# journal line would read exactly like the real release.
++rm -f -- "$FACTORY_HALT"
++hr_tree9=$(hr_repo dry)
++hr_dirt "$hr_tree9"
++hr_q9=$(PATH="$q_gh:$PATH" factory_tree_quarantine hr-dry:9 "$hr_tree9" 2>/dev/null) || true
++hr_halt hr-dry:9 "$hr_tree9" "$hr_q9"
++hr_dry_rc=0
++DRY_RUN=1 factory_halt_release >"$FACTORY_DIR/dry.out" 2>&1 || hr_dry_rc=$?
++claim_leg 'a rehearsal refuses and touches nothing' test "$hr_dry_rc" = 1
++claim_leg '  in words that name the rehearsal' bash -c \
++	'grep -q "DRY-RUN HALT-STAYS" "$1" && grep -q "cause=rehearsal" "$1"' _ "$hr_journal"
++claim_leg '  with the marker and the provenance intact' bash -c \
++	'test -e "$1" && test -e "$2"' _ "$FACTORY_HALT" "$(factory_ledger_path halt unit)"
++claim_leg '  and no release counted' test "$(factory_ledger_int hr-dry:9 halt-releases)" = 0
++DRY_RUN=0
++
++# --- the call site ------------------------------------------------------------------------------
++#
++# The decision is worth nothing at a site that reads it and exits anyway. `exit "$FACTORY_EXIT_HALT"`
++# has to sit inside the refusal arm: moved out, every released queue still exits 8 and the queue never
++# moves again -- the same outage with a green journal. `factory.sh --status` deliberately does NOT
++# call the verb (a report must not write `.git/index`), so this scan wants the top-level block, the one
++# at column zero, and it wants the ask to come before the exit.
++hr_site=$(awk '
++	/^if factory_halted; then$/ { inblk = 1; ask = 0; ex = 0; open = 0; dead = 0; next }
++	inblk {
++		if (inblk && !ask && $0 ~ /^(\t|\t\t)?(exit|return) /) { dead = NR }
++		if ($0 == "\tif ! factory_halt_release; then") { ask = NR; open = 1; next }
++		if (open && $0 ~ /exit "\$FACTORY_EXIT_HALT"/) { ex = NR }
++		if (open && $0 == "\tfi") { open = 0 }
++		if ($0 == "fi") {
++			inblk = 0
++			if (!ask)      printf "the top-of-pass block never asks factory_halt_release inside an `if`, so the marker is still only read\n"
++			else if (dead) printf "factory.sh:%d exits before factory.sh:%d asks, so the ask is dead code and the queue never moves\n", dead, ask
++			else if (!ex)  printf "factory.sh:%d asks and nothing exits on the answer, so a halt that stands stops nothing\n", ask
++		}
++	}' "$HERE/factory.sh")
++claim_leg 'the pass asks before it stops' test -z "$hr_site"
++if [ -n "$hr_site" ]; then
++	printf '          %s\n' "$hr_site"
++fi
++# And only there. `--status` is the read a person reaches for at 23:00 when the queue is not moving,
++# and it has to stay a read: the composer never touches a tree, while the verb runs
++# `git update-index --refresh` -- a write to `.git/index` -- on the unit's index, and the report is
++# called at any moment, including while somebody is mid-conflict in that very tree. So the shipped
++# file gets exactly one call, in the block above, and the `--status` arm keeps the composer.
++hr_calls=$(grep -c 'factory_halt_release' "$HERE/factory.sh")
++claim_leg 'and only the acting path asks it' test "$hr_calls" = 1
++hr_status=$(awk '
++	/^[[:space:]]*--status\)/ { s = 1 }
++	s && /factory_halt_report/ { hit = 1 }
++	s && /factory_halt_release/ { printf "the --status arm calls the release verb, so a report writes the unit'\''s index\n" }
++	s && /^[[:space:]]*;;$/ { exit }
++	END { if (s && !hit) printf "the --status arm no longer prints the halt line\n" }' "$HERE/factory.sh")
++claim_leg 'while the report stays a report' test -z "$hr_status"
++if [ -n "$hr_status" ]; then
++	printf '          %s\n' "$hr_status"
++fi
++
++# --- control: does this section bite? ------------------------------------------------------------
++#
++# The three things that decide are the addressed-check, the bound, and the mid-merge read. Each is
++# neutered here -- a function redefinition or a raised tunable, never an edit to a shipped file -- and
++# a state a leg above refuses has to flip. A control that fails to flip means the leg above it is
++# asserting something the code never had to do, which is the class H-0044's mutation audit was
++# written to catch.
++hr_ctl_a=0
++(
++	# `disable=SC2317`: shellcheck reads a definition nothing in this subshell calls, and it is right
++	# that no line here says the name -- the caller is `factory_halt_release` in `common.sh`, three
++	# frames away. That indirection is the control: it is only a neutering because the verb under test
++	# looks the name up when it runs.
++	# shellcheck disable=SC2317
++	factory_halt_addressed() { return 0; }
++	factory_ledger_set halt unit hr-unaddr:4
++	factory_ledger_set halt tree "$hr_tree4"
++	printf 'a working tree was found with uncommitted work: %s -- what it holds: notes.md\n' \
++		"$hr_tree4" >"$FACTORY_HALT"
++	factory_halt_release >/dev/null 2>&1
++) || hr_ctl_a=$?
++claim_leg 'control: neuter the addressed-check and the unaddressed halt goes' test "$hr_ctl_a" = 0
++printf '        that row is the whole of #341 minus the bound, so it has to be the check doing it\n'
++
++# The mid-merge flip, on a halt that is otherwise releasable: clean tree, both copies open, counter
++# under the bound. With `MERGE_HEAD` the verb must refuse; delete one file and it must release. Every
++# other read is identical between the two calls, so the arm is the difference and nothing else.
++rm -f -- "$FACTORY_HALT"
++hr_treea=$(hr_repo ctl-merge)
++hr_dirt "$hr_treea"
++hr_qa=$(PATH="$q_gh:$PATH" factory_tree_quarantine hr-ctl:10 "$hr_treea" 2>/dev/null) || true
++hr_halt hr-ctl:10 "$hr_treea" "$hr_qa"
++hr_gd=$(git -C "$hr_treea" rev-parse --absolute-git-dir)
++git -C "$hr_treea" rev-parse HEAD >"$hr_gd/MERGE_HEAD"
++hr_ctl_b=0
++factory_halt_release >/dev/null 2>&1 || hr_ctl_b=$?
++claim_leg 'control: a releasable halt mid-merge is kept' test "$hr_ctl_b" = 1
++claim_leg '  and kept by the merge arm' bash -c \
++	'grep -q "HALT-STAYS hr-ctl:10 cause=mid-merge" "$1"' _ "$hr_journal"
++rm -f -- "$hr_gd/MERGE_HEAD"
++hr_ctl_c=0
++factory_halt_release >/dev/null 2>&1 || hr_ctl_c=$?
++claim_leg 'control: the same halt one file later releases' test "$hr_ctl_c" = 0
++printf '        naive:%s on both calls -- a status-line read never saw either one\n' \
++	"$(hr_naive "$hr_treea")"
++
++
+ 
+ # The tally names the world it was counted in, because it is not one number everywhere. H-0045
+ # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file

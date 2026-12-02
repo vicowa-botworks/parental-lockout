@@ -1,0 +1,2 @@
+ M factory/common.sh
+ M factory/selftest.sh

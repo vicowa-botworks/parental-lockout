@@ -1,0 +1,1 @@
+36da883 chore(checkpoint): pre-H-0073 a mirror refusal that prints no reason

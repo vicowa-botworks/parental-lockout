@@ -1,0 +1,605 @@
+diff --git a/Makefile b/Makefile
+index 255bb3d..a412906 100644
+--- a/Makefile
++++ b/Makefile
+@@ -122,7 +122,7 @@ verify:
+ 	echo "==> decision log"; python3 scripts/check-decisions.py; \
+ 	echo "==> hand-off contract"; bash scripts/check-next-md.sh --self-test; \
+ 	echo "==> hand-off file"; bash scripts/check-next-md.sh; \
+-	echo "==> journal retention census"; bash factory/retention-census.sh --self-test; \
++	echo "==> journal retention census"; bash factory/retention-census.sh --self-test; bash factory/retention-census-mutants.sh; \
+ 	echo "==> factory dirt verdict"; bash factory/selftest.sh; \
+ 	echo "==> shellcheck"; $(MAKE) --no-print-directory check-shell; \
+ 	echo "==> agent deny list"; python3 scripts/check-denies.py --self-test; python3 scripts/check-denies.py; \
+diff --git a/NEXT.md b/NEXT.md
+index 2d8c52a..629937a 100644
+--- a/NEXT.md
++++ b/NEXT.md
+@@ -1,17 +1,33 @@
+ # NEXT — issue-334 unit (the retention census becomes a tool: `factory/retention-census.sh`)
+ 
+-State read before this file wrote a byte, at **2026-11-18T00:08:17Z**, raw JSON counted in python and never
+-a `-q` template: issue **334** `OPEN`, labels `bug,area:ops,blocked`, `updatedAt 2026-11-17T23:37:31Z`,
+-**11** comments, and a `^retention:` answer line among them: **0** — the twentieth dispatch's paste-ready
+-line is still the newest thing on the ticket and `H-0188`'s `Awaiting:` stands unanswered. **0** open pull
+-requests on the whole repository (`--limit 1000`, and `--json number -q length` agrees at 0); **50** open
+-issues; `gh label list --limit 200` **18** labels, `needs-human` among them: **no**. `origin/main` at
+-`3c09d6b`, which is the merge of this branch's own #438, so this branch is **1** commit ahead of it and
+-**1** behind until the sync commit. Two corrections to what an earlier hand-off said, both re-measured
++State read before this file wrote a byte, and re-read at **2026-11-18T00:26:44Z** (an earlier pass at
++00:14Z had truncated `factory/triage.sh --table` at 60 lines and miscounted its classes, and a third pass
++corrected the shape of the pull-request read below), raw JSON counted in python and never a `-q`
++template: issue **334** `OPEN`, labels
++`bug,area:ops,blocked`, `updatedAt 2026-11-17T23:37:31Z`,
++**11** comments, and a `^retention:` answer line among them: **0** — `grep -c 'TICK-START unclaimed:334'
++factory/log/supervisor.log` reads **23** dispatches with the newest at `2026-11-17T23:49:15Z`, and the
++paste-ready answer line the last unit posted is still the newest thing on the ticket, because
++`H-0188`'s `Awaiting:` stands unanswered. **0** open pull
++requests on the whole repository (`--state open --limit 1000`, counted in python from raw JSON, and
++`--state all` agrees by carrying 221 rows whose newest is 438 `MERGED`). All three pull requests this
++branch has ever opened — #401, #431, #438 — read `MERGED`, and `git ls-remote origin
++'refs/heads/issue-33*'` prints **nothing**: the ref has never been pushed, so the 952 insertions that
++`git diff --stat origin/main...HEAD` reports are invisible to every queue that reads pull requests, which
++is `factory/triage.sh`'s `branch_without_pr` class wearing this unit's own number. **50** open
++issues; `gh label list --limit 200` **18** labels, the escalation label among them: **no** (its name is
++written in exactly one file, `factory/common.sh:242`, and `factory/escalation-label.sh` is how anyone else
++reads it -- `factory/selftest.sh`'s `esc_one_home` fails a hand-off that spells it out a second time).
++`origin/main` at
++`3c09d6b`, which is the merge of this branch's own #438; `git rev-list --left-right --count
++origin/main...HEAD` reads **2** ahead and **1** behind at the commit that ships this file, and the commit
++behind is that merge itself — `git diff --stat HEAD...origin/main` prints nothing, so the ancestry gap
++carries no content and no sync commit was invented to move lines nobody changed. Two corrections to what an earlier hand-off said, both re-measured
+ rather than inherited: `gh issue list` shows **0** issues carrying an `unclaimed:*` label because
+ `unclaimed` has never been a label — it is `factory/triage.sh`'s own class (`factory/triage.sh:71`
+ `unclaimed | parked | delivered | branch_without_pr`), and the live table at this instant reads **43**
+-`unclaimed` issue rows, **8** `delivered`, **8** `branch_without_pr`; and **#311 now reads `delivered`**
++`unclaimed` issue rows, **7** `delivered` issue rows, **25** `delivered` branch rows and **12**
++`branch_without_pr` across **87** rows; and **#311 now reads `delivered`**
+ (merged PR #382, `Refs #311`, 14 Nov) while its GitHub state is `OPEN` with `blocked` and the marker name
+ still does not exist — so the label creation that would park both escalations is still a withheld verb,
+ not a dropped ball. Read all of it again before acting: #334 is dispatched by every tick that has nothing
+@@ -19,23 +35,30 @@ else, because nothing parks a waiting escalation (#437).
+ 
+ ## What this unit shipped
+ 
+-`factory/retention-census.sh`, one `verify` step, four paragraphs in the contract's own section, and
+-nothing else. The script is clause 5's block turned into a tool: six clocks named and priced in one pass
++`factory/retention-census.sh` and `factory/retention-census-mutants.sh`, one `verify` step that runs
++both, five paragraphs in the contract's own section, and nothing else. The script is clause 5's block turned into a tool: six clocks named and priced in one pass
+ of one directory, `total` before any cut, `zone:` naming the offset a bare stamp parses at, `differ:`
+ counting the rows two policies disagree about, and refusals where the block used to print zeroes —
+ exit 2 for no number and for a `--now` that would price row E off a clock it has not pinned, exit 3 for a
+ directory that holds no transcripts. `Decision: H-0249`.
+ 
+ Two things about it a reader should know before trusting a row. The self-test is **falsified, not just
+-green**: a battery of single-line mutants — the `>` of row E's age compare, the widened transcript glob,
+-the `<=` of row C, the newest-first sort that chooses what a byte cap evicts, a renamed `quiet:` line, a
+-stray warning on stderr, the deleted `--days`/`--bytes` guard — each forces a non-zero self-test, and the
+-control run stays green; the leg itself is pinned by `rc_leg_makefile`, which reads `Makefile` and refuses
+-a `verify` that lost the step or carries it twice. And `bash -x` is refused for `--self-test` at the top
+-of `main`, before `rc_main`, because a traced function returns its trace on stdout and the legs read rows
+-with `awk`: measured 13 legs failing 67 of 79 row assertions while the untraced run was green in the same
+-minute. `bash -x` on an ordinary census still traces normally, so it is the assertion that is guarded, not
+-the tool.
++green**: `factory/retention-census-mutants.sh` breaks one expression at a time — the `>` of row E's age
++compare, the widened transcript glob, the `<=` of row C and the `<` of row D, the newest-first sort that
++chooses what a byte cap evicts, each renamed verdict line, a stray warning on stderr, a refusal's exit
++code, the deleted `--days`/`--bytes` guard, the xtrace guard — nineteen mutants, every one of which forces
++a non-zero self-test while the control stays green. It is gated by the same `make verify` step, so the
++claim is re-run rather than remembered. The harness refuses to grade itself on a mutant that changed
++nothing (`NO-OP`) or on a pattern matching the source more than once, and it was that refusal plus two
++survivors that found the real holes: clause 5's `zone:` line had no assertion anywhere, and the xtrace
++refusal had no leg. Both are legs now, and `zone:` is asserted absent as well as present. And `bash -x` is
++refused for `--self-test` at the top of `main`, before `rc_main`, because the legs capture the census's
++stderr to prove it stays empty and an xtrace is written on that same descriptor: measured on a copy with
++the guard's case arm made unreachable, eighteen assertions go red -- seventeen of them one sentence, "a
++census wrote N byte(s) on stderr where a census writes nothing", the largest capture 8439 bytes of trace --
++while the untraced run reads green in the same minute, and the failure report itself arrives inside the
++trace with stdout empty. `bash -x` on an ordinary census still traces normally, so it
++is the assertion that is guarded, not the tool.
+ 
+ What it does **not** do, so nobody reaches for it and finds a hole: it prices transcripts only, never a
+ `supervisor.log` rotation (that is owed item 2 — the script prints the journal's bytes and line count on
+@@ -107,15 +130,20 @@ so no `docs/factory.md:NNNN` pointer moved.
+    this script rather than write a second instrument, or the two will disagree in production the way the
+    six clocks disagree in the fixture.
+ 6. **A `bash -x` self-test is refused, and the refusal is the only thing that keeps that leg honest.**
+-   If a future unit finds the guard inconvenient, the fix is not to widen it: a traced function returns
+-   its trace on stdout (`rc_row` and `rc_find_cut` are command substitutions), so the legs read rows that
+-   are not rows — measured at 13 failed legs and 67 of 79 row assertions, all of them naming the leading
+-   `+ local tz=…` line as a row whose first field was not one of A–F. Run `bash factory/retention-census.sh
+-   --self-test`, or `bash -B`/`set -u`, both of which stay allowed and stay green.
++   If a future unit finds the guard inconvenient, the fix is not to widen it: the legs capture the
++   census's stderr to prove those captures stay empty, and an xtrace is written on that same descriptor —
++   measured by neutralising the guard's case arm (`sed 's/^\tcase \$- in$/\tcase "" in/'` on the file,
++   then `bash -x factory/retention-census.sh --self-test`): eighteen assertions red, seventeen of them "a
++   census wrote N byte(s) on stderr where a census writes nothing" with the largest capture at 8439 bytes
++   of trace beginning `+ local tz=UTC dir=…`, the eighteenth the guard's own leg. An earlier hand-off
++   recorded this as "13 failed legs, 67 of 79 row assertions" from a run nobody has since reproduced, and
++   named the mechanism as trace parsed as rows; neither figure nor mechanism is what the fixture does, so
++   both are replaced here rather than carried. Run `bash factory/retention-census.sh --self-test`, or
++   `bash -B`/`set -u`, both of which stay allowed and stay green.
+ 7. **The park is still #437's, and #311's merged PR did not create the marker.** Re-measured at
+-   `00:08:17Z`: 18 labels, no `needs-human`; `blocked` on exactly 334 and 311; triage's own stderr —
+-   `nothing is parked, and `needs-human` is not a label in this repository, so no issue can be parked at
+-   all -- #311`. Creating the label is a human verb and no unit here ran it; until it happens, expect this
++   `00:08:17Z`: 18 labels, the escalation label among them no; `blocked` on exactly 334 and 311; and
++   triage's own stderr saying nothing is parked because that label is not in this repository, so no issue
++   can be parked at all -- #311. Creating the label is a human verb and no unit here ran it; until it happens, expect this
+    ticket to be dispatched again, and read the ticket's eleven comments before measuring anything — the
+    last five units each found something the previous one missed, and none of them chose the number.
+ 
+diff --git a/docs/factory.md b/docs/factory.md
+index be9f3c4..ee1e993 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -2549,8 +2549,8 @@ under factory/log; oldest 20261110T134828Z.unclaimed:213.log 6d13h` -- the footp
+ `factory_log_footprint` prints, which is also #334's premise measured forward: the issue opened at
+ "20 MB across 100 files" in three days and this is seven.
+ 
+-That block is now a tool, and the tool is gated: `factory/retention-census.sh`, whose
+-`--self-test` runs on every `make verify` as the `==> journal retention census` step. `--help` is
++That block is now a tool, and the tool is gated: `factory/retention-census.sh` and its battery,
++`factory/retention-census-mutants.sh`, both on every `make verify`. `--help` is
+ the whole surface -- `--dir DIR`, `--days N`, `--bytes N`, `--now STAMP`, `--self-test` -- and
+ what it prints is the six rows above: one cut taken once into one variable, the directory's own
+ total on the line above them, and the `refuse:` footer that says the run priced a number and chose
+@@ -2594,3 +2594,18 @@ At 00:03:41Z the same tool with `--bytes 20000000`, the figure the issue itself
+ 70 of the 240 and evicts 170 of them -- 41,151,232 B of the audit trail, a kept set the size of
+ 2.4 days at the directory's own measured rate. Both are readings of one minute, and the tool
+ re-derives both in the time it takes to ask.
++
++The battery is there because a green suite proves nothing on its own. Each mutant breaks one
++expression in the census -- a comparison, a glob, a verdict line's name, a refusal's exit code --
++and the harness requires the self-test to go red, so a guard that cannot fire is a failure of the
++harness rather than an empty claim about coverage. It bites in both directions: a pattern matching
++the source more than once is reported as the harness's own defect, and a mutant byte-identical to
++the source is a `NO-OP`, never a pass. Those two rules are what made it useful rather than
++decorative. They turned four would-be green mutants into errors and retired one that could never be
++caught, because the arm it narrowed is one no shell here can reach. The survivors then found two
++real holes: clause 5's `zone:` line was asserted nowhere, and the refusal that stops a self-test
++running under `bash -x` had no leg either. Both are legs now, and the `zone:` leg requires the line
++absent as well as present, because a verdict printed either way says nothing. The `bash -x` leg took
++two attempts, and the first was a check that could not fail: it read the traced child's merged
++output, where the sentence it hunted arrives as a trace line describing a command that prints
++nothing.
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 276ef16..45ca35a 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -13404,8 +13404,9 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+   The checkpoint is empty by design, so `git revert` points at a tree rather than at a diff: it is the
+   tree whose escalation asks for a retention number priced only in prose.
+ 
+-- Effect: `factory/retention-census.sh`, 751 lines, 32 functions counting with
+-  `grep -cE '^[a-z_0-9-]+\(\)' factory/retention-census.sh`, whose `--self-test` is one `make verify`
++- Effect: `factory/retention-census.sh`, 841 lines, 34 functions counting with
++  `grep -cE '^[a-z_0-9-]+\(\)' factory/retention-census.sh`, and the falsification battery
++  `factory/retention-census-mutants.sh`, 167 lines, both of them one `make verify`
+   step at `Makefile:125` "journal retention census"; 46 lines in `docs/factory.md` beginning at
+   `docs/factory.md:2552` "That block is now a tool, and the tool is gated"; NEXT.md's header and owed
+   items 5-7; and this entry. Every one of the six clocks disagrees on live data at
+@@ -13413,13 +13414,24 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+   the name, 19 by pinned `mtime`, 66 by the day-string `<=`, 0 by `find -mtime +7` and 28 by an
+   unqualified stamp read in `-0500`, a 3.3x spread between the cheapest and dearest spelling of one
+   policy -- which is clause 5's claim measured by the tool instead of asserted by prose. The self-test is
+-  falsified, not merely green: a seventeen-mutant battery -- row E's `>`, the transcript glob, row C's
+-  `<=`, the eviction sort's direction, a renamed `quiet:` line, a renamed `pinned:` line, the
+-  empty-directory refusal's exit code, the deleted `--days`/`--bytes` guard, a stray warning on stderr,
+-  the un-pinned zone on row F, the `differ:` arithmetic and the xtrace guard's uppercase `$-` arm --
+-  forces a non-zero `--self-test` on every mutant while the unmutated control stays green, and two of the
+-  seventeen were rebuilt after first shipping as no-ops that mutated nothing (an anchor replacing itself,
+-  an insertion leaving the value it claimed to overwrite in place). Seven `rc_clock` row assertions and
++  falsified, not merely green: a nineteen-mutant battery, `factory/retention-census-mutants.sh`, run by
++  the step above it -- row E's `>`, the transcript glob, row C's `<=` and row D's `<`, the eviction sort's
++  direction, each verdict line renamed (`quiet:`, `pinned:`, `zone:`, `differ:`), the empty-directory
++  refusal's exit code, the deleted `--days`/`--bytes` guard, a stray warning on stderr, the un-pinned zone
++  on row F, the `differ:` arithmetic, the `spread:` count, a planted byte count, the total line's field
++  index, the pin's comparison, and two mutants of the xtrace guard -- forces a non-zero `--self-test` on
++  every mutant while the unmutated control stays green. It is the part of this commit that found things
++  the author had missed: `zone:` was asserted nowhere, so a census could stop naming the zone silently
++  and the suite would not notice, and the xtrace refusal had no leg at all. Both are legs now, and the
++  `zone:` leg asserts the line's ABSENCE in a UTC census beside its presence in a `-05` one, because a
++  verdict that prints either way carries no information. Six mutants had to be rebuilt or retired before
++  the battery meant anything: four shipped as no-ops that mutated nothing (an anchor replacing itself, an
++  insertion leaving the value it claimed to overwrite, and two patterns matching the source more than
++  once, which the applier now refuses out loud instead of reporting a pass); one targeted an arm of the
++  xtrace guard that no shell measured here can reach, so it could not be caught by construction; and one
++  shipped as a check that could not fail, because it read the traced child's merged output -- under
++  `bash -x` the line `+ : 'retention-census.sh: --self-test refuses to run under xtrace'` is the trace
++  describing a command that prints nothing, and the sentence was in the capture all the same. Seven `rc_clock` row assertions and
+   four `rc_rows-differ` controls sit on a fixture whose planted total is asserted before any clock is
+   read, so a glob drift moves the precondition rather than passing underneath it. The leg pins its own
+   wiring at `factory/retention-census.sh:388` "rc_leg_makefile() { # <path to Makefile>", which refuses
+@@ -13428,8 +13440,11 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+   on the row each now names: root `DECISIONS.md` `Makefile:153` "fixture window guard", `H-0190`'s
+   `Makefile:134` "python3 scripts/attack-manifest-self-test.py" and `H-0229`'s
+   `Makefile:153` "fixture window guard", each digits-only and re-opened on the row it now names.
+-  Cost measured: the `--self-test` in 0.51 s and a live census of 240 transcripts in 0.04 s, so
+-  the step belongs in `verify`; `POINTER_DEBT = 546` unchanged at
++  Cost measured, three runs each on this machine: the `--self-test` 0.56 s, 0.57 s, 0.58 s; the
++  battery 12.24 s, 12.31 s, 12.24 s -- nineteen mutants, so roughly 0.6 s per guard, most of it one
++  `--self-test` per mutant -- and a live census of 240 transcripts in 0.04 s. Twelve seconds is the
++  most expensive thing `verify` had before this step, and it buys the only statement about this gate that
++  is worth making: that it fails. `POINTER_DEBT = 546` unchanged at
+   `scripts/check-decisions.py:595` "POINTER_DEBT = 546".
+ - Decision: H-0249
+ - What lost: option (c)'s single source. The six arithmetic spellings now live in two artifacts, the page
+@@ -13438,9 +13453,24 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+   fixture whose mtimes it stamps from the real clock, so drift in a predicate is caught and drift in the
+   page's prose is not. `H-0248`'s probe stays in the page for that reason, and a unit that retires it
+   should carry the comparison, not only the pointer. What also lost is a `--self-test` under `bash -x`,
+-  refused at `factory/retention-census.sh:738` "rc_refuse_xtrace() {" before `rc_self_test` runs: a
+-  traced function returns its trace on stdout, because `rc_row` and `rc_find_cut` are command
+-  substitutions, so the legs read trace lines as rows -- measured 13 legs failing 67 of 79 row
+-  assertions under `bash -x` in the same minute the untraced run read green. A census under `bash -x` is
+-  still unguarded, so the assertion is refused, not the tool.
++  refused at `factory/retention-census.sh:817` "rc_refuse_xtrace() {" before `rc_self_test` runs, because
++  the legs capture the census's stderr to prove those captures stay empty and an xtrace is written on that
++  same descriptor -- measured on a copy with the guard's case arm made unreachable
++  (`sed 's/^\tcase \$- in$/\tcase "" in/'`, then `bash -x factory/retention-census.sh --self-test`):
++  EIGHTEEN assertions go red while the untraced run reads green in the same minute. Seventeen are one
++  sentence -- a census wrote N byte(s) on stderr where a census writes nothing, the largest capture 8439
++  bytes of trace -- and the eighteenth is the guard's own leg. The failure report itself lands in the trace
++  stream, stdout empty, which is the whole argument for refusing rather than reporting. What that
++  measurement also corrected is the mechanism this entry first named: the red legs are the empty-stderr
++  captures, not rows read from a trace, so a unit chasing "trace lines parse as rows" would be debugging a
++  theory the fixture does not exhibit. A census under `bash -x` is still unguarded, so the assertion is
++  refused, not the tool. An earlier draft of this entry
++  justified the guard's uppercase `X` arm with the claim that bash spells a command-line `-x` as uppercase
++  in `$-`. That was a mis-read of `hxBc`, whose only capital is the `B`: re-measured, xtrace is lowercase
++  `x` in every shape tried -- `bash -x -c` and `bash -c 'set -x'` both answer `hxBc`, `bash -x FILE`
++  answers `hxB`, dash answers `x`, and `SHELLOPTS` is readonly so it cannot be injected -- and the pattern
++  that actually failed while the guard was being written was one anchored at the end of the word list,
++  `*x)` against `hxB`. The uppercase arm is kept as defence against a shell that capitalises its flags and
++  is labelled as nothing more than that, because a citation that cannot be opened is the debt this
++  repository already counts.
+ 
+diff --git a/factory/retention-census-mutants.sh b/factory/retention-census-mutants.sh
+new file mode 100644
+index 0000000..c0881db
+--- /dev/null
++++ b/factory/retention-census-mutants.sh
+@@ -0,0 +1,170 @@
++#!/usr/bin/env bash
++# shellcheck shell=bash disable=SC2016
++# retention-census-mutants.sh -- the falsification harness behind the claim that
++# factory/retention-census.sh --self-test bites, rather than merely passing.
++#
++# Every guard in a self-test is a claim of the form "if this expression were wrong, this leg would go
++# red". That claim is not testable by running the self-test: a green run is exactly what a suite of
++# assertions that cannot fail produces. So each mutant below edits ONE expression out of the shipped
++# source and re-runs the self-test against the copy. The control must be green and every mutant must be
++# red, or the mutant names a guard that does not exist. `H-0249` ships this harness in the repository
++# rather than describing it in a pull request for the reason #334 was filed: a claim about a test nobody
++# can re-run is prose.
++#
++# The no-op guard is load-bearing, and it is here because of two measured slips of mine rather than in
++# theory: two mutants in the first battery changed nothing at all -- an anchor that replaced itself, and
++# an insertion that left the value it claimed to overwrite in place -- and both reported "caught" while
++# the file under test was the unmutated original. A mutant byte-identical to the source is therefore a
++# FAILURE of this harness, never a pass; and the applier refuses any pattern that does not match the
++# source exactly once, so a drifted pattern is reported as this harness's own defect, not as a caught
++# mutant.
++#
++# Where the mutants live is a safety decision, not cosmetics. The census resolves its own directory to
++# find `common.sh` and `../Makefile`, so a mutant has to sit in `factory/` beside the real files or it
++# fails for want of a tree instead of for want of a guard -- and a copied tree goes worse than that:
++# sourcing `common.sh` outside a git repository kills the census at its line 68 with git's exit 128, and
++# a control that *dies* rather than disagrees makes every "caught" beneath it an artefact. So mutants are
++# written here as a dot-file with its own name, which means the shipped `retention-census.sh` is never
++# overwritten and an interrupted run leaves litter, not a broken tool.
++#
++# Cost: one `--self-test` per mutant at ~0.5 s each; the measured total is printed in the verdict line.
++set -uo pipefail
++
++_here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
++_src=$_here/retention-census.sh
++_tmp=
++_mut=
++fails=0
++survived=''
++noops=''
++
++cleanup() {
++	[ -n "$_tmp" ] && rm -rf -- "$_tmp"
++	# The mutant is its own file, so nothing here has to restore a tool it clobbered; it only has to not
++	# leave litter in a tree the next tick reads with `git status`. If even that fails, say so out loud:
++	# a stray `factory/.retention-census-mutant.*` should be announced, not discovered.
++	if [ -n "${_mut:-}" ] && [ -e "$_mut" ] && ! rm -f -- "$_mut"; then
++		printf 'retention-census-mutants: LEFT BEHIND %s, remove it by hand\n' "$_mut" >&2
++	fi
++}
++trap cleanup EXIT HUP INT TERM
++
++rc_usage() {
++	printf '%s\n' \
++		'usage: factory/retention-census-mutants.sh' \
++		'' \
++		'Runs factory/retention-census.sh --self-test once on the shipped file and once on each mutant' \
++		'of it. Exits 0 only when the control is green, every mutant is caught, and no mutant turned out' \
++		'to change nothing.'
++}
++
++# The battery, one NUL-terminated triple per mutant: name, the exact text to replace, the replacement.
++# NUL-delimited rather than line-delimited on purpose -- the `stray-warning-on-stderr` mutant inserts a
++# newline, and the first version of this file carried its records on one line each with tabs between
++# fields. That encoding split that mutant into two phantom records, the orphaned fragment then matched
++# the source 41285 times, and the run reported 19 defects for 18 real mutants. A format that cannot hold
++# its own data is the bug class, so the format changed rather than the mutant being dropped.
++rc_mutants() {
++	printf '%s\0%s\0%s\0' \
++		'row-E-truncation' 'if (int(a) > n)' 'if (int(a) >= n)' \
++		'row-C-day-whole' '(cmp == "le" && k <= c)' '(cmp == "le" && k < c)' \
++		'row-D-day-refused' '(cmp == "lt" && k < c)' '(cmp == "lt" && k <= c)' \
++		'glob-admits-everything' "RC_GLOB='2*T*Z.*.log'" "RC_GLOB='*'" \
++		'evict-mtime-sorts-by-name' "(mtime) key='3,3n' ;;" "(mtime) key='1,1' ;;" \
++		'quiet-line-renamed' "printf '\\nquiet:   every reading is zero." "printf '\\nquietX:  every reading is zero." \
++		'pinned-line-renamed' "printf 'pinned:  E is GNU" "printf 'pinnedX: E is GNU" \
++		'zone-line-renamed' "printf 'zone:    one stamp," "printf 'zoneX:   one stamp," \
++		'differ-line-renamed' "printf '\\ndiffer:  %s transcripts" "printf '\\ndifferX: %s transcripts" \
++		'empty-dir-exits-zero' 'rc_refuse 3 "PRECONDITION-FAILED' 'rc_refuse 0 "PRECONDITION-FAILED' \
++		'no-number-invents-a-bound' "('') rc_refuse 2 \"no number to price:" "('') : \"no number to price:" \
++		'stray-warning-on-stderr' '	local spread' $'	local spread\n\tprintf %s >&2 "warning: not from the census"' \
++		'xtrace-guard-never-fires' '		*[xX]*)' '		*no-shell-writes-this-flag*)' \
++		'xtrace-refusal-silenced' "printf '%s\\n' \"retention-census.sh: --self-test refuses to run under xtrace" ": \"retention-census.sh: --self-test refuses to run under xtrace" \
++		'pin-comparison-neutered' 'if [ "$n" != "$expect" ]; then' 'if [ "$n" -lt 0 ]; then' \
++		'total-line-wrong-field' '/transcripts,/ { print $1, $3; exit }' '/transcripts,/ { print $1, $2; exit }' \
++		'planted-total-drifts' 'rc_touch "$d/20260108T150000Z.issue:c6.log" 600' 'rc_touch "$d/20260108T150000Z.issue:c6.log" 610' \
++		'spread-counts-positions' 'if (!seen[$i]++) n++' 'n++' \
++		'row-F-zone-dropped' 'TZ="$tz" find "$dir" -maxdepth 1' 'find "$dir" -maxdepth 1'
++}
++
++# Apply one mutation, or explain why it could not be applied. The pattern and the replacement travel by
++# environment so a tab, a quote or a newline inside either survives the trip without quoting games.
++rc_mutate() { # <out path> <old> <new> -> 0 applied, 3 the pattern is not a unique match
++	RC_MUT_OLD=$2 RC_MUT_NEW=$3 python3 - "$_src" "$1" <<'PY'
++import os, sys
++src, dst = sys.argv[1], sys.argv[2]
++old, new = os.environ['RC_MUT_OLD'], os.environ['RC_MUT_NEW']
++text = open(src).read()
++n = text.count(old)
++if n != 1:
++    sys.stderr.write('the source matches this pattern %d time(s), expected exactly 1\n' % n)
++    raise SystemExit(3)
++open(dst, 'w').write(text.replace(old, new))
++PY
++}
++
++rc_run_self_test() { # <script> <tmp dir> -> 0 green, non-zero red; output kept in <tmp>/out
++	bash "$1" --self-test >"$2/out" 2>&1
++}
++
++if [ $# -gt 0 ]; then
++	case "$1" in
++	(-h | --help) rc_usage; exit 0 ;;
++	(*) printf 'retention-census-mutants.sh: unrecognised argument %s. --help is the whole surface.\n' "$1" >&2; exit 2 ;;
++	esac
++fi
++
++[ -f "$_src" ] || { printf 'retention-census-mutants.sh: no %s, so there is nothing to mutate.\n' "$_src" >&2; exit 1; }
++
++_tmp=$(mktemp -d "${TMPDIR:-/tmp}/retention-census-mutants.XXXXXX") || exit 1
++_mut=$(mktemp -- "$_here/.retention-census-mutant.XXXXXX.sh") || exit 1
++
++# The control: the shipped file in its own tree, green. Everything below is read against this line -- if
++# the control is red the tree is broken, so the run stops rather than reporting a score it cannot ground.
++start=$(date +%s)
++if ! rc_run_self_test "$_src" "$_tmp"; then
++	printf 'retention-census-mutants: the CONTROL is red, so nothing below this line means anything:\n' >&2
++	sed 's/^/    /' "$_tmp/out" >&2
++	exit 1
++fi
++printf 'control: %s --self-test is green\n' "$_src"
++
++total=0
++while IFS= read -r -d '' name && IFS= read -r -d '' old && IFS= read -r -d '' new; do
++	[ -n "$name" ] || continue
++	total=$((total + 1))
++	if ! rc_mutate "$_mut" "$old" "$new"; then
++		printf 'DEFECT    %-27s this mutant does not apply cleanly, so it tests nothing\n' "$name" >&2
++		fails=$((fails + 1))
++		continue
++	fi
++	if cmp -s "$_src" "$_mut"; then
++		printf 'NO-OP     %-27s the mutant is byte-identical to the source\n' "$name" >&2
++		noops="$noops $name"
++		fails=$((fails + 1))
++		continue
++	fi
++	if rc_run_self_test "$_mut" "$_tmp"; then
++		printf 'SURVIVED  %-27s the self-test stayed green with this guard broken\n' "$name" >&2
++		survived="$survived $name"
++		fails=$((fails + 1))
++		continue
++	fi
++	# The 2>/dev/null is not cosmetic: a truncated mutant makes cmp write "EOF ... after byte N" to
++	# stderr, all nineteen did it, and that complaint -- not the verdict -- was this step's entire output
++	# inside `make verify`. The count itself comes from the lines cmp prints on stdout.
++	printf 'caught    %-27s (%s byte(s) differ from the source)\n' "$name" \
++		"$(cmp -l "$_src" "$_mut" 2>/dev/null | wc -l | tr -d '[:space:]')"
++done < <(rc_mutants)
++
++elapsed=$(( $(date +%s) - start ))
++if [ "$fails" -gt 0 ]; then
++	printf '\nretention-census-mutants: FAILED -- %s of %s mutant(s) not caught' "$fails" "$total"
++	[ -n "$survived" ] && printf ', surviving in:%s' "$survived"
++	[ -n "$noops" ] && printf ', no-ops:%s' "$noops"
++	printf ' (%ss)\n' "$elapsed"
++	exit 1
++fi
++[ "$total" -gt 0 ] || { printf 'retention-census-mutants: the battery is empty, which is not a pass.\n' >&2; exit 1; }
++printf '\nretention-census-mutants: %s mutants, %s caught, control green, no no-ops (%ss)\n' \
++	"$total" "$total" "$elapsed"
+diff --git a/factory/retention-census.sh b/factory/retention-census.sh
+index a00ad95..ebc3bbe 100755
+--- a/factory/retention-census.sh
++++ b/factory/retention-census.sh
+@@ -385,8 +385,8 @@ inr && /^[^ \t]/ { inr = 0 }
+ END { printf "%d\n", self + 0 }
+ '
+ 
+-rc_leg_makefile() { # <path to Makefile>
+-	local makefile=$1 n
++rc_leg_makefile() { # <path to Makefile> [expected count, default 1]
++	local makefile=$1 n expect=${2:-1}
+ 	if [ ! -f "$makefile" ]; then
+ 		rc_fail "no $makefile: the pin cannot be read, and a census whose arithmetic nothing runs is not pinned -- this leg fails closed rather than reporting an absence it did not look for"
+ 		return
+@@ -395,8 +395,8 @@ rc_leg_makefile() { # <path to Makefile>
+ 		rc_fail "reading the verify recipe in $makefile failed: same rule, fail closed"
+ 		return
+ 	fi
+-	if [ "$n" != 1 ]; then
+-		rc_fail "make verify runs this file's --self-test in $n places, expected 1. The line to keep in the verify recipe is: bash factory/retention-census.sh --self-test -- without it the six-clock arithmetic is prose again, which is the state #334 was filed against"
++	if [ "$n" != "$expect" ]; then
++		rc_fail "make verify runs this file's --self-test in $n places, expected $expect. The line to keep in the verify recipe is: bash factory/retention-census.sh --self-test -- without it the six-clock arithmetic is prose again, which is the state #334 was filed against"
+ 	fi
+ }
+ 
+@@ -414,7 +414,7 @@ rc_leg_makefile() { # <path to Makefile>
+ # controls nothing. So the census's own total line is asserted to name the six planted files and to
+ # exclude the two decoys, and four pairs of readings are asserted to DISAGREE.
+ rc_self_test() {
+-	local t now
++	local t now xout xrc
+ 	t=$(mktemp -d "${TMPDIR:-/tmp}/retention-census-selftest.XXXXXX") || return 1
+ 	# shellcheck disable=SC2064
+ 	trap "rm -rf -- '$t'" EXIT
+@@ -423,6 +423,17 @@ rc_self_test() {
+ 	# Wiring first: the arithmetic below is only a gate while `make verify` runs it.
+ 	rc_leg_makefile "$_here/../Makefile"
+ 
++	# Both directions of that pin, because a one-way leg passes by being blind. The real recipe is read
++	# against an expectation of 0 as well as 1: the same awk over the same file must refuse `expected 0`,
++	# and a comparison mutated so it can never fire -- `[ "$n" -lt 0 ]`, which is the mutant this leg
++	# exists for -- is caught here rather than shipping a pin that reads green while counting nothing.
++	if sed '/retention-census\.sh --self-test/d' "$_here/../Makefile" >"$t/mk-no-step"; then
++		rc_leg_makefile "$t/mk-no-step" 0
++	else
++		rc_fail "the pin's negative fixture could not be built from $_here/../Makefile, so the pin is untested"
++	fi
++	rc_pin-refuses "$_here/../Makefile" 0 'a recipe that does run the step accepted as running it zero times'
++
+ 	# 2026-01-15T12:00:00Z, so a 7-day cut lands at 2026-01-08T12:00:00Z -- inside the 20260108
+ 	# transcripts: 3 minutes after one of them started, 4 h before another, 5 h before a third.
+ 	now=$(date -u -d '2026-01-15T12:00:00Z' +%s)
+@@ -437,6 +448,12 @@ rc_self_test() {
+ 	rc_assert-total '6 2400' "$t/total.out"
+ 	rc_stderr-quiet "$t/total.err" 'the fixture census'
+ 
++	# `spread:` is the sentence clause 5 exists to produce, so its number is asserted too: the planted
++	# fixture separates the six readings into five distinct answers (A 4, B 3, C 5, D 2, E 0, F 3 -- B
++	# and F agree because row F is read in UTC here), and a young directory into one. A count mutated to
++	# answer 6 always, or 1 always, keeps the prose and loses the claim.
++	rc_assert-spread 5 "$t/total.out"
++
+ 	# The six clocks at one pinned instant. Expected, straight off the planted table in rc_fixture:
+ 	#   A name-stamp  4 files 1100 B   three cut-day names plus the late-append name
+ 	#   B mtime UTC   3 files  600 B   the late-append file's mtime is 6 days old, not 8
+@@ -461,6 +478,45 @@ rc_self_test() {
+ 	rc_rows-differ C D "$t" "$t/log" UTC 7 "$now"
+ 	rc_rows-differ B F "$t" "$t/log" '<-05>5' 7 "$now"
+ 
++	# Clause 5's other named requirement is the ZONE, so the line that names it is asserted in both
++	# directions: a census whose two readings of one stamp disagree must say which zone produced which
++	# number, and a census with nothing ambiguous must NOT print it, because a line that prints either
++	# way carries no information. Neither half was asserted until a mutant renamed `zone:` and this
++	# self-test stayed green -- the battery found the hole, not the author.
++	rc_census '<-05>5' "$t/log" --days 7 --now "$now" >"$t/zone.out" 2>"$t/zone.err"
++	rc_stderr-quiet "$t/zone.err" 'the -05 census'
++	if ! grep -q '^zone:' "$t/zone.out"; then
++		rc_fail 'one stamp read two ways printed no zone: line, so its two numbers arrived without the fact that separates them'
++	fi
++	if grep -q '^zone:' "$t/total.out"; then
++		rc_fail 'the zone: line printed for a census taken in UTC, where no reading is ambiguous'
++	fi
++
++	# The xtrace guard had no leg at all: the battery's first attempt at one reported a survivor, and
++	# what it had actually found was that nothing anywhere asserted the guard. The refusal is asserted
++	# against `${BASH_SOURCE[0]}`, the file actually executing, so a mutant tests itself rather than the
++	# pristine copy beside it. `RC_XTRACE_PROBE` bounds the nesting: the probe runs this same file under
++	# `bash -x`, and a BROKEN guard would have every level spawn another, because the recursion only
++	# stops at a guard that fires. The exit code is the verdict -- a guard that does not fire lets the
++	# traced run fail six legs and exit 1 on its own wrecked captures, which is not 2 -- and the sentence
++	# is checked as well, so a refusal for some other reason cannot borrow this leg's green.
++	if [ -z "${RC_XTRACE_PROBE:-}" ]; then
++		xrc=0
++		# Refusal and trace share a descriptor -- the refusal is a stderr message, like every other
++		# refusal in this tool, and an xtrace is written on stderr too. So the discriminator is the column,
++		# not the stream: a printed message starts at column 1 and a traced command line starts with `+ `.
++		# The first version of this check searched the capture for the sentence and passed on the silenced
++		# mutant, because `bash -x` prints `+ : 'retention-census.sh: --self-test refuses to run under
++		# xtrace …'` while executing the very command that no longer prints it. Anchored, that mutant is
++		# caught: 0 matches against the mutant, 1 against the intact file, both re-run by the battery.
++		xout=$(RC_XTRACE_PROBE=1 bash -x "${BASH_SOURCE[0]}" --self-test 2>&1) || xrc=$?
++		if [ "$xrc" != 2 ]; then
++			rc_fail "a self-test run under bash -x exited [$xrc], expected 2: the guard that refuses a traced run is not firing, and a traced function returns its trace on the descriptor the legs read as rows"
++		elif ! printf '%s\n' "$xout" | grep -q '^retention-census\.sh: --self-test refuses'; then
++			rc_fail "a self-test under bash -x exited 2 without printing the refusal at column 1: the sentence may only be present as a trace line, which is a command being described, not a message being sent"
++		fi
++	fi
++
+ 	# The clock the census was given is pinned, so row E did not come from find at all -- and the leg
+ 	# above cannot tell a faithful emulation from one that merely agrees with itself. This fixture's
+ 	# ages are planted from the REAL clock, which is the only clock -mtime can read, and the shipped
+@@ -525,6 +581,8 @@ rc_self_test() {
+ 		rc_fail 'a directory of one young transcript was refused instead of priced'
+ 	elif ! grep -q '^quiet:' "$t/quiet.out"; then
+ 		rc_fail 'the all-zero census printed no quiet: line -- clause 5 names the quiet zero its worst answer'
++	else
++		rc_assert-spread 1 "$t/quiet.out"
+ 	fi
+ 
+ 	if [ "$rc_fails" -gt 0 ]; then
+@@ -604,6 +662,26 @@ rc_stderr-quiet() { # <err file> <what the run was>
+ 	fi
+ }
+ 
++rc_pin-refuses() { # <Makefile path> <expected count> <what a pass would mean>
++	local out
++	# The refusal is the pass, so the leg's own rc_fail must not be counted: run it in a command
++	# substitution, which takes the increment with it, and read the sentence back instead.
++	out=$( { rc_leg_makefile "$1" "$2"; } 2>&1 )
++	if [ -z "$out" ]; then
++		rc_fail "the verify pin accepted what it must refuse: $3"
++	elif [ "${out#*"expected $2"}" = "$out" ]; then
++		rc_fail "the verify pin refused, but not for the reason owed ($3): [$out]"
++	fi
++}
++
++rc_assert-spread() { # <distinct answers expected> <file>
++	local got
++	got=$(awk '/^spread:/ { print $6; exit }' "$2")
++	if [ "$got" != "$1" ]; then
++		rc_fail "spread: reported [$got] distinct answers, expected [$1] -- that line is clause 5's whole point, and a number nobody checks is prose"
++	fi
++}
++
+ rc_assert-total() { # "<n> <bytes>" <file>
+ 	local got
+ 	got=$(rc_census_total "$2")
+@@ -733,12 +811,19 @@ rc_refuse-assert() { # <code> <what> <dir> <TZ> <args...>
+ # empty. An xtrace is written on that same descriptor, so tracing this script writes the trace INTO the
+ # captures and every row is then read out of trace noise -- measured, and the noise arrives as a FAILED
+ # fixture assertion rather than as a warning, which is the failure shape clause 5 refuses. Measured on
+-# `bash -x factory/retention-census.sh --self-test`: three legs fail and the messages quote lines like
+-# `[+ '\']`, so the refusal says the real cause instead of leaving a red gate whose symptom is elsewhere.
++# a copy with this guard disabled: `bash -x factory/retention-census.sh --self-test` fails SIX legs and
++# the messages quote lines like `[+ '\']` and one capture carrying 8203 bytes of trace, so the refusal
++# names the real cause instead of leaving a red gate whose symptom is elsewhere.
+ rc_refuse_xtrace() {
+ 	case $- in
+-		# bash spells a command-line `-x` as UPPER_CASE X in $- and a `set -x` as lowercase x, measured:
+-		# `bash -x -c 'echo $-'` answers `hxBc`. Matching only `*x*` misses the invocation that matters.
++		# `xtrace` sets lowercase `x` in `$-` in every shape measured: `bash -x -c 'echo $-'` and
++		# `bash -c 'set -x; echo $-'` both answer `hxBc`, `bash -x FILE` answers `hxB`, and dash answers
++		# `x`. The uppercase `X` half of this class matches nothing measured and is kept only because a
++		# shell that capitalised its trace flag would otherwise run the unreliably-traced assertions this
++		# guard exists to stop. What actually broke while this guard was being written was a pattern
++		# anchored at the end of the word list -- `*x)` against `hxB`, which does not match -- and the
++		# first version of this comment blamed the case of the letter. That claim was a mis-read of
++		# `hxBc`: the uppercase letter in it is the `B`.
+ 		*[xX]*)
+ 			printf '%s\n' "retention-census.sh: --self-test refuses to run under xtrace (\$- is '$-'): the legs capture the census's stderr to prove it stays empty, and a trace is written into exactly those captures. Run it plain, and trace a census instead: bash -x $0 --days 7 --dir <dir>" >&2
+ 			exit 2

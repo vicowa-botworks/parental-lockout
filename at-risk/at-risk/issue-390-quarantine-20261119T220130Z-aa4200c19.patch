@@ -1,0 +1,168 @@
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index d9693de..8a9bd92 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -18327,7 +18327,10 @@ proc_leg 'the ticket'"'"'s unit is caught' \
+ #   3. the layer lands in the configuration a private `opencode` instance reads, and does not land
+ #      when the fence is not handed over. This one asks the installed CLI, so it SKIPS where
+ #      `$FACTORY_OPENCODE` is not on PATH (CI) and where a private instance cannot start. It spends
+-#      no tokens and starts no MCP server: `debug config` answers from configuration alone.
++#      no tokens and starts no MCP server: `debug config` answers from configuration alone. The
++#      capture that takes that answer goes through `mcp_cli_probe`, called as a plain statement whose
++#      status arrives in a global rather than as a return value: on such a box the SKIP is the correct
++#      verdict, and a statement whose status is 127 ends the file before the arm that prints it.
+ #
+ # What these legs do NOT claim, in so many words: that a denied server is never started. The CLI says
+ # a denied server is removed however it was configured, and `debug config` proves the deny reaches
+@@ -18483,6 +18486,32 @@ mcp_cli_dump() { # <content> -> whatever `debug config` printed, or a non-zero s
+ 		timeout --signal=TERM --kill-after=5 90 "$FACTORY_OPENCODE" --standalone debug config 2>&1
+ }
+ 
++# mcp_cli_probe <content> -> the dump of a private instance in $mcp_cli_probe_out and its status in
++# $mcp_cli_probe_rc, always returning 0. Two shapes are load-bearing here and both came out of getting
++# this wrong once on this branch. (1) The status travels in a global and not in the return value,
++# because the caller is a top-level statement in a file running `set -euo pipefail` at its own top, not
++# a tested context: a capture whose status is the return ends the file where it stands, which is the
++# defect this function exists to close. Measured on the #473 runner at 55c74aa, 19 Nov: the last ok
++# line printed was the dispatch control, the very next statement was
++# `mcp_cli_open=$(mcp_cli_dump '{}')`, and the pass printed `RUN INCOMPLETE -- died with exit 127
++# after 669 ok and 0 FAIL` with no verdict -- while the same head read green on this box, because this
++# box has `opencode` on PATH. The SKIP arm written for a runner with no CLI had never run anywhere, and
++# that arm is the verdict a runner owes: a status is only useful to a shell that lives to read it. This
++# file has been warned about the shape twice in its own comments (`|| true` is load-bearing, and the
++# quarantine note about a runner with no `~/prj/at-risk`) and once as a leg (`no scan can kill the
++# step`); the two legs below make it a pinned property of this capture too. (2) The caller calls this
++# as a plain statement and reads the two globals, so the function runs in the caller's own shell. The
++# first version of it printed the dump on stdout for the caller to take through `$(…)`, and that is the
++# same defect one level up: a function executed inside a command substitution is a subshell, so what it
++# assigns there never reaches the shell that asked, and the first run after that edit died on
++# `mcp_cli_probe_rc: unbound variable` under `set -u`.
++mcp_cli_probe() {
++	local out rc=0
++	out=$(mcp_cli_dump "$1") || rc=$?
++	mcp_cli_probe_out=$out
++	mcp_cli_probe_rc=$rc
++}
++
+ # mcp_cli_documents -> every JSON document of a `debug config` dump, re-emitted as one array. Exits 2
+ # on anything that is not a sequence of JSON documents: a leg may not fall back to a substring of
+ # unparsed bytes and call it a parse.
+@@ -18507,8 +18536,95 @@ json.dump(docs, sys.stdout)
+ '
+ }
+ 
+-mcp_cli_open=$(mcp_cli_dump '{}')
+-mcp_cli_open_rc=$?
++# The guard, pinned before the dumps are taken. This file's own rule is that a branch nobody has
++# watched run is a branch nobody may rely on, and the SKIP arm two statements below is exactly that
++# branch: written for a box with no `$FACTORY_OPENCODE`, never once reached, because the statement in
++# front of it was fatal on such a box. These two legs manufacture that box instead of waiting for
++# one -- they aim the SHIPPED capture at a binary that cannot exist, so the verdict is the same on a
++# runner with no CLI and on a dev box with one, and the leg that fixes the red `verify` is itself red
++# on the head that shipped the red `verify`.
++mcp_cap_work=$work/mcp-capture
++
++# mcp_cap_fn <name> [sed expr] -> a sourceable copy of the shipped capture together with the one
++# function it calls, the mutation applied when an expression is given. Extracted out of this file the
++# way the refresh legs extract `factory.sh`'s function: a transcribed copy would be a second source
++# that drifts, and the legs would pin the copy instead of the code. A mutation that changes no bytes
++# is a refusal and not a passing control, because a control that did not fire proves nothing.
++mcp_cap_fn() { # <name> [sed expr] -> the fixture's path, or a refusal
++	local fn=$mcp_cap_work/$1 expr=${2:-}
++	mkdir -p -- "$mcp_cap_work" || return 1
++	{ awk '/^mcp_cli_dump\(\)/,/^}/' "$HERE/selftest.sh"
++		awk '/^mcp_cli_probe\(\)/,/^}/' "$HERE/selftest.sh"; } >"$fn" || return 1
++	grep -q '^mcp_cli_probe()' "$fn" || {
++		pos_say 'mcp_cli_probe is not in this file, so the two legs below have no subject to read'
++		return 1
++	}
++	if [ -n "$expr" ]; then
++		sed "$expr" "$fn" >"$fn.mut" || return 1
++		cmp -s "$fn.mut" "$fn" && return 1
++		mv -- "$fn.mut" "$fn" || return 1
++	fi
++	printf '%s' "$fn"
++}
++
++# mcp_cap_run <fixture> -> `alive|<rc>` when the capture answered, `died|<exit>` when the statement
++# holding it ended the shell. The subshell runs the pass's own shell contract: a PLAIN call to the
++# shipped capture against a CLI that cannot be found, and the status read out of the global the
++# function sets in that same shell. The capture's own guard is what that contract cannot survive
++# being without. The call is not wrapped in `$(…)` for the reason the capture's note gives: inside a
++# command substitution the function's globals stay in the subshell, so the wrapper would report the
++# shell's exit while `$mcp_cli_probe_rc` read as never set -- `died|127` about a fixture that was fine.
++mcp_cap_run() { # <fixture> -> the verdict
++	local out rc=0
++	out=$(bash -c 'set -euo pipefail
++			. "$1"
++			FACTORY_OPENCODE=mcp-cap-no-such-cli mcp_fence_work="$2"
++			mcp_cli_probe "{}"
++			printf "%s\n" "$mcp_cli_probe_rc"' _ "$1" "$mcp_cap_work" 2>/dev/null) || rc=$?
++	if [ "$rc" = 0 ]; then printf 'alive|%s' "${out:-<empty>}"; else printf 'died|%s' "$rc"; fi
++}
++
++mcp_cap_leg() {
++	local fn v
++	fn=$(mcp_cap_fn shipped) || {
++		printf '            the shipped capture could not be extracted from this file, so this leg\n' >&2
++		printf '            read nothing about it\n' >&2
++		return 1
++	}
++	v=$(mcp_cap_run "$fn")
++	[ "$v" = 'alive|127' ] && return 0
++	printf '            the shipped capture, aimed at a CLI that cannot exist, answered %s. It owes\n' "$v" >&2
++	printf '            alive|127: 127 is what the absent binary reports, and staying alive is what\n' >&2
++	printf '            the SKIP arm downstream needs in order to say so. A capture that dies here\n' >&2
++	printf '            takes the whole suite with it and prints neither a FAIL line nor a tally.\n' >&2
++	return 1
++}
++proc_leg 'the capture cannot end the pass' \
++	'an absent CLI reports 127 to a caller that lives to print the SKIP' \
++	mcp_cap_leg
++
++mcp_cap_ctl_leg() {
++	local fn v
++	fn=$(mcp_cap_fn unguarded 's/ || rc=\$?$//') || {
++		printf '            the guard could not be taken out of the extracted capture, so this\n' >&2
++		printf '            control no longer reproduces the shape it was written for\n' >&2
++		return 1
++	}
++	v=$(mcp_cap_run "$fn")
++	[ "$v" = 'died|127' ] && return 0
++	printf '            the guard-less capture answered %s, so the ok above is the fixture agreeing\n' "$v" >&2
++	printf '            by accident and not the guard: the unguarded assignment is the shape that\n' >&2
++	printf '            killed the runner, and this control is the only thing that shows it still\n' >&2
++	printf '            would. Fix the mutation, not the leg.\n' >&2
++	return 1
++}
++proc_leg 'control: the capture cannot end the pass' \
++	'drop the ` || rc=$?` and the same fixture dies at 127 before any caller can answer' \
++	mcp_cap_ctl_leg
++
++mcp_cli_probe '{}'
++mcp_cli_open=$mcp_cli_probe_out
++mcp_cli_open_rc=$mcp_cli_probe_rc
+ mcp_cli_open_doc=$(printf '%s' "$mcp_cli_open" | mcp_cli_documents 2>/dev/null) || mcp_cli_open_doc=''
+ if [ "$mcp_cli_open_rc" != 0 ] || [ -z "$mcp_cli_open_doc" ]; then
+ 	printf '  SKIP  %-34s %s could not answer a private instance (rc=%s), so there is no CLI here\n' \
+@@ -18529,7 +18645,9 @@ elif ! printf '%s' "$mcp_cli_open_doc" | grep -q 'fence-probe'; then
+ 		'an open private instance reads the fixture'"'"'s declared MCP server' \
+ 		mcp_cli_pre_leg
+ else
+-	mcp_cli_fenced=$(mcp_cli_dump "$FACTORY_MCP_FENCE")
++	mcp_cli_probe "$FACTORY_MCP_FENCE"
++	mcp_cli_fenced=$mcp_cli_probe_out
++	mcp_cli_fenced_rc=$mcp_cli_probe_rc
+ 	mcp_cli_fenced_doc=$(printf '%s' "$mcp_cli_fenced" | mcp_cli_documents 2>/dev/null) || mcp_cli_fenced_doc=''
+ 
+ 	mcp_cli_open_pure_leg() {
+@@ -18546,7 +18664,8 @@ else
+ 
+ 	mcp_cli_fenced_leg() {
+ 		if [ -z "$mcp_cli_fenced_doc" ]; then
+-			printf '            the fenced dump is not JSON this file can decode (rc of the dump aside),\n' >&2
++			printf '            the fenced dump is not JSON this file can decode (the CLI exited %s),\n' \
++				"$mcp_cli_fenced_rc" >&2
+ 			printf '            so nothing below can say the policy reached the instance:\n' >&2
+ 			printf '%s\n' "$mcp_cli_fenced" | head -6 | sed 's/^/              /' >&2
+ 			return 1

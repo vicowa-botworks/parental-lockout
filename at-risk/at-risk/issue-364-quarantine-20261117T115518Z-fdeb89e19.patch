@@ -1,0 +1,463 @@
+diff --git a/factory/common.sh b/factory/common.sh
+index fac4813..4f8cf92 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -4811,3 +4811,43 @@ factory_notice_unit_quarantine() {
+ 	rm -f -- "$tmp"
+ 	return 0
+ }
++
++# factory_worktree_err <branch> -> a name for `factory_worktree`'s stderr, on stdout.
++#
++# The stream cannot be a pipe. `die` inside a command substitution dies the subshell, so the refusal
++# sentence reaches nowhere but the file the caller redirected into, and it has to be read AFTER the
++# substitution returns; `2>&1` on that substitution splices the sentence into the value assigned to
++# `$tree` and hands a later `git -C` a path with a period in it. So every caller of `factory_worktree`
++# holds a file, and #364 measured what happens when two of them hold it in two different places: the
++# tick's was `$FACTORY_RUN/worktree-stderr.$$`, inside the directory the pass sweeps by name, while
++# the conflict pass had a bare `mktemp` -- which is `$TMPDIR`, outside every sweep, with a name that
++# says nothing about what it is, on a filesystem a reboot wipes. A conflict pass killed between the
++# refusal and the read lost the only copy of the reason, and the journal printed the fallback sentence
++# over a block that had one.
++#
++# One helper is the fix rather than a second careful line, because the home is what was wrong and a
++# call site that invents its own temporary file can never be swept by a pattern it does not share.
++# The name keeps the PID, so two activations cannot write over each other, and gains the slug, so a
++# directory listing says which branch's tree could not be built: `worktree-stderr.<pid>.<branch>`.
++# The slug is the identical projection `factory_worktree` puts in the tree path (`/` becomes `-`), so
++# the stream and the tree it could not build are named one thing, and neither is stricter than the
++# other. That is enough for a filename because git itself is the gate on the ref: `check-ref-format
++# refs/heads/<name>` refuses a space and `~ ^ : ? * [ \` -- all eight measured -- and every control
++# character tried (tab, newline, carriage return, 0x01, DEL) -- while the punctuation it does allow,
++# `. - _ % # !`, is all safe between two slashes. A branch name therefore cannot aim this path
++# somewhere the sweep does not read, and a branch cannot carry a `/` in what arrives here anyway,
++# because the value has already been through `factory_slug`.
++#
++# The directory is NOT created here, and that is a decision, not an oversight. A function whose whole
++# job is to print a name should not be the thing that changes the filesystem: the harness already
++# makes the directory on the first `log_event` of any pass (`log_event` -> `factory_paths`, above),
++# and `run_action`, `factory_mirror_bytes` and the notice above all journal a refusal rather than
++# `mkdir`-ing past one. So a `$FACTORY_RUN` that cannot be written costs the operator the sentence the
++# arm that holds the name already writes -- `TICK-SKIPPED … common.sh gave no reason`, and
++# `CONFLICT-BLOCKED …` with an empty quote -- rather than a directory silently conjured at the one
++# call site that did not think to ask for one.
++factory_worktree_err() { # <branch>
++	local slug
++	slug=$(factory_slug "${1:-}")
++	printf '%s/worktree-stderr.%s.%s\n' "$FACTORY_RUN" "$$" "${slug:-no-branch}"
++}
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 66fa199..03e3312 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -945,7 +945,7 @@ factory_resolve_conflict() {
+ 	# the 600 s clock -- and the next four passes then logged `CONFLICT-SKIPPED attempted Ns ago` over
+ 	# the one line that explained why, turning a hard block into a wait.
+ 	local worktree_err
+-	worktree_err=$(mktemp)
++	worktree_err=$(factory_worktree_err "$branch") # the swept run directory, not $TMPDIR (#364)
+ 	if ! tree=$(factory_worktree "$branch" 2>"$worktree_err"); then
+ 		# `factory_worktree` refuses with `die`, and a `die` inside a command substitution dies the
+ 		# subshell: the status reaches here, the sentence does not reach the journal (measured 6 Nov --
+@@ -1062,9 +1062,9 @@ factory_tick() {
+ 	local class=$1 key=$2 detail=$3 branch=$4 issue=$5 ask=${6:-}
+ 	local unit tree log id_line werr
+ 	unit="$class:$(factory_slug "$key")"
+-	# `factory_worktree`'s stderr, in a file named for what it is while it is still only a stream. It
+-	# earns a verdict word only once something has read it and journaled one (#351).
+-	werr="$FACTORY_RUN/worktree-stderr.$$"
++	# `factory_worktree`'s stderr, from the helper both call sites share (#351, #364): the swept run
++	# directory, named for the unit -- `unclaimed` has no branch at this line, so fall back to its id.
++	werr=$(factory_worktree_err "${branch:-$class-$key}")
+ 
+ 	case "$class" in
+ 	unclaimed)
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 9fd8577..ffbcde7 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -21954,6 +21954,384 @@ wtc_count_leg 'and that sentence is the whole output' \
+ 	'a census that could not run prints no orphan and prune lines beside its failure' \
+ 	'WORKTREE-' 1 "$wtc_lines"
+ 
++# ==================== the stream has ONE home and ONE sweeper (#364)
++#
++# `factory_worktree`'s stderr is the only copy of a refusal's reason until something reads it into a
++# journal line, and #351 gave that copy a name and a cleaner. #364 is the half #351 did not look at:
++# the function has TWO call sites and they kept the stream in two different places. The tick's held it
++# at `$FACTORY_RUN/worktree-stderr.$$`, inside the directory the `-mmin +180` sweep reads
++# (`factory.sh:341`); the conflict pass at `factory_resolve_conflict` held it in `mktemp`, which is
++# `$TMPDIR` -- outside every sweep, with a name that says nothing about what it is, on a filesystem a
++# reboot wipes. A conflict pass killed between the refusal and the read lost the only copy of the
++# reason, and the journal printed `common.sh gave no reason` over a block that had had one.
++#
++# Nothing in this file had ever walked that second call site: `grep -c CONFLICTING` over
++# `factory/selftest.sh` answered 0 at 1c656b5, which is how two homes survived #351 unnoticed. So the
++# section plants the row that reaches it -- a pull request GitHub says it cannot merge -- and asks the
++# only question the ticket poses, of a pass that never gets to its delete.
++#
++# Measured before the fix, at 1c656b5, on the fixture called `c364-kill` below: the run directory held
++# NOTHING -- `ls worktree-*` in it printed no row -- while the 378-byte sentence `factory: branch
++# issue-902 is checked out in <tree>; bring it there, or remove that tree, before this supervisor can
++# use it` sat in `$TMPDIR/tmp.JjEsep96TA`: no name, no sweeper, no tie to a branch, on a filesystem a
++# reboot wipes. After the fix the same pass leaves one file, `worktree-stderr.<pid>.issue-902`, the
++# same 378 bytes, in the directory the sweep reads. Every count here is over the glob `worktree-*`,
++# for the reason #351 gave: a reader at 3 a.m. counts that glob and calls the number failed ticks.
++
++# The queue, for this section only: one open pull request that GitHub itself reports CONFLICTING, on
++# branch issue-902. That class is the row whose arm calls `factory_resolve_conflict`, and the branch
++# being checked out in a tree this supervisor does not own is what makes the call refuse -- the same
++# refusal #351's `marker-refused` box plants for the TICK. Both payloads are restored at the end:
++# `$proc_fix` is one directory shared by every box in this family, and a row planted here would be a
++# row the next reader's fixture answers.
++proc364_conflict_queue() {
++	jq -c . >"$proc_fix/pr-open.json" <<'PROC364Q'
++[{"number":902,"title":"the branch that will not merge","headRefName":"issue-902","isDraft":false,
++  "reviewDecision":"REVIEW_REQUIRED","mergeable":"CONFLICTING","mergeStateStatus":"DIRTY",
++  "updatedAt":"2026-11-17T00:00:00Z","headRefOid":"deadbeef00000000","statusCheckRollup":[]}]
++PROC364Q
++	# No issues, so the row under test is the ONLY row. The family's default queue carries two open
++	# issues, and a pass that ticked them would spend its journal on something else.
++	printf '[]\n' >"$proc_fix/issues.json"
++}
++
++# proc364_marker_one <which pass> -> exactly one worktree-* file, named after the branch. Count and
++# name are both the claim: a file with a coin-toss name is as unreadable at 3 a.m. as no file, and a
++# second one means this pass is not the only thing that wrote here.
++proc364_marker_one() {
++	local got count name
++	got=$(proc_markers)
++	count=$(printf '%s\n' "$got" | grep -c . || true)
++	[ "$count" = 1 ] || {
++		printf '            %s: the run directory holds %s worktree-* file(s), not the one this pass\n' "$1" "$count" >&2
++		printf '            opened. What it holds:\n' >&2
++		proc_markers_indented >&2
++		return 1
++	}
++	name=$got
++	case "$name" in
++	*'.issue-902') return 0 ;;
++	*) printf '            %s: the stream is named %s, which does not say which branch it refused.\n' "$1" "$name" >&2
++	printf '            A reader holding one file and a dead pass needs the branch out of the name.\n' >&2
++	return 1 ;;
++	esac
++}
++
++# The bytes are the reason, not a decoration of it: a file that exists and is empty is the same loss
++# as no file. `cut -c1-220` downstream is what says the sentence arrives on one line.
++proc364_marker_holds_the_reason() {
++	local f count
++	count=$(proc_markers | grep -c . || true)
++	[ "$count" = 1 ] || {
++		printf '            the run directory holds %s worktree-* file(s), so there is no single\n' "$count" >&2
++		printf '            stream to read the reason out of.\n' >&2
++		return 1
++	}
++	f="$proc_rundir/$(proc_markers)"
++	[ -f "$f" ] || {
++		printf '            %s is not a readable file, so there are no bytes to judge.\n' "$f" >&2
++		return 1
++	}
++	grep -qF -- 'checked out in' "$f" || {
++		printf '            %s holds %s byte(s) and not the refusal sentence, so the file the sweep\n' "$f" "$(wc -c <"$f")" >&2
++		printf '            will one day delete is not the reason the ticket is about:\n' >&2
++		sed 's/^/              /' "$f" | cut -c1-150 >&2
++		return 1
++	}
++	return 0
++}
++
++# proc364_hold_run <tag> -> the supervisor as a process, caught at its refusal.
++#
++# `proc_run` cannot be used. It wraps the pass in `timeout`, and a TERM aimed at `timeout` never
++# reaches the shell that is holding -- measured: `timeout --signal=TERM --kill-after=2 30 bash -c
++# 'trap "echo got-term; exit 9" TERM; sleep 20'` printed nothing and returned 143, so the handler
++# never ran and the child was never signalled. A killed tick has to be a killed SUPERVISOR, which
++# means a runner that starts the same command plainly and keeps its pid.
++#
++# The mutant names the stream file into `$proc364_hold` and then spins; this waits for that file,
++# TERMes the pid, and waits for the death. The hold file is the proof the pass reached its refusal --
++# a mutant that was never reached leaves nothing here, and every leg below would then be reading a
++# pass that ran shipped code.
++proc364_hold_run() {
++	local tag=$1 i
++	: >"$proc_log/supervisor.log"
++	proc_ticks=$proc_work/ticks-$tag.log
++	: >"$proc_ticks"
++	env PATH="$proc_bin:$PATH" \
++		PROC_FIXTURE="$proc_fix" PROC_GH_REC="$proc_rec" PROC_TICKS="$proc_ticks" \
++		PROC364_HOLD="$proc364_hold" \
++		FACTORY_DIR="$proc_dir" FACTORY_ROOT="$proc_repo" FACTORY_HARNESS="$proc_repo" \
++		FACTORY_REPO=example/repo FACTORY_REVIEWER=someoneelse \
++		FACTORY_OPENCODE=opencode FACTORY_AGENT=factory \
++		FACTORY_LOG="$proc_log" FACTORY_LEDGER="$proc_stash" FACTORY_RUN="$proc_rundir" \
++		FACTORY_TREES="$proc_trees" FACTORY_AT_RISK="$proc_risk" FACTORY_HALT="$proc_halt" \
++		FACTORY_BASE=main FACTORY_MAX_TICKS=4 FACTORY_BUDGET=120 \
++		FACTORY_TICK_TIMEOUT=30 FACTORY_FETCH_TIMEOUT=10 \
++		bash "$proc_dir/factory.sh" >"$proc_work/$tag.out" 2>&1 &
++	proc364_pid=$!
++	proc364_held=0
++	for i in $(seq 200); do
++		if [ -s "$proc364_hold" ]; then proc364_held=1; break; fi
++		sleep 0.05
++	done
++	kill -TERM "$proc364_pid" 2>/dev/null || true
++	wait "$proc364_pid" 2>/dev/null || true
++	cp -- "$proc_log/supervisor.log" "$proc_work/$tag.journal" 2>/dev/null || : >"$proc_work/$tag.journal"
++	proc_journal=$proc_work/$tag.journal
++	proc_out=$proc_work/$tag.out
++}
++
++# proc364_mutate_again <needle> <line> -> a SECOND mutation of the fixture's factory.sh.
++# `proc_mutate_last` rebuilds its output from `$HERE` on every call, so calling it twice would drop
++# the first mutant and report a control that never ran. This one edits the copy the pass actually
++# runs, and keeps the same refusals: exactly one hit, the line present afterwards, the file parsing.
++proc364_mutate_again() {
++	local needle=$1 line=$2 hits
++	hits=$(grep -cF -- "$needle" "$proc_dir/factory.sh" || true)
++	[ "$hits" = 1 ] || {
++		printf '            %s occurs %s time(s) in the mutant copy, so this second mutation would\n' "$needle" "$hits" >&2
++		printf '            not land where it is described: the control would run other code.\n' >&2
++		return 1
++	}
++	if ! PMUT2_NEEDLE=$needle PMUT2_LINE=$line awk '
++		{ if (index($0, ENVIRON["PMUT2_NEEDLE"])) print ENVIRON["PMUT2_LINE"]; else print }' \
++		"$proc_dir/factory.sh" >"$proc_dir/factory.sh.364"; then
++		printf '            the second mutant could not be written at all: a dead mutant is not a\n' >&2
++		printf '            guilty one, and this pass would have run shipped code.\n' >&2
++		return 1
++	fi
++	mv -- "$proc_dir/factory.sh.364" "$proc_dir/factory.sh"
++	grep -qF -- "$line" "$proc_dir/factory.sh" || {
++		printf '            the second mutant line is not in the copy, so the control ran shipped\n' >&2
++		printf '            code: %s\n' "$line" >&2
++		return 1
++	}
++	bash -n "$proc_dir/factory.sh" || {
++		printf '            the second mutant does not parse: the pass would die before it refused.\n' >&2
++		return 1
++	}
++	return 0
++}
++
++# ---------------------------------------------------------------- the finished refusal, shipped code
++#
++# The precondition for everything below: the conflict path is reachable from a planted queue and it
++# really reads the stream -- the journal line carries `checked out in`, words that exist only in that
++# file. Without this leg the kill box could be green because nothing ever ran.
++proc_new c364-plain
++proc364_conflict_queue
++git -C "$proc_repo" worktree add -q -b issue-902 "$proc_work/c364-plain-elsewhere" origin/main || true
++proc_run c364-plain-1
++proc364_a_j=$proc_journal
++
++proc364_a_refused_by_name() {
++	local line
++	line=$(proc_journal_line "$proc364_a_j" 'CONFLICT-BLOCKED pr:902')
++	[ -n "$line" ] || {
++		printf '            the pass never journalled a refusal for pr:902, so it never reached the\n' >&2
++		printf '            second call site and every leg in this section is reading an empty box.\n' >&2
++		printf '            Its journal:\n' >&2
++		sed 's/^/              /' "$proc364_a_j" | cut -c1-150 >&2
++		return 1
++	}
++	case "$line" in
++	*'checked out in'*) return 0 ;;
++	*) printf '            the refusal did not carry the sentence the stream held, so the file was\n' >&2
++	printf '            deleted before it was read, or never read:\n              %s\n' "$line" >&2
++	return 1 ;;
++	esac
++}
++
++proc364_a_no_markers() {
++	local got count
++	got=$(proc_markers)
++	count=$(printf '%s\n' "$got" | grep -c . || true)
++	[ -z "$got" ] || {
++		printf '            a conflict pass refused its tree left %s file(s) behind, each named\n' "$count" >&2
++		printf '            after a verdict it did not earn. The run directory holds:\n' >&2
++		proc_markers_indented >&2
++		return 1
++	}
++	return 0
++}
++
++proc_leg 'the second call site ran' 'a CONFLICT-BLOCKED line for pr:902 carries the stream'"'"'s own sentence' \
++	proc364_a_refused_by_name
++proc_leg 'it cleans up too' 'a deferred conflict pass leaves no worktree-* file in the run directory' \
++	proc364_a_no_markers
++
++# ------------------------------------------------------------- the refusal this section is about: a kill
++#
++# A TERM between the refusal and the delete. The mutant replaces the one line that journals the reason
++# with a hold that first names the stream file, so the box is a pass that HAS a reason, has not said
++# it, and will never reach its delete -- the state a killed tick is left in. Nothing is journalled, so
++# the file is the only copy: the two legs under it cannot pass by reading the journal.
++proc_new c364-kill
++proc364_conflict_queue
++git -C "$proc_repo" worktree add -q -b issue-902 "$proc_work/c364-kill-elsewhere" origin/main || true
++proc364_hold=$proc_work/c364-kill.hold
++rm -f -- "$proc364_hold" "$proc364_hold.go"
++PROC_MUT_LINE='	: "${PROC364_HOLD:?}"; printf "%s\n" "$worktree_err" >"$PROC364_HOLD"; while [ ! -e "$PROC364_HOLD.go" ]; do sleep 0.05; done # MUTANT-364 the journal line lands after the hold' \
++	proc_mutate_last '<"$worktree_err" | cut -c1-220' || proc364_kill_planted=0
++proc364_hold_run c364-kill-1
++proc364_b_j=$proc_journal
++
++proc364_b_caught() {
++	[ "${proc364_kill_planted:-1}" != 0 ] || {
++		printf '            the hold could not be planted at the refusal, so this box ran shipped\n' >&2
++		printf '            code: whatever it reports, it never held a reason it had not said.\n' >&2
++		return 1
++	}
++	[ "${proc364_held:-0}" = 1 ] || {
++		printf '            the pass was never caught at its refusal (no hold file after 10 s), so\n' >&2
++		printf '            nothing below is a verdict on a killed pass. Its journal:\n' >&2
++		sed 's/^/              /' "$proc364_b_j" | cut -c1-150 >&2
++		return 1
++	}
++	if grep -qF -- 'checked out in' "$proc364_b_j"; then
++		printf '            the journal already carries the reason, so the pass got past the hold:\n' >&2
++		printf '            the file below would then be the shipped path'"'"'s, not a killed pass'"'"'s.\n' >&2
++		return 1
++	fi
++	return 0
++}
++
++proc_leg 'the kill is caught at the refusal' 'nothing was journalled, so the stream is the only copy of the reason' \
++	proc364_b_caught
++proc_leg 'the killed tick leaves its reason' 'exactly one worktree-* file stands, named after the branch it could not build' \
++	proc364_marker_one 'the killed conflict pass'
++proc_leg 'and the bytes are the refusal' 'that file says `checked out in`, so there is a reason to read and a sweep to spare it for' \
++	proc364_marker_holds_the_reason
++
++# ------------------------------------------------------------------- the two controls
++#
++# Control one blinds the success-path delete on the CONFLICT path. `proc_mutate_last` takes the LAST
++# `rm -f -- "$worktree_err"`, which is the arm reached when the tree was BUILT; the earlier one is the
++# refusal arm. So this box builds the tree: with no other worktree holding the branch the call
++# succeeds and the pass falls on the base read, one line later. If the leg under it still goes green
++# with that delete gone, it was never counting this file.
++#
++# Measured at 1c656b5 this control is RED, and the reason is the ticket, not the control: with the
++# home in `$TMPDIR` the file a blinded delete leaves is not in the directory this count reads, so
++# pre-fix code leaks the stream twice over -- once on the kill, once on the success -- and the
++# operator's glob sees neither.
++proc_new c364-ctl-delete
++proc364_conflict_queue
++PROC_MUT_LINE='	: # MUTANT-364 the conflict path'"'"'s success delete is gone' \
++	proc_mutate_last 'rm -f -- "$worktree_err"' || proc364_ctl_delete_planted=0
++proc_run c364-ctl-delete-1
++proc364_c_j=$proc_journal
++
++proc364_c_got_its_tree() {
++	local line
++	[ "${proc364_ctl_delete_planted:-1}" != 0 ] || {
++		printf '            the delete could not be planted, so this control ran shipped code and\n' >&2
++		printf '            its silence proves nothing about the line it was meant to remove.\n' >&2
++		return 1
++	}
++	if grep -qF -- 'checked out in' "$proc364_c_j"; then
++		printf '            the tree was refused, not built: the refusal arm deletes the stream at a\n' >&2
++		printf '            line this control did not touch, so any marker would be that file.\n' >&2
++		return 1
++	fi
++	line=$(proc_journal_line "$proc364_c_j" 'CONFLICT-BLOCKED pr:902')
++	case "$line" in
++	*'base branch could not be read'*) return 0 ;;
++	*) printf '            the pass did not reach the line after the worktree call, so the delete\n' >&2
++	printf '            under test never ran and the count below measures nothing. Its journal:\n' >&2
++	sed 's/^/              /' "$proc364_c_j" | cut -c1-150 >&2
++	return 1 ;;
++	esac
++}
++
++proc_leg 'the control built its tree' 'the pass is stopped by the base read, one line past the delete it no longer has' \
++	proc364_c_got_its_tree
++proc_leg 'the delete is what cleaned it' 'blinding the success-path rm leaves exactly one worktree-* file standing' \
++	proc364_marker_one 'the conflict pass with its delete removed'
++
++# Control two puts the home back the way #364 found it -- `mktemp` -- and kills the pass: two
++# mutations, the hold and the home, both planted or the box says so. All three legs are green here
++# because the mutant really does move the home back, and that is the point: it is the control that
++# makes the kill box above a verdict on the HOME rather than a verdict on the fixture. Take the fix out
++# of the code and this is what an operator gets -- a reason in a file no sweep names, in a pass that
++# was killed with something to say. At 1c656b5 the second needle (`factory_worktree_err`) is not in the
++# file at all, so the first leg there refuses to call the box's two green legs evidence: the pass did
++# run `mktemp`, because that was the shipped code, and a control cannot claim it planted what it could
++# not find.
++proc_new c364-ctl-home
++proc364_conflict_queue
++git -C "$proc_repo" worktree add -q -b issue-902 "$proc_work/c364-ctl-home-elsewhere" origin/main || true
++proc364_hold=$proc_work/c364-ctl-home.hold
++rm -f -- "$proc364_hold" "$proc364_hold.go"
++PROC_MUT_LINE='	: "${PROC364_HOLD:?}"; printf "%s\n" "$worktree_err" >"$PROC364_HOLD"; while [ ! -e "$PROC364_HOLD.go" ]; do sleep 0.05; done # MUTANT-364 the journal line lands after the hold' \
++	proc_mutate_last '<"$worktree_err" | cut -c1-220' || proc364_ctl_home_planted=0
++proc364_mutate_again 'worktree_err=$(factory_worktree_err "$branch")' '	worktree_err=$(mktemp)' || proc364_ctl_home_planted=0
++proc364_hold_run c364-ctl-home-1
++
++proc364_ctl_home_planted() {
++	[ "${proc364_ctl_home_planted:-1}" != 0 ] || {
++		printf '            one of the two mutants could not be planted, so this control ran other\n' >&2
++		printf '            code than the home it reports moving.\n' >&2
++		return 1
++	}
++	[ "${proc364_held:-0}" = 1 ] || {
++		printf '            the pass was never caught at its refusal, so it is not a killed pass.\n' >&2
++		return 1
++	}
++	return 0
++}
++
++proc364_ctl_home_swept_nothing() {
++	local got
++	got=$(proc_markers)
++	[ -z "$got" ] || {
++		printf '            with the stream moved out of $FACTORY_RUN the run directory still holds\n' >&2
++		printf '            files, so this control did not move the home it says it moved:\n' >&2
++		proc_markers_indented >&2
++		return 1
++	}
++	return 0
++}
++
++proc364_ctl_home_is_outside() {
++	local f dir
++	f=$(cat -- "$proc364_hold" 2>/dev/null)
++	[ -n "$f" ] && [ -f "$f" ] || {
++		printf '            the stream path the pass named at its hold (%s) is not a file, so the\n' "${f:-nothing}" >&2
++		printf '            reason is gone and this control cannot say where it went.\n' >&2
++		return 1
++	}
++	grep -qF -- 'checked out in' "$f" || {
++		printf '            the held stream (%s) does not hold the refusal, so the mechanism this\n' "$f" >&2
++		printf '            control reports is not the mechanism that ran.\n' >&2
++		return 1
++	}
++	dir=${f%/*}
++	[ "$dir" != "$proc_rundir" ] || {
++		printf '            the held stream is INSIDE the run directory (%s), so the mktemp mutant\n' "$dir" >&2
++		printf '            redirected nothing: this box is not the pre-#364 shape.\n' >&2
++		return 1
++	}
++	return 0
++}
++
++proc_leg 'both mutants stand' 'the home control reached its refusal with the stream pointed at mktemp' \
++	proc364_ctl_home_planted
++proc_leg 'the wrong home is invisible' 'the killed pass leaves NOTHING in the directory the sweep reads' \
++	proc364_ctl_home_swept_nothing
++proc_leg 'and the reason is unreachable' 'the mktemp file still holds it, outside $FACTORY_RUN, named by nothing but its own coin toss' \
++	proc364_ctl_home_is_outside
++
++# The queue is the family's again. `$proc_fix` outlives this section only as data, but the shipped
++# legs above ran against the default payloads and nothing here should be able to rewrite what a later
++# reader's fixture answers.
++printf '[]\n' >"$proc_fix/pr-open.json"
++jq -c . >"$proc_fix/issues.json" <<'PROC364R'
++[{"number":900,"title":"unit A: the tree a dead tick left dirty","updatedAt":"2026-11-10T00:00:00Z"},
++ {"number":901,"title":"unit B: the clean unit behind it","updatedAt":"2026-11-10T00:00:01Z"}]
++PROC364R
++
+ # The tally names the world it was counted in, because it is not one number everywhere. H-0045
+ # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
+ # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

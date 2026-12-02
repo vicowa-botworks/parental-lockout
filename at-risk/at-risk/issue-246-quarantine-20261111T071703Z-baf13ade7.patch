@@ -1,0 +1,985 @@
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index a52e582..2990a54 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -3917,6 +3917,89 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   die with the session -- the eighth collision re-derives them unless someone lands them, which is
+   `H-0101`'s and `H-0111`'s residue, repeated a third time.
+ 
++## H-0113 · The halted pass reprints the stored sentence as news: the journal's `HALTED` line now names its own age, from one composer three readers share
++
++- Id: this opened as `H-0054` on this branch -- `90c537b` is a checkpoint that names it -- taken
++  before `#248` and `#228` had reached this checkout. `H-0054` is published on `main` as *Forty-five
++  legs exec'd the shipped classifier through a preflight check for a binary the gate does not
++  install*, and a merged entry's id never moves, so the number yielded: the allocator, re-run after
++  the merge of `origin/main` (`d735667`, 175 commits ahead of this branch's base) and again before
++  this commit, answers `H-0113`. The half the earlier tick wrote is inside this decision, not in an
++  entry of its own -- it died with none -- and its helper is retired below rather than shipped.
++- Question: #237 filed two defects. Its item 1 -- the conflict-path halt `:339` names its tree but
++  not its resume step, while the tick halt `:490` carries one -- was answered on `main` by a change
++  that postdates the ticket: H-0044 unified both writers into `factory_tree_halt`, whose sentence now
++  ends ``then `rm $FACTORY_HALT` to resume`` for BOTH verbs (measured on this branch: driving each
++  verb writes the same marker, and both marker texts contain the resume clause). Its item 2 landed
++  half: #248 added `factory_file_age`, `factory_age_human` and `factory_verdict`, so `--status` can be
++  asked how long the queue has been stopped -- but the line the outage was actually read from,
++  `log_event "HALTED $(factory_halt_reason)"` at `factory/factory.sh:177`, still prints the stored
++  sentence with no age. Measured here before touching anything: one marker with an 8-hour-old mtime,
++  three shipped passes at 03:37:54Z, 03:37:57Z and 03:37:59Z, three `HALTED` lines byte-identical once
++  their own stamps are stripped, and `--status` answering `HALTED 8h00m --` on one line against
++  `marker written 2026-11-10T19:37:54Z, 28807s ago` on the next -- two formats for one fact, and the
++  journal with neither. So: does the halted pass date its own cause, and where does the age come from
++  -- a new helper, or the ones #248 left behind?
++- Options: the journal line prints the marker's age through one composer all three readers share,
++  speaking it in `factory_age_human`'s unit with the marker staying sticky | the halted path re-probes
++  the named tree and self-clears the marker when it reads clean | ship the draft's own
++  `factory_halt_age`, its own `stat`/`date` pair and its absolute-UTC format and all | leave the
++  journal alone, because #248's verdict now answers the age
++- Chose: the journal line prints the marker's age through one composer all three readers share,
++  speaking it in `factory_age_human`'s unit with the marker staying sticky
++- Why: the ticket itself called the re-probe worth deciding, and the measurement decides it against.
++  Asking the tree again starts with `git update-index --refresh`, which is measured (the comment above
++  `factory_tree_dirt`) to rewrite `.git/index`'s stat entries -- so a pass that refuses to touch a
++  tree it does not own would write into it on the way out. The four reads that do not write are no
++  better: their false-clean direction is what the `naive:` column in `factory/selftest.sh` exists to
++  record, and a report-only verdict assembled from them would tell a person to `rm factory/HALT` over
++  work it cannot see. A verdict that also self-cleared would resume the queue, unattended, over a
++  state the supervisor had just declared somebody else's -- tie-break 3, refuse rather than proceed,
++  and the reason the marker stays sticky while the line stops pretending to be new. The draft versus
++  main's helpers is tie-break 6 settled by the merged tree itself, with one correction the first
++  version of this commit got wrong and a probe caught: what had to be shared with #248 is the SPOKEN
++  unit, `factory_age_human`, and shipping the draft alongside would have printed `written
++  2026-11-10T19:37:54Z, 28807s ago` beside `HALTED 8h00m` in one `--status` output -- the drift H-0044
++  gives the halt one writer to prevent. Reusing `factory_file_age` for the arithmetic, though, is
++  wrong twice over and measured so. It clamps: its answer is `$((now > m ? now - m : 0))`, so a marker
++  whose time is ahead of this clock -- an NTP correction after a suspend, a VM restored to a snapshot,
++  a marker copied back with a future stamp -- comes back `0`, and the line says `cause recorded 0s
++  ago`, which is exactly what a detection three seconds old says; measured on this branch with a
++  marker planted 7200s ahead, printing the same sentence as the fresh one. And when `stat` fails it
++  answers 999999999, which `factory_age_human` spells `never`, dating the cause before the machine.
++  Both are the wrong-as-its-own-opposite class #237 is filed against, so the composer holds one `stat`
++  and one `date`, refuses both readings in words, and still says the age in `factory_age_human`'s
++  unit. Leaving the journal alone loses on where a stall is actually read from: `factory_verdict` is a
++  command a person has to think to type, and #248 exists precisely because nobody typed it while 115
++  `HALTED` lines went by -- the journal is the artifact the outage was diagnosed from and the only one
++  that keeps being written. Tie-break 4 kept it to three files; tie-break 5 kept it reversible as one
++  commit.
++- What this costs, stated rather than glossed. (1) The draft's absolute instant is gone: the line says
++  `cause recorded 8h00m ago`, not `written 2026-11-10T19:37:54Z`, and `stat -c %Y factory/HALT` is
++  where the instant still lives. (2) `factory_age_human` truncates to the minute above an hour, so two
++  activations inside the same minute print the same age for an hours-old cause -- measured here with
++  activations 3 seconds apart on an 8-hour marker, all three reading `8h00m`. The journal's own stamp
++  separates those lines, the shipped cadence between activations is minutes, and what #237 asked for
++  was never a clock reading to the second. (3) The composer carries its own `stat`/`date` pair, which
++  is the thing reusing #248's primitive was meant to avoid; what it does not duplicate is the
++  formatting, which is the drift that mattered. (4) The guard allows `factory_notice_halt` to hold the
++  bare sentence, because the notice is written once at the moment of detection into the unit's issue
++  and an age there would always read `0s`; if a later change re-sends a notice on a fresh activation,
++  that allowance is the hole, and the reason is in the scan's comment as well as here. (5) The scan
++  skips `factory/selftest.sh`, because the probe carries the shape it refuses in its own planted
++  controls -- so a regression written inside the probe is not flagged, which is why every control is
++  planted outside the root it scans. (6) Item 1 is delivered by someone else's change and measured
++  only as a property of the shipped writer, not by a new test: `factory/selftest.sh` already asserts
++  both verbs write the marker (`the journal line is not the tick's`, `the conflict pass journaled the
++  tick's verb`), and nothing here pins the words `to resume` inside the marker text.
++- Checkpoint: fffdf8bcd224bdaff5f96d961d5ea3d0acc9b847
++- Effect: `factory/common.sh` (`factory_halt_report` is the composer, one `stat` and one
++  `factory_age_human`; `factory_verdict`'s HALTED arm calls it; the draft's `factory_halt_age` and its
++  absolute-UTC format are retired), `factory/factory.sh` (the top-of-pass `HALTED` line),
++  `factory/selftest.sh` (the age, the not-re-probed clause, the quoted sentence, the unreadable-time
++  arm and the ahead-of-the-clock arm with their controls, the one-line-three-readers equality leg,
++  `ageless_halt_prints` with its three controls, and an assertion in `proc_halt_freezes` that the
++  second activation's line dates a marker that leg aged by hand), `factory/DECISIONS.md`
+ 
+ ## H-0114 · The log collides an eighth time and the two sides interleave -- each has an entry on both sides of the other's -- so the splice is a sort, not a concat
+ 
+@@ -4057,6 +4140,134 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `gh pr view 278` answers afterwards is the API's verdict and belongs in the pull-request body beside the
+   push, not in this record written before it; if it reads `REVIEW_REQUIRED` again, asking is
+   `factory_request_review`'s act on the next activation, not a tick's.
++
++## H-0115 · #237's "the two halt writers cannot differ in what the operator is left holding" is true of the source and pinned by nothing, because the suite deleted the conflict pass's marker unread -- so the drift is planted behaviourally and every leg that drives both verbs now compares the pair
++
++- Question: `#237` (opened `2026-11-08T15:11:54Z`, `unclaimed`, head branch `issue-237` sitting six
++  commits ahead of `origin/main` and with no pull request -- the `branch_without_pr` case `AGENTS.md`
++  names) files one hazard with two halves, measured on 8 Nov: `factory/factory.sh:490` wrote a halt
++  marker ending in the resume step while `:339`, the conflict path, wrote
++  `a working tree was found dirty and the supervisor will not touch it: $tree` and stopped -- tree, and
++  no `rm factory/HALT` -- and the queue then sat eleven hours on that sentence while its `HALTED` line
++  repeated byte-identically at 14:09:09, 14:20:09, 14:31:01 and 14:42:09Z for a cause that had been
++  cleared at ~14:35Z. It asks for (1) the same resume clause in both writers, "so the two halt writers
++  cannot differ in what the operator is left holding", and (2) a decision between re-probing the named
++  tree and self-clearing, or keeping the marker sticky and printing its age. Half (2) is decided and
++  committed on this branch -- `98fa4be` "fix(factory): the halted pass dates its own cause", entered as
++  `H-0113` at checkpoint `fffdf8b`, `2026-11-10T22:47:13` local, three days after the ticket, with an
++  earlier attempt parked in `698d31c` ("wip(factory): the halt line carries its age -- unfinished, no
++  decision entry yet") behind the checkpoint that opened as `H-0054`, `90c537b`. Half (1) has been true
++  of the shipped code since `H-0044` factored both writers into one guard: `origin/main` builds the
++  marker in a single `printf` (`git show origin/main:factory/common.sh`, line 1298, ending
++  ``then `rm $FACTORY_HALT` to resume``) and that entry says in as many words that the conflict sentence
++  "loses 'and the supervisor will not touch it'". So what is left to deliver: write the wording again to
++  satisfy the ticket's letter, ship the test that makes the property the ticket states actually held,
++  ship nothing, or rebuild the halt path so a writer cannot drift?
++- Options: write the conflict verb its own halt sentence and correct its wording | assert the pair inside
++  `expect_halt` and add no fixture of its own | a named leg that plants each kind of marker disagreement
++  and runs the comparison, with the comparison also moved into `expect_halt` | nothing -- the wording is
++  fixed and the age is committed | rebuild the halt path so one writer cannot drift from another
++- Chose: a named leg that plants each kind of marker disagreement and runs the comparison, with the
++  comparison also moved into `expect_halt`
++- Why: because the property #237 states is about what the operator is *handed*, and the suite drove both
++  verbs and read the tick's marker only -- the old line 380 did `rm -f -- "$FACTORY_HALT"` on the
++  conflict pass's file without reading it, on this file's own comment that the guard is one `printf` so
++  reading it twice "would buy a leg that can only fail twice". That premise is a statement about one
++  revision's source and the conclusion is a suite that stays green while the merge path hands out a
++  different instruction, which is the state the ticket was filed for and which `H-0044` describes in the
++  past tense ("the conflict pass wrote a HALT file with neither the UNKNOWN-versus-DIRTY distinction nor
++  the matching action"). `H-0113` is the nearest miss worth naming: it measured this very thing --
++  "measured on this branch: driving each verb writes the same marker, and both marker texts contain the
++  resume clause" -- and kept the sentence in prose, not a leg, so the next reader has to trust that a
++  three-day-old ad-hoc drive still describes the file. This is the leg that measurement should have left
++  behind. The plant has to be behavioural rather than a source mutation: a mutation to the
++  shared `printf` changes BOTH verbs at once, so the tick's read fires first and the conflict read -- the
++  one the ticket is about -- is never distinguished. What the others lose. Writing the wording: a
++  tree-wide grep for `>"$FACTORY_HALT"` returns `factory/common.sh:1365-1366` and test plants, one
++  `printf` for both verbs, so there is no second sentence to correct and the commit would rewrite
++  something already correct while claiming the find. Asserting the pair with no fixture of its own:
++  nothing would show the comparison can report a disagreement, and a check added to close a gap no check
++  could see, with nothing to show it sees, is the same object as the check that was missing -- the rule
++  `H-0049` wrote when it built the refusal arms "rather than finding" them, because no state on disk
++  isolates one arm either. Nothing at all: it leaves the property unprotected on the exact path that
++  stalled the queue for eleven hours, and `$FACTORY_HALT` stops every unit in the pass. Rebuilding the
++  path: `H-0044` already rebuilt it, and a second writer is the only thing the drift needs.
++- Checkpoint: f5a69fd
++- Effect: `factory/selftest.sh` only. `halt_pair_problems` is the comparison, four arms: a marker present
++  on one path only, either way round; different bytes; equal bytes on unequal line counts. `expect_halt`
++  reads the conflict pass's marker before deleting it and runs the comparison, so all twenty of its legs
++  -- every one of which calls both verbs -- consult it, and its `h2` is now asserted empty, which is new:
++  a conflict pass that halted the queue with an exit code and wrote no file used to pass the PROCEED legs.
++  `halt_markers_agree` is the named leg: it drives the shipped guard on both verbs over one planted tree,
++  requires the two markers to be the same bytes and one line each, refuses the identical-and-absent case
++  (a command substitution hid the plant in a subshell -- measured, the row reporting "nothing to compare"
++  for a run that had written both markers), then plants three disagreements and requires each to be named
++  by its own arm; and it pins textually, with a stripped-copy control, that `expect_halt` calls the
++  comparison at all. Measured on this tree in this order: baseline at `6412ff9` -- `446 passed, 0 failed`;
++  after the change -- `447 passed, 0 failed`, zero `FAIL` rows; mutation A, the
++  `pair=$(halt_pair_problems …)` call replaced by `pair=""` -- `447 passed, 1 failed`, the failure being
++  the wiring row: `expect_halt never calls it, so the twenty legs above that drive both verbs still read
++  the tick's marker only`; mutation B, four lines planted in the shipped `factory_tree_halt` rewriting the
++  marker on the `CONFLICT-HALTED` path with the ticket's own resume-less sentence -- `411 passed, 37
++  failed`, every one of the 37 naming `the two halts leave the operator different markers` and printing
++  both sentences; `factory/common.sh` restored from a copy afterwards, `git diff -- factory/common.sh`
++  empty. `./scripts/check-shell.sh` -- shellcheck 0.10.0 over 28 scripts, exit 0. `python3
++  scripts/check-decisions.py` -- 151 entries, exit 0. Nothing here addresses half (2), because `98fa4be`
++  addresses it; its three arms were re-run through the shipped function on this tree rather than taken on
++  faith -- `factory_halt_report` over a marker stamped `touch -d "@$(( $(date -u +%s) - 7500 ))"` prints
++  `cause recorded 2h05m ago, and not re-probed since: …`, one stamped 5400s ahead prints
++  `cause recorded 1h30m ahead of this clock, so its age is unknown`, and a marker removed between
++  `factory_halted()` and the read prints `at a time that could not be read`.
++- **What lost, and what is not established.** (a) The plants are behavioural: they pin the comparison and
++  the wiring, and claim nothing about git or the guard drifting this way on their own -- the shipped-state
++  row and mutation B are the evidence about the shipped state. (b) The `nonewline` plant is the only
++  reachable state in which the two sentences are the same WORDS and the files are not, because a sentence
++  split across two lines also changes the `tr`-joined string and lands in the bytes arm; that is why the
++  count arm is kept with a plant that reaches it rather than dropped as dead. (c) Mutation B is not a
++  commit and cannot be re-run from the tree -- four lines planted, measured, restored -- so the recipe is
++  in the pull-request body for whoever wants the number again. (d) The per-verb journal line still
++  carries no resume clause (`log_event "$verb $unit $tree has uncommitted work (…); refusing to merge
++  into it`): the marker and the top-of-pass `HALTED` line both do, and a log line is not the instruction.
++  (e) No leg drives `factory_tree_stop` with `CONFLICT-HALTED`: the grep answer is one call site,
++  `factory/factory.sh:507`, and every `expect_quarantine` leg passes `TICK-HALTED`, so the conflict
++  path's quarantine-and-streak behaviour is unproven at that level even though the marker both verbs
++  leave is now proven and the call-site shape is pinned by `halt_call_sites_in`. That is the follow-up
++  this ticket's boundary exposed and it is NOT fixed here. (f) Half (2) is committed and **unmerged**, and
++  that is the finding worth having: `git show origin/main:factory/common.sh | grep -c 'not re-probed
++  since'` is 0, as is the same grep over `origin/main:factory/selftest.sh`, so every supervisor running
++  from `origin/main` still prints the ageless line. A later instance of exactly the filed shape is on
++  disk: nine `HALTED` lines `2026-11-10T12:07:09Z` through `13:38:09Z` in
++  `wt/factory-harness/factory/log/supervisor.log` -- nine distinct timestamps,
++  `cut -d' ' -f3- | sort -u | wc -l` = one distinct message, ninety-one minutes, tree `wt/issue-248` --
++  written by a supervisor running out of `wt/factory-harness` at `a97ef21`, a tree that cannot contain
++  `98fa4be`. The main checkout's journal runs to `2026-11-10T23:51` local with no HALT-family line in it,
++  so the live supervisor moved and neither tree has the fix. The eleven hours can therefore recur until
++  this branch merges; whether the timer points at the behind tree is not this ticket and nobody should
++  read this as settled. (g) Half (2)'s other branch -- re-probe the tree and self-clear -- was decided
++  against in `H-0113`, not here, and re-arguing it is not this entry's to do. (h) `docs/factory.md` quotes
++  neither halt sentence, so no doc had to change; `will not touch it` appears nowhere in the shipped tree
++  outside the new plant. (i) There is no live halted queue to observe, so half (2)'s verdict rests on
++  reading and running the shipped function, not on a fresh stall.
++- Correction (2026-11-11, the day after this was committed at `b080260`): two counts in the entry above are
++  wrong, and the failure is the one `H-0104` named -- "a fifth entry that copies an old count without
++  re-running repeats this exactly", with the twist that this count was never old because it was never
++  counted. The Effect says `all twenty of its legs` and quotes the wiring row as `the twenty legs above
++  that drive both verbs`. Measured on this tree instead: `expect_halt` has NINETEEN call sites
++  (`grep -cE "^\s*expect_halt " factory/selftest.sh`) and runs FORTY-ONE legs per pass -- 35 `HALT` and 6
++  `PROCEED`, counted off the run's own rows with `grep -cE "^  (ok|FAIL) .*halt:"` -- because the calls sit
++  in loops over two trees. Mutation B's 37 failures are therefore those 35 halt legs plus the named leg
++  plus its control row, which the entry asserted as "the 37 name X" without saying what the 37 are. The
++  FAIL message is corrected in this commit and no longer carries a count at all (`every leg above that
++  drives both verbs still reads the tick's marker only`), because the number belongs to the tree and the
++  message outlives it. Mutation A re-run after the wording change: `447 passed, 1 failed`, one row,
++  the wiring row, printing the corrected sentence. The baseline either side of it is unchanged at
++  `447 passed, 0 failed`, and `make verify` on `b080260` printed `verify: OK` with exit 0 before any of
++  this was touched. The two sentences above are left as written so the record shows what was asserted;
++  this line is the record of what it measures.
++- Roll back: `git revert <this commit>` -- the change is additive to `factory/selftest.sh`, and reverting
++  it removes the named leg, the comparison and the `h2`/`hl2` reads, restoring `expect_halt` to the shape
++  that deleted the conflict pass's marker unread.
++
+ ## H-0118 · The reaping read is the unit's own journal, not `Result=`, because `Result=` is wrong on the polarity that matters
+ 
+ - Question: `#246` shipped two deadlines in #254 and left the second half open -- the ticket says
+@@ -4201,3 +4412,83 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   this head until the log leg stops failing -- and it does not answer #283's own disclosed gap, the
+   missing selftest legs for the four `factory_reap_*` functions. Nothing here merges or publishes:
+   merging is the supervisor's.
++
++## H-0120 · A conflicted pull request reports no checks at all, so the ninth log collision is fixed by merging, not by waiting
++
++- Question: twelve minutes after `1b7a660` was pushed, `gh pr checks 283` still answered `no checks
++  reported on the 'issue-246'` and `gh run list --branch issue-246 --limit 1` still named the PREVIOUS
++  head's run (`42972074198`, created 06:23:23Z) -- while `gh run list --limit 3` showed `main`'s own push
++  run (`42973648446`, created 06:36:43Z) complete successfully in the same window, so the runner pool was
++  alive and the event was the problem, not the queue. The read that explains it: `gh pr view 283 --json
++  mergeable,mergeStateStatus,potentialMergeCommit` answers `CONFLICTING` / `DIRTY` / `null` -- GitHub has
++  no merge ref, and a `pull_request` job runs on that ref, so no run exists to be green. `#281` merged at
++  06:36:43Z and brought `factory_halt_report` and `H-0115` onto `main`, and `git merge-tree --write-tree
++  --name-only origin/main HEAD` (run before anything was touched) answers `CONFLICT (content)` in
++  `factory/DECISIONS.md` and `factory/common.sh`. So the question is what makes #283 visible to the
++  supervisor again: its merge ref has to exist, and this branch's log is the thing standing in the way.
++
++- Options: merge `origin/main` into `issue-246` and resolve the two conflicts here, the way every previous collision was resolved | rebase onto `origin/main` so the branch lands clean without a merge commit | leave it `DIRTY` and report -- the conflict is `main`'s doing, not this branch's | re-cut the branch from `main` and move the four commits, so the log never had to be spliced | wait for a human, on the ground that a conflict is a judgement
++
++- Chose: merge `origin/main` into `issue-246` and resolve the two conflicts here, the way every previous
++  collision was resolved
++- Why: rebase is refused by the remote before it is refused by rule -- `git push -u origin HEAD:issue-246`
++  put `1b7a660` on `origin/issue-246` at 06:43Z, so a rewrite needs `--force`, which `.opencode/opencode.jsonc`
++  denies and `AGENTS.md` forbids on an in-flight branch; a merge is undone by `git revert -m 1`
++  (tie-break 5), a rewrite held in no remote is undone from a log entry alone. Reporting instead of merging
++  is the failure mode this repository has already priced: `AGENTS.md` names a branch whose work is
++  invisible to every queue that reads it as work paid for and lost, and a `DIRTY` pull request is the same
++  invisibility one layer up -- `AGENTS.md` makes the supervisor's condition a conjunction of what the API
++  still reports at the moment of the merge, "approved, mergeable, clean and green", and an absent check is
++  not green while `DIRTY` fails the conjunction a second time on its own, so waiting does not eventually
++  succeed, it never starts. `main` is not the side
++  that can move: `1fedb2e` is merged history and `allow_squash_merge=false` makes rewriting it impossible
++  rather than rude. Re-cutting from `main` would delete the two published ids `H-0118` and `H-0119` that
++  `gh pr view 283 --json body` already cites, the cost `H-0105` paid a renumbering to avoid. A conflict is
++  not one of the four classes reserved to a human (`AGENTS.md`: a dependency, security or tamper semantics,
++  publishing, deleting data), and this one is the ninth of its kind -- `H-0107` fifth, `H-0110` fifth
++  again, `H-0111` sixth, `H-0112` seventh, `H-0114` eighth -- each resolved by the same splice. Tie-break
++  4 does not apply: two files conflicted, and the log half is mechanical. Rollback is
++  `git revert -m 1 <this commit>`, which puts the branch back at `1b7a660` with the same two conflicts
++  still ahead of it.
++- Checkpoint: f44acaabb3cd46b874b447b9ab8b12d867b38310
++- Effect: the merge of `origin/main` (`1fedb2e`) into `issue-246`, resolved in two files.
++  `factory/DECISIONS.md` is the splice: this side appended `H-0118`/`H-0119` and `main` appended `H-0115`
++  at the same offset after the shared `H-0114`, and the order is the gate's, not a taste --
++  `scripts/check-decisions.py:161` refuses a descending id -- so the merged tail reads `H-0112`, `H-0113`,
++  `H-0114`, `H-0115`, `H-0118`, `H-0119`. `factory/common.sh` is a union, and the conflict's real shape was
++  one brace: each side appended a block at the end of the file, and `git` folded both blocks plus the
++  single `}` that closed them both into one region (the line after `>>>>>>> origin/main` was `}`, asserted
++  before the splice rather than assumed), so the resolution is ours + `}` + a blank + theirs + `}`.
++  Function census, the number that says nothing was eaten: 57 at the merge base `075dede`, `main` +1
++  (`factory_halt_report`), this branch +5 (`factory_reap_lines`, `factory_unit_state`, `factory_reap_read`,
++  `factory_reap_lastword`, `factory_reap_line`), merged file 63, and each of the six names appears exactly
++  once. `factory/factory.sh` auto-merged and was checked anyway because both sides edited `--status` --
++  they did not meet: `main`'s hunks are at `:80` and `:188` (`factory_halt_reason` to `factory_halt_report`),
++  this branch's at `:153` (`reaping:`), three disjoint hunks in one file. `factory/selftest.sh` auto-merged
++  `main`'s +461 lines of legs against this side's zero. Then the audit `H-0106` and `H-0114` established,
++  per-file multiset presence of every non-blank `+` line each side added against base `075dede`, tested
++  against the merged tree: `main` `common.sh +67 / factory.sh +6 / selftest.sh +461 / DECISIONS.md +207`
++  and this branch `common.sh +172 / factory.sh +6 / DECISIONS.md +133` -- `missing=0` for all eight counts,
++  nothing dropped by either side. What that number cannot see is the reason it is never the only check
++  (`H-0106`'s twelve red legs over a merge that lost no line), so the composition was run:
++  `python3 scripts/check-decisions.py` prints `154 entries across 2 log(s)`, exit 0 -- 154 on this tree,
++  which contains this entry, where the same command on the same tree one edit earlier printed `153`, and
++  151 before the merge: the two-step delta is `main`'s `H-0115` and then this record, nothing else; `make verify` exits 0 with last line `verify: OK`, 22 legs counted with `grep -c '==>'` on the log rather than by eye, inside which
++  `bash factory/selftest.sh` prints `447 passed, 0 failed` (fixture root on tmpfs, git 2.53.0) -- 447 is
++  `main`'s count and this branch adds no legs, so the figure is the composition's witness, not a sum:
++  `main`'s halt legs and this branch's `reaping:` line ran in one tree and none of them noticed each other.
++  One formatting repair travels with the splice: `H-0118`'s heading was appended flush against
++  `H-0114`'s last line by the previous tick, and the splice puts a blank line in front of it; two flush
++  headings remain in the log (`H-0084` at `:2315`, `H-0110` at `:3737`), both older than this branch, and
++  the gate reads neither as a problem, which is itself worth knowing -- no leg checks blank lines.
++  What this entry does NOT claim, because the write behind it has not been read back: that GitHub creates a
++  check run once the merge ref exists again. That is a prophecy about a server, it is the exact shape
++  `H-0119`'s correction and #1180 are about, and the read belongs to the pull-request comment written after
++  the push. What lost, as measured: a linear history, never on the table while the branch is pushed; the
++  empty checkpoint `f44acaa` now stands for a tree state nothing can rebuild, `H-0100`'s cost paid a ninth
++  time with the collision; `origin/issue-241` (open PR #282) carries `H-0116` and `H-0117`, so the tenth
++  collision is already scheduled and will splice between `H-0115` and `H-0118`; and nothing in this
++  repository pins the fact this entry exists to record -- `.github/workflows/ci.yml` documents the
++  base-filter shape of "zero check runs" (`e321066`, `f2113e4`, PR #69) and no leg or doc says that a
++  `DIRTY` pull request reports nothing either, so the next conflicted branch will spend its own twelve
++  minutes discovering it.
+diff --git a/factory/common.sh b/factory/common.sh
+index 5cd8650..f6d28ba 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -509,6 +509,73 @@ EOF
+ 	printf '\n'
+ }
+ 
++# The stored halt, as one line -- and the one place that line is composed.
++#
++# Why the age belongs in it. `factory/HALT` is written once and afterwards merely read: the first
++# thing a halted pass does is print the file's sentence and exit (`factory.sh`'s top-of-pass guard),
++# so every activation after the detection prints exactly what the detection printed. Measured on
++# this branch against the shipped scripts (#237): one marker with an 8-hour-old mtime, three passes
++# at 03:37:54Z, 03:37:57Z and 03:37:59Z, and three `HALTED` lines byte-identical once their own
++# stamps are stripped -- nothing in the line said the cause was eight hours old rather than three
++# seconds old. The 8 Nov outage in `~/prj/wt/issue-207` is the same reading at scale: the marker was
++# written at 04:30:02Z and the journal repeated the identical line at 14:09:09, 14:20:09, 14:31:01
++# and 14:42:09, and #248 counted 115 of them across 15h57m.
++#
++# The age is the fact that tells those prints apart, and it is free: the marker's mtime IS the
++# instant the cause was seen, because the only thing that writes this file is the guard that has
++# just seen the cause. The age is spoken by `factory_age_human` -- the same unit every other elapsed
++# figure in this journal uses (`15h57m`, `CONFLICT-SKIPPED attempted ${age}s ago`) and #248's own
++# verdict -- so the halt cannot grow two formats for one fact. Asking for it goes through `stat`
++# rather than `factory_file_age`, and the reason is measured below rather than stylistic.
++#
++# What it deliberately does not do is ask the tree again.
++#
++#   - The content verdict's first read is `git update-index --refresh`, measured (see the comment
++#     above `factory_tree_dirt`) to rewrite `.git/index`'s stat entries. Re-probing on the halted
++#     path would therefore write into the one tree the halt sentence swears the supervisor will not
++#     touch.
++#   - The four reads that do not write have a measured false-clean direction of their own -- the
++#     `naive:` column in `factory/selftest.sh` says CLEAN where the content verdict says DIRTY -- so
++#     a report-only verdict assembled from them would tell a person to `rm factory/HALT` over work it
++#     cannot see.
++#     And a verdict that self-cleared the marker would resume the queue, with nobody in the loop,
++#     over a state the supervisor itself declared somebody else's.
++#
++# So the marker stays sticky, the line stops pretending to be new, and all three readers of the
++# marker -- `factory_verdict`, `factory.sh --status`, and the journal's `HALTED` line -- print this
++# one. `factory/selftest.sh` refuses a shipped script that prints the stored sentence without it.
++factory_halt_report() { # -> 'cause recorded <age> ago, and not re-probed since: <sentence>'
++	local reason mtime now
++	reason=$(factory_halt_reason)
++	# One `stat`, deliberately not `factory_file_age`. The unit stays the shared one -- every age here
++	# is still spoken by `factory_age_human` -- but that primitive's answer is
++	# `$((now > m ? now - m : 0))`, and the clamp is a lie on this particular line. Measured on this
++	# branch: a marker planted 7200s ahead of this clock printed `cause recorded 0s ago`, the verbatim
++	# sentence a detection three seconds old prints. A clock stepped backwards -- an NTP correction
++	# after a suspend, a VM restored to a snapshot -- puts every marker written before it in that state
++	# at once, which is #237's defect with the sign flipped: a line that says the opposite of what
++	# happened, at scale. `#248`'s stall verdicts want that clamp, because `STALLED` asks only whether
++	# the journal is old and a future stamp is not old. This line asks how old the cause is.
++	mtime=$(stat -c %Y -- "$FACTORY_HALT" 2>/dev/null) || mtime=''
++	case "$mtime" in
++	'' | *[!0-9]*)
++		# A time that is merely absent is the bug this line exists to fix: no age is what a fresh
++		# detection looks like. Reachable for real when the marker is removed between
++		# `factory_halted()` and this read. Say the time could not be read, visibly.
++		printf 'cause recorded at a time that could not be read, and not re-probed since: %s' "$reason"
++		return 0
++		;;
++	esac
++	now=$(date -u +%s)
++	if [ "$mtime" -gt "$now" ]; then
++		printf 'cause recorded %s ahead of this clock, so its age is unknown, and not re-probed since: %s' \
++			"$(factory_age_human "$((mtime - now))")" "$reason"
++		return 0
++	fi
++	printf 'cause recorded %s ago, and not re-probed since: %s' \
++		"$(factory_age_human "$((now - mtime))")" "$reason"
++}
++
+ # One verdict, so "is the factory alive?" is a command and not a diff between a journal timestamp and
+ # `date`. Issue #248 is why it exists: 115 `HALTED` lines across 15h57m, every one of them true, and
+ # nothing in the system that could be asked the question or would notice the answer.
+@@ -524,7 +591,7 @@ EOF
+ factory_verdict() {
+ 	local tick pass
+ 	if factory_halted; then
+-		printf 'HALTED %s -- %s\n' "$(factory_age_human "$(factory_file_age "$FACTORY_HALT")")" "$(factory_halt_reason)"
++		printf 'HALTED %s\n' "$(factory_halt_report)"
+ 		return 0
+ 	fi
+ 	tick=$(factory_journal_age 'TICK-START ')
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 627ea86..bab8947 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -77,7 +77,7 @@ while [ $# -gt 0 ]; do
+ 		# and the answer used to require reading a journal timestamp and comparing it to `date`.
+ 		printf 'verdict: %s\n' "$(factory_verdict)"
+ 		if factory_halted; then
+-			printf 'halt:    YES -- %s\n' "$(factory_halt_reason)"
++			printf 'halt:    YES -- %s\n' "$(factory_halt_report)"
+ 		else
+ 			printf 'halt:    no\n'
+ 		fi
+@@ -181,7 +181,11 @@ fi
+ factory_preflight
+ 
+ if factory_halted; then
+-	log_event "HALTED $(factory_halt_reason)"
++	# The marker's age, from the one composer (#237): this line is printed on EVERY activation for
++	# one cause, so without the age a halt that has stood for nine hours and one that is three
++	# seconds old are the same sentence. Measured on this branch: three passes over one
++	# eight-hour-old marker wrote three byte-identical `HALTED` lines.
++	log_event "HALTED $(factory_halt_report)"
+ 	# Named in the unit's `SuccessExitStatus=`, because a halt is a decision the supervisor made and not
+ 	# something that broke. See H-0036 for why the difference is not cosmetic.
+ 	exit "$FACTORY_EXIT_HALT"
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 7eda8c1..56f5c03 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -349,18 +349,51 @@ FACTORY_LEDGER=$FACTORY_DIR/ledger
+ FACTORY_RUN=$FACTORY_DIR/run
+ FACTORY_HALT=$FACTORY_DIR/HALT
+ 
++# halt_pair_problems TICK_SENTENCE TICK_LINES CONFLICT_SENTENCE CONFLICT_LINES
++#   One line per way the two markers the queue leaves behind differ from each other; empty when the
++#   operator is handed the same instruction whichever path stopped. #237 item 1 asked for that
++#   property and this file never held it: `expect_halt` read the tick's marker and `rm -f`'d the
++#   conflict pass's unread, on the argument that the guard is one `printf` so the two cannot differ.
++#   That is true of this revision and is the shape of the argument that let them differ in the first
++#   place -- H-0044's own entry records the conflict arm writing a marker "with neither the
++#   UNKNOWN-versus-DIRTY distinction nor the matching action", and the sentence in #237's `:339` ends
++#   at the tree's name, so the operator of a queue stopped by the merge path reads where the trouble
++#   is and not how to resume it. Eleven hours is what that cost.
++#
++#   The strings arrive already joined by `tr` (one line, for the leg's own message), so a file that
++#   split its sentence in two is invisible in the string and the LINE COUNTS are the only thing that
++#   can see it. That arm is last and only reached when the strings agree, because when they differ
++#   the disagreement is the finding and the counts are its symptom.
++halt_pair_problems() {
++	local s1=$1 n1=$2 s2=$3 n2=$4
++	if [ -z "$s1" ] && [ -n "$s2" ]; then
++		printf 'the tick left no HALT file while the conflict pass did (%s), so the two paths disagree about whether the queue is stopped\n' "$s2"
++	elif [ -n "$s1" ] && [ -z "$s2" ]; then
++		printf 'the conflict pass left no HALT file while the tick did (%s), so a queue stopped by the merge path leaves nothing for factory_halted() to find\n' "$s1"
++	elif [ "$s1" != "$s2" ]; then
++		printf 'the two halts leave the operator different markers -- tick: %s | conflict: %s\n' "$s1" "$s2"
++	elif [ "$n1" != "$n2" ]; then
++		printf 'the two HALT files are %s and %s lines, and the sentences match only because `tr` joined them\n' "$n1" "$n2"
++	fi
++	return 0
++}
++
+ # expect_halt LABEL TREE WANT [SUBSTRING]
+ #   WANT is PROCEED or HALT -- what the supervisor does with the unit. A HALT leg requires all of:
+ #   exit 4 from the tick's verb, exit 2 from the conflict pass's, a HALT file (because that is what
+ #   `factory_halted()` tests), the `rm …` resume step inside it, the action that matches the finding,
+-#   and one journal line per path carrying that path's own verb. A PROCEED leg requires the guard to
++#   and one journal line per path carrying that path's own verb. BOTH markers are read -- the tick's
++#   and the conflict pass's -- before either is deleted, and the HALT arm requires the two to be the
++#   same bytes: #237 item 1 is that the two halt writers cannot leave the operator different
++#   sentences. A PROCEED leg requires the guard to
+ #   have halted neither and to have written neither file: a halt that fires on a clean tree is the
+ #   false positive #228 was filed about, and it stops every other unit in the pass.
+ #   SUBSTRING is asserted inside the halt file's sentence -- the finding has to reach the operator,
+ #   not just the return code.
+ expect_halt() {
+ 	local label=$1 tree=$2 want=$3 sub=${4:-}
+-	local c1=0 c2=0 h1="" hl=0 j1="" j2="" before=0 after=0 bad="" want_how drc=0
++	local c1=0 c2=0 h1="" h2="" hl=0 hl2=0 j1="" j2="" before=0 after=0 bad="" want_how drc=0
++	local pair=""
+ 
+ 	factory_tree_dirt "$tree" >/dev/null || drc=$?
+ 	case "$drc" in
+@@ -379,10 +412,18 @@ expect_halt() {
+ 	if [ -s "$FACTORY_LOG/supervisor.log" ]; then j1=$(tail -n 1 "$FACTORY_LOG/supervisor.log"); fi
+ 	rm -f -- "$FACTORY_HALT"
+ 	factory_tree_halt CONFLICT-HALTED selftest "$tree" >"$work/guard.out" 2>&1 || c2=$?
+-	# The halt file's sentence is read from the tick's call only. It is one `printf` in the guard, so
+-	# the two paths cannot disagree about it; what differs per path is the exit code and the journal
+-	# verb, and both are asserted below. Reading the same string twice would buy a leg that can only
+-	# fail twice.
++	# The conflict pass's marker is read before it is removed. It used to be deleted unread, on the
++	# argument that the guard holds one `printf` so the two paths cannot disagree -- a statement about
++	# this revision's source, not a property this file keeps, and #237 is the record of the two having
++	# differed (`H-0044`: "the conflict pass wrote a HALT file with neither the UNKNOWN-versus-DIRTY
++	# distinction nor the matching action", and the ticket's `:339` sentence ends at the tree's name
++	# with no `rm factory/HALT` anywhere in it). Equality with the tick's sentence is asserted below;
++	# `tr` above would fold a split sentence back into the same string, so the line count is asked of
++	# this marker as well rather than inferred from the tick's.
++	if [ -e "$FACTORY_HALT" ]; then
++		h2=$(tr '\n' ' ' <"$FACTORY_HALT")
++		hl2=$(wc -l <"$FACTORY_HALT" | tr -d '[:space:]')
++	fi
+ 	if [ -s "$FACTORY_LOG/supervisor.log" ]; then j2=$(tail -n 1 "$FACTORY_LOG/supervisor.log"); fi
+ 	rm -f -- "$FACTORY_HALT"
+ 	if [ -f "$FACTORY_LOG/supervisor.log" ]; then
+@@ -393,6 +434,7 @@ expect_halt() {
+ 		[ "$c1" = 0 ] || bad="the tick was stopped (exit $c1)"
+ 		[ "$c2" = 0 ] || bad="${bad:+$bad; }the conflict pass was stopped (exit $c2)"
+ 		[ -z "$h1" ] || bad="${bad:+$bad; }a HALT file was written, so every other unit is stopped too"
++		[ -z "$h2" ] || bad="${bad:+$bad; }the conflict pass wrote a HALT file for a tree it let through"
+ 		[ "$((after - before))" = 0 ] || bad="${bad:+$bad; }it journaled $((after - before)) line(s) for a unit it let through"
+ 		want=PROCEED
+ 	else
+@@ -408,6 +450,18 @@ expect_halt() {
+ 		[ "$hl" = 1 ] || bad="${bad:+$bad; }the HALT file is $hl lines, want one: the resume step and\n          the reason are read as the last line, so a split sentence loses one of them"
+ 		case "$h1" in *"rm $FACTORY_HALT"*) : ;; *) bad="${bad:+$bad; }the sentence names no resume step" ;; esac
+ 		case "$h1" in *"$want_how"*) : ;; *) bad="${bad:+$bad; }the sentence promises the wrong action for a $drc" ;; esac
++		# The PAIR, not only the tick's. #237 item 1 is about the marker the *conflict* pass leaves --
++		# the one an operator finds when it was the merge path that stopped -- and the two writers did
++		# once disagree (H-0044: "the conflict pass wrote a HALT file with neither the UNKNOWN-versus-
++		# DIRTY distinction nor the matching action", and the ticket's :339 sentence ends at the tree's
++		# name). The comparison is a function of its own so the plant below can try the same code on a
++		# disagreement it builds; a leg cannot prove a comparison that only exists inline.
++		pair=$(halt_pair_problems "$h1" "$hl" "$h2" "$hl2")
++		# No `tr` over the report: the helper prints at most one line (its arms are an if-chain) and the
++		# command substitution has already taken the newline off. Folding and deleting separators here
++		# would eat every semicolon inside the two markers, and a message that silently rewrites the
++		# sentence it is quoting is one fewer thing an operator can trust.
++		[ -z "$pair" ] || bad="${bad:+$bad; }$pair"
+ 		case "$j1" in *TICK-HALTED*"$tree"*) : ;; *) bad="${bad:+$bad; }the journal line is not the tick's" ;; esac
+ 		case "$j2" in *CONFLICT-HALTED*) : ;; *) bad="${bad:+$bad; }the conflict pass journaled the tick's verb" ;; esac
+ 		[ "$((after - before))" = 2 ] || bad="${bad:+$bad; }it journaled $((after - before)) lines, want one per path"
+@@ -1454,6 +1508,168 @@ wired_into_verify() {
+ wired_into_verify
+ halt_call_sites_shaped
+ 
++# --------------------------------------- the marker each verb leaves in the operator's hand (#237)
++#
++# `#237` counts two halt writers that left the operator different sentences. The conflict one is in the
++# ticket: `a working tree was found dirty and the supervisor will not touch it: <tree>` -- the tree, and
++# nothing about how to resume. The tick's ended `… resolve the tree (commit it to its branch, or discard
++# it on purpose) … rm factory/HALT …`. The queue was stopped for eleven hours on the first of those,
++# because the marker is the whole of what whoever finds a halted queue reads before they act, and it
++# does not say what to do.
++#
++# H-0044 unified the writers, so both verbs reach the same `printf` in `factory_tree_halt` today. That
++# is a property of this revision's source and not one this file kept: `expect_halt` drove both verbs and
++# read the marker from the tick's call only, then `rm -f`'d the conflict pass's unread -- its own comment
++# argued that "reading the same string twice would buy a leg that can only fail twice". The premise is
++# today's source; the conclusion is a suite that stays green while the merge path hands out a different
++# instruction, which is the state #237 was filed for and which H-0044's entry describes in the past
++# tense. A drift cannot be caught by a leg that does not look at the drifted thing.
++#
++# So the comparison is a function (`halt_pair_problems`, above) and the legs that already drive both
++# verbs now run it. What is here is the evidence that it can say the other word. The plants are
++# behavioural, not source mutations, and that is the only shape that works: one edit to the shared
++# `printf` changes both verbs at once, so the tick's own read fires first and nothing is learned about
++# the conflict read. To prove the conflict marker is consulted, the two verbs have to be made to
++# disagree -- so the shipped guard runs unchanged for both verbs and the conflict verb's marker is then
++# rewritten, exactly as a second conflict-specific writer would. Same tree, same guard, same order; the
++# only difference between the four rows is what is in the file afterwards.
++po_s='' po_n=0
++halt_pair_of() { # verb tree -> the marker that verb leaves, in $po_s (joined) and $po_n (lines)
++	po_s='' po_n=0
++	rm -f -- "$FACTORY_HALT"
++	factory_tree_halt "$1" selftest "$2" >"$work/guard.out" 2>&1 || true
++	if [ -e "$FACTORY_HALT" ]; then
++		po_s=$(tr '\n' ' ' <"$FACTORY_HALT")
++		po_n=$(wc -l <"$FACTORY_HALT" | tr -d '[:space:]')
++	fi
++	return 0
++}
++
++# halt_pair_planted MODE TREE -> `halt_pair_problems` over the pair the SHIPPED guard leaves, with MODE
++# applied to the conflict pass's marker afterwards. `same` is the shipped state and the assertion; the
++# other three are the arms, each named by the needle its caller requires.
++halt_pair_planted() { # mode tree
++	local mode=$1 tree=$2 s1='' n1=0 s2='' n2=0
++	halt_pair_of TICK-HALTED "$tree"
++	s1=$po_s
++	n1=$po_n
++	halt_pair_of CONFLICT-HALTED "$tree"
++	s2=$po_s
++	n2=$po_n
++	case "$mode" in
++	drift)
++		# The ticket's `:339`, verbatim in shape, written over the marker the shipped guard just made:
++		# the tree, and no resume step. This is what the pre-H-0044 world looks like, and what any
++		# future conflict-specific writer reintroduces.
++		printf '%s\n' "a working tree was found dirty and the supervisor will not touch it: $tree" \
++			>"$FACTORY_HALT"
++		;;
++	vanished)
++		# Halts the queue with the exit code and writes nothing: `factory_halted()` is a file test, so
++		# the next unit walks past a halt that stopped nothing.
++		rm -f -- "$FACTORY_HALT"
++		;;
++	nonewline)
++		# The one state where the two sentences are the same WORDS and the files are not: a `printf` that
++		# loses its `\n`. `tr` cannot see it -- both join to the same string -- so it is the count arm's
++		# own plant, and the reason the counts are asked instead of inferred from the sentence.
++		printf '%s' "$s2" >"$FACTORY_HALT"
++		;;
++	same) : ;;
++	esac
++	if [ -e "$FACTORY_HALT" ]; then
++		s2=$(tr '\n' ' ' <"$FACTORY_HALT")
++		n2=$(wc -l <"$FACTORY_HALT" | tr -d '[:space:]')
++	else
++		s2=''
++		n2=0
++	fi
++	halt_pair_problems "$s1" "$n1" "$s2" "$n2"
++}
++
++halt_markers_agree() {
++	local label='both halts leave one marker' tree=$repo out="" bad="" mode="" needle=""
++	local body="" stripped="" plant_out="" got=""
++
++	reset_tree "$tree"
++	printf 'ALPHA\nbeta\ngamma\n' >"$tree/tracked.txt"
++
++	# The shipped state: one instruction, whichever path stopped. Everything the operator needs has to
++	# be in the marker the merge path leaves, and this is the row that says it is. Written to a file
++	# rather than a command substitution on purpose: a substitution runs the plant in a subshell and the
++	# marker the plant left is held in `$po_s`/`$po_n`, which the parent would never see -- measured,
++	# the row below reading an empty pair and reporting "nothing to compare" for a run that had written
++	# both markers.
++	plant_out=$work/halt-pair-same.out
++	halt_pair_planted same "$tree" >"$plant_out"
++	out=$(cat -- "$plant_out")
++	if [ -n "$out" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the two halt verbs leave different things to read:\n' "$label"
++		printf '%s\n' "$out" | sed 's/^/          /'
++	elif [ -z "$po_s" ] || [ "$po_n" != 1 ]; then
++		# The pair check says "no disagreement" just as happily when neither verb wrote anything. A leg
++		# whose ok means "identical" has to refuse the identical-and-absent case or it is certifying an
++		# empty pair, and po_s/po_n are the conflict pass's own last read.
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the check is silent because there is nothing to compare: the conflict\n' "$label"
++		printf '          pass left a %s-line marker holding %s\n' "${po_n:-nothing}" "${po_s:-<empty>}"
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s one sentence, %s line, both verbs\n' "$label" "$po_n"
++	fi
++
++	# The arms, in the polarity every check in this file carries: each plant has to be named by the arm
++	# it is here for, or the ok above is the comparison being blind.
++	for mode in drift vanished nonewline; do
++		case "$mode" in
++		drift) needle='different markers' ;;
++		vanished) needle='left no HALT file' ;;
++		nonewline) needle='lines, and the sentences match' ;;
++		esac
++		out=$(halt_pair_planted "$mode" "$tree")
++		case "$out" in
++		*"$needle"*) : ;;
++		*) bad="${bad:+$bad; }$mode: ${out:-<no problem reported>}" ;;
++		esac
++	done
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s a planted disagreement was not flagged, so the ok above is the\n' "control: $label"
++		printf '          comparison being blind, not the two verbs agreeing:\n'
++		printf '            %s\n' "$bad"
++	else
++		printf '        control: the marker rewritten with the ticket'"'"'s resume-less sentence, the\n'
++		printf '        marker deleted, and the marker written without its final newline are each named\n'
++		printf '        by their own arm, so the ok above is the comparison separating the states.\n'
++	fi
++
++	# The other half of the same obligation: the legs have to actually run this. Twenty legs drive both
++	# verbs over planted trees and none of them says out loud that the pair is what they check, so the
++	# wiring is asked of the shipped text -- with a control that deletes the call and requires the
++	# question to change its answer.
++	body=$(awk '/^expect_halt\(\) \{/{f=1} f{print} f && /^\}/{exit}' "$HERE/selftest.sh")
++	stripped=$work/halt-pair-unwired.sh
++	printf '%s\n' "$body" | sed '/halt_pair_problems/d' >"$stripped"
++	if ! printf '%s\n' "$body" | grep -q 'halt_pair_problems'; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s expect_halt never calls it, so every leg above that drives both\n' "wiring: $label"
++		printf '          verbs still reads the tick'"'"'s marker only and this whole section is prose.\n'
++	elif printf '%s\n' "$stripped" | grep -q 'halt_pair_problems'; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the scan still finds the call after every line naming it is\n' "control: wiring: $label"
++		printf '          deleted, so it matches something else and its ok means nothing.\n'
++	else
++		printf '        wiring: every expect_halt leg runs the pair check, and deleting the call is\n'
++		printf '        reported by the same predicate (the stripped copy is %s).\n' "${stripped##*/}"
++	fi
++
++	reset_tree "$tree"
++	rm -f -- "$FACTORY_HALT"
++	return 0
++}
++halt_markers_agree
++
+ # ------------------------------------------------- the quarantine, and the halt that follows it
+ #
+ # Issue #248 measured what a dirty worktree used to cost: the tick that died on `issue-247` left four
+@@ -3425,6 +3641,16 @@ proc_plant
+ proc_ph=$proc_planted
+ proc_run halt-1
+ proc_jh=$proc_journal
++# #237, planted rather than waited for: by the time the NEXT pass prints the halt, the cause is two
++# hours old. A marker aged here is the whole of the leg -- the second activation must not be able to
++# print the first activation's line verbatim, and the only fact that could tell them apart is the
++# marker's own age, which is the mtime `factory_tree_halt` just stamped by writing the file.
++if [ -e "$proc_halt" ]; then
++	touch -d '2 hours ago' "$proc_halt"
++else
++	printf '        note: the halting control left no marker, so the aged-marker assertion below has\n'
++	printf '        nothing to age. `proc_halt_freezes` reports the missing marker as its own failure.\n'
++fi
+ proc_run halt-2
+ 
+ proc_halt_freezes() {
+@@ -3465,6 +3691,18 @@ proc_halt_freezes() {
+ 		sed 's/^/              /' "$proc_journal" | cut -c1-150 >&2
+ 		return 1
+ 	fi
++	# #237: the line has to say how old its own cause is, not merely that a halt exists. Three
++	# activations seconds apart over one eight-hour-old marker wrote byte-identical `HALTED` lines
++	# until this branch; the marker above was aged by hand before the second pass, so a `2h` in this
++	# line can only have come from asking the marker, and a line without it is a nine-hour outage
++	# printing as news.
++	if ! proc_journal_line "$proc_journal" 'HALTED ' | grep -q 'cause recorded 2h'; then
++		printf '            the second activation reported the halt but not its age, so the line\n' >&2
++		printf '            still reads as a fresh detection of a cause planted two hours old for\n' >&2
++		printf '            this very assertion. Its line:\n' >&2
++		printf '              %s\n' "$(proc_journal_line "$proc_journal" 'HALTED ')" >&2
++		return 1
++	fi
+ 	awk '/TICK-START/ { found = 1 } END { exit found ? 1 : 0 }' "$proc_journal" || {
+ 		printf '            and it started a tick anyway, so the halt is not the freeze this suite\n' >&2
+ 		printf '            exists to refuse:\n' >&2
+@@ -3709,6 +3947,245 @@ q_expect_verdict "verdict: no journal at all" STALLED none
+ # sentence is the whole of what an operator gets. `factory_halted()` is also the first branch of every
+ # other leg's state, so this is the leg that stops HALTED from meaning merely "some word".
+ q_expect_verdict "verdict: HALTED quotes the reason" HALTED marker
++
++# ------------------------------------------------- the halt line names its own age (#237)
++#
++# `factory/HALT` is written once and then merely read: the first thing every later activation does is
++# print the stored sentence and exit. So a line carrying only that sentence says the same thing at
++# 04:30 and at 14:42, and #237 is the record of what that costs -- four identical `HALTED` lines on
++# 8 Nov over a tree that had been cleaned an hour before the last of them, #248 counting 115 of them
++# across 15h57m. Measured again on this branch before the fix: one marker with an eight-hour-old
++# mtime, three passes at 03:37:54Z, :57 and :59, three `HALTED` lines byte-identical once their own
++# stamps are stripped.
++#
++# These legs plant the marker's mtime, because the mtime IS the instant the cause was seen --
++# `factory_tree_halt` is that file's only writer -- so every claim below is about a line printed from
++# a state this file set, not about a journal this file hopes for.
++q_halt_plant() { # minutes_ago -> a marker whose mtime says its cause was recorded then
++	local age=$1
++	rm -f -- "$FACTORY_HALT"
++	printf 'a working tree was found with uncommitted work: %s -- what it holds: tracked.txt\n' \
++		"$q_verdict_tree" >"$FACTORY_HALT"
++	touch -d "-${age} minutes" "$FACTORY_HALT"
++}
++q_halt_wants() { # label needle line why
++	local label=$1 want=$2 line=$3 why=$4
++	case "$line" in
++	*"$want"*)
++		pass=$((pass + 1))
++		printf '  ok    %-34s %s\n' "$label" "$why"
++		;;
++	*)
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s %s\n' "$label" "${line:-<the composer printed nothing>}"
++		printf '          want `%s` in the line. The marker was planted aged for it, so a line\n' "$want"
++		printf '          without it is the composer not saying the thing, not the state being wrong.\n'
++		;;
++	esac
++	return 0
++}
++
++echo "factory/selftest.sh: the halt line names its own age (#237)"
++q_halt_plant 90
++q_halt_line=$(factory_halt_report)
++q_halt_wants "halt line: names the age" "1h30m" "$q_halt_line" \
++	"a cause recorded 90 minutes ago reads as 1h30m, the unit every other elapsed figure uses"
++q_halt_wants "halt line: says it was not re-probed" "not re-probed" "$q_halt_line" \
++	"the halted path never asks the tree again, and the line may not imply that it did"
++q_halt_wants "halt line: still quotes the sentence" "tracked.txt" "$q_halt_line" \
++	"the age is added to the operator's sentence, never traded for it"
++
++# Two shapes of marker a naive reuse of #248's primitive reads as a fresh detection, both measured on
++# this branch before the composer was written. It clamps -- its answer is `$((now > m ? now - m : 0))`
++# -- so a marker whose time is ahead of this clock (an NTP correction after a suspend, a VM restored
++# to a snapshot, a marker copied back with a future stamp) comes back 0 and the line reads `cause
++# recorded 0s ago`, which is the sentence a detection three seconds old prints; planted 7200s ahead it
++# printed that sentence verbatim. And when `stat` cannot read the marker it answers 999999999, which
++# `factory_age_human` spells `never`, dating the cause before the machine. Both are wrong-as-its-own-
++# opposite, the class #237 is filed against, so the composer asks `stat` itself and refuses both in
++# words -- while still speaking the age in `factory_age_human`'s unit, which is the drift H-0113
++# exists to prevent.
++q_halt_plant_at() { # epoch -> a marker carrying that exact mtime
++	local e=$1
++	rm -f -- "$FACTORY_HALT"
++	printf 'a working tree was found with uncommitted work: %s -- what it holds: tracked.txt\n' \
++		"$q_verdict_tree" >"$FACTORY_HALT"
++	touch -d "@$e" "$FACTORY_HALT"
++}
++q_halt_now=$(date -u +%s)
++
++q_halt_plant_at "$((q_halt_now + 7200))"
++q_halt_line=$(factory_halt_report)
++q_halt_wants "halt line: ahead of this clock" "ahead of this clock" "$q_halt_line" \
++	"a marker 7200s newer than now is said to be ahead, not clamped into a fresh detection"
++case "$q_halt_line" in
++*"0s ago"*)
++	fail=$((fail + 1))
++	printf '  FAIL  %-34s %s\n' "control: not clamped to 0s" "$q_halt_line"
++	printf '          `factory_file_age` answers 0 for a time ahead of the clock, and `0s ago` is what\n'
++	printf '          a detection three seconds old prints: the line would say the opposite.\n'
++	;;
++*)
++	printf '        control: the same line never prints `0s ago`, so the ok above is a verdict about\n'
++	printf '        the future time and not the generic youngest-possible answer.\n'
++	;;
++esac
++
++# The other polarity, planted rather than assumed: a cause seen a few seconds ago STILL reads in
++# seconds. Without it the arm above could be the composer's default, and `0s` is a reading the truth
++# needs. Planted 7s back and matched to 59s so the leg cannot flake on a second boundary.
++q_halt_plant_at "$((q_halt_now - 7))"
++q_halt_line=$(factory_halt_report)
++case "$q_halt_line" in
++*"cause recorded "[0-9]"s ago"* | *"cause recorded "[0-9][0-9]"s ago"*)
++	pass=$((pass + 1))
++	printf '  ok    %-34s a cause seen seconds ago is still read in seconds\n' "halt line: young is young"
++	;;
++*)
++	fail=$((fail + 1))
++	printf '  FAIL  %-34s %s\n' "halt line: young is young" "$q_halt_line"
++	printf '          want a seconds reading for a marker planted 7s ago. The future arm must be an\n'
++	printf '          arm, not the shape every halt line takes.\n'
++	;;
++esac
++
++# The unreadable time. Nothing on this filesystem reports an mtime it cannot read while the file
++# exists -- `chmod 000` still answers `stat`, measured -- so the arm is reached the way `no_capture_
++# says_unknown` reaches its own: shadow the command for one call, inside a substitution so it cannot
++# leak into the legs below. Reachable for real when the marker is removed between `factory_halted()`
++# and this read.
++q_halt_time_unreadable() {
++	# shellcheck disable=SC2317  # the shadow reads as unreachable code, and it is: to everything
++	# except the `stat` call the composer makes. Restoring the pass-through, so the line prints an age
++	# for a file whose time was never read, is this leg turning red.
++	stat() { return 1; }
++	factory_halt_report
++}
++q_halt_line=$(q_halt_time_unreadable)
++q_halt_wants "halt line: an unreadable time is said" "could not be read" "$q_halt_line" \
++	"an absent time is reported as absent -- no age is exactly what a fresh detection looks like"
++
++# One line, three readers. `factory_verdict`, `factory.sh --status` and the journal's `HALTED` line
++# all print this composer, for H-0044's reason one field over: readers each composing their own line
++# are readers free to disagree about what whoever finds a stopped queue is told. The journal's own
++# line is pinned at the process level, in `proc_halt_freezes` below, over a marker aged by that leg.
++q_halt_plant 90
++q_halt_line=$(factory_halt_report)
++q_halt_verdict=$(factory_verdict)
++if [ "$q_halt_verdict" = "HALTED $q_halt_line" ]; then
++	pass=$((pass + 1))
++	printf '  ok    %-34s the verdict is the composer with its verb on the front\n' "halt readers: one line"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-34s %s\n' "halt readers: one line" "$q_halt_verdict"
++	printf '          want the verdict to be `HALTED ` plus exactly:\n            %s\n' "$q_halt_line"
++	printf '          Two formats for one fact is how #237'"'"'s four prints stopped meaning anything.\n'
++fi
++
++ageless_halt_prints() { # dir -> shipped lines under factory/ that print the sentence with no age
++	if [ ! -d "$1/factory" ]; then
++		printf 'no factory/ directory under %s -- the scan has nothing to read\n' "$1"
++		return 0
++	fi
++	local f
++	# Each FILE is walked, not grep's matching lines: the guard has to know which function body a hit
++	# sits in, and a stream filtered to the matches has no headers in it to say so. `selftest.sh` is
++	# skipped because the probe carries the shape it refuses -- the controls below plant it as a
++	# string, and a guard that flags its own fixture is a guard that gets deleted. The exclusion is
++	# honest only because the controls are planted OUTSIDE $1, so the answer about the repository
++	# stays an answer about what is shipped.
++	for f in "$1"/factory/*.sh; do
++		[ -f "$f" ] || continue
++		case "$f" in
++		*/selftest.sh) continue ;;
++		esac
++		awk -v path="${f#"$1"/}" '
++			# A header opens a body and `^}` closes it -- the shape every function in factory/ is
++			# written in, and the shape `halt_call_sites_in` already reads the same files with.
++			/^[a-z_]+\(\) \{/ { fn = $1; sub(/\(\).*/, "", fn); next }
++			/^\}/ { fn = ""; next }
++			{
++				code = $0
++				sub(/#.*/, "", code)           # prose is not a print: the file that explains the
++				                              # rule must not be the file the rule stops (H-0040)
++				# The two allowed holders: the composer itself, and `factory_notice_halt`, which
++				# quotes the sentence ONCE into the issue of the unit at the moment of detection --
++				# an age there would always read `0s`, and the notice carries its own timestamp.
++				if (index(code, "factory_halt_reason") && fn != "factory_halt_report" &&
++					fn != "factory_notice_halt") printf "%s:%d: %s\n", path, NR, $0
++			}
++		' "$f"
++	done | head -n 5 || true
++}
++
++ageless_halt_refused() {
++	local label="no ageless halt line" root hits
++	root=$(cd -- "$HERE/.." && pwd)
++	hits=$(ageless_halt_prints "$root")
++	if [ -n "$hits" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s a shipped script prints the stored halt without saying how old it\n' "$label"
++		printf '          is, which is the line that made eleven hours read as eleven detections:\n'
++		printf '%s\n' "$hits" | while IFS= read -r hit; do printf '            %s\n' "$hit"; done
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s every reader of the marker prints it through the composer\n' "$label"
++	fi
++
++	# Control one, the shipped shape this branch deleted, verbatim and planted outside the repository:
++	# a scan that cannot see it is blind, and its silence about the tree would certify nothing.
++	mkdir -p "$work/ageless/factory"
++	printf '%s\n' '#!/usr/bin/env bash' \
++		'# a halt reader that went back to the bare sentence' \
++		'log_event "HALTED $(factory_halt_reason)"' \
++		>"$work/ageless/factory/planted.sh"
++	if [ -z "$(ageless_halt_prints "$work/ageless")" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the deleted line, planted, was not flagged, so the ok above is\n' "control: $label"
++		printf '          the scan being blind. Fix the pattern.\n'
++	else
++		printf '        control: the line this branch replaced is refused when it is planted in a\n'
++		printf '        shipped script, so the ok above is the check working and not the check being blind.\n'
++	fi
++
++	# Control two, the same text inside a comment. Refusing prose is how this guard dies: the file
++	# that explains the rule would be the file the rule stops (H-0040, same argument as `naive:`).
++	mkdir -p "$work/ageless-prose/factory"
++	printf '%s\n' '#!/usr/bin/env bash' \
++		'# this used to be `log_event "HALTED $(factory_halt_reason)"`, and that is the bug' \
++		'log_event "HALTED $(factory_halt_report)"' \
++		>"$work/ageless-prose/factory/prose.sh"
++	if [ -n "$(ageless_halt_prints "$work/ageless-prose")" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the scan refuses a comment that only quotes the line, so it reads\n' "control: $label"
++		printf '          prose and will be widened away inside a week.\n'
++	else
++		printf '        control: the same text inside a comment is not refused, and the line that\n'
++		printf '        prints it through the composer is not refused either.\n'
++	fi
++
++	# Control three, the allowed polarity: the composer's own body must NOT be flagged. Without this
++	# the ok above could just as well mean the scan matches nothing at all.
++	mkdir -p "$work/ageless-allowed/factory"
++	printf '%s\n' '#!/usr/bin/env bash' \
++		'factory_halt_report() {' \
++		'	local reason' \
++		'	reason=$(factory_halt_reason)' \
++		'	printf "%s" "$reason"' \
++		'}' \
++		>"$work/ageless-allowed/factory/composer.sh"
++	if [ -n "$(ageless_halt_prints "$work/ageless-allowed")" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the composer'"'"'s own body was flagged, so the guard does not know\n' "control: $label"
++		printf '          which holder it allows, and every real reader would be reported too.\n'
++	else
++		printf '        control: the composer holding the sentence is allowed, so the refusal above\n'
++		printf '        names a reader outside it and not the primitive everybody shares.\n'
++	fi
++	return 0
++}
++ageless_halt_refused
++
+ FACTORY_AT_RISK=$work/at-risk
+ 
+ # ---------------------------------------------------------------- the merged claim (#235)

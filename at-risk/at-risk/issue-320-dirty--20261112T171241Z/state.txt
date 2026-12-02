@@ -1,0 +1,23 @@
+ts=20261112T171241Z tree=/home/rodney/prj/wt/issue-320 head=db4290c04929fc81a5a9c1ae331b8324b54632e8 branch=issue-320
+M  .opencode/skills/factory/SKILL.md
+ M NEXT.md
+M  docs/factory.md
+UU factory/DECISIONS.md
+M  factory/factory.sh
+UU factory/next-decision-id.sh
+M  factory/selftest.sh
+--- MERGE_HEAD: /home/rodney/prj/parental-lockout/.git/worktrees/issue-320/MERGE_HEAD
+3044b80539c5ef8b6743455fd4b7375fbdd12f2b
+--- MERGE_MSG
+Merge remote-tracking branch 'origin/main' into issue-320
+
+# Conflicts:
+#	factory/DECISIONS.md
+#	factory/next-decision-id.sh
+--- ls-files -u
+100644 044609f8f86d4f9d841afd932ccf1462eacac768 1	factory/DECISIONS.md
+100644 8ceb84d2ad5462bf999353efd4fbf53837e26e84 2	factory/DECISIONS.md
+100644 1314a48039164be623404d30238e38ecf022a2d4 3	factory/DECISIONS.md
+100755 70184679ae85fc049fa512e4f8c1b4609c50995c 1	factory/next-decision-id.sh
+100755 9d1f8e320d614d75ddde7369068532b190225086 2	factory/next-decision-id.sh
+100755 8eaa36754d4fb4988eaf1eeffdcf76da87a6c26d 3	factory/next-decision-id.sh

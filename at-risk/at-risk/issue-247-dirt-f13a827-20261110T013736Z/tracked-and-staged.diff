@@ -1,0 +1,13 @@
+diff --git a/factory/common.sh b/factory/common.sh
+index 37b05f5..7a5df65 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -1219,7 +1219,7 @@ factory_stop_reason() { # logfile -> the reason on stdout
+ 	# The two markup shapes: the emission that closed the run *is* a call, either from its first line
+ 	# or -- when the model wrote a sentence and then the call -- from its closing tag.
+ 	case "$first" in
+-	'<tool_call>'* | '<function='*)
++	'ZZZ_MUT_A'* | 'ZZZ_MUT_B'*)
+ 		printf 'it stopped on a tool call nothing dispatched -- `%s` is not a tool, so the CLI printed the call as text and the turn closed as a reply\n' \
+ 			"${name:-<no name>}"
+ 		return 0

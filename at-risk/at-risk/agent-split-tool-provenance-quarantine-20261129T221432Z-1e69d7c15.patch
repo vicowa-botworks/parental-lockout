@@ -1,0 +1,511 @@
+diff --git a/factory/DECISIONS/H-0173.md b/factory/DECISIONS/H-0173.md
+index 1ebb453..8202dbd 100644
+--- a/factory/DECISIONS/H-0173.md
++++ b/factory/DECISIONS/H-0173.md
+@@ -91,7 +91,7 @@
+   shadow the other's -- and the pass total, not the census, is the verdict:
+   `bash factory/selftest.sh` 649 passed, 0 failed. `main`'s disclosed duplicate definitions
+   `branch_err_lacks()` and `emit()` are still exactly two each on the base, here, on `main` and
+-  merged: no third shadow. This branch's blank test sits at (the streamed grep since #352, the matcher since `H-0315`) `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]; then" in a
++  merged: no third shadow. This branch's blank test sits at (the streamed grep since #352, the matcher since `H-0315`) `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]; then" in a
+   file whose ONLY `main` hunk enters 22 lines at `:975` (file 3152 -> 3174).
+   What is new since this branch was cut, and it changes the merge message rather than the splice:
+   `H-0166` shipped `scripts/check-commit-verbs.sh`, and `make verify` now runs it over every message
+@@ -115,7 +115,7 @@
+   `H-0143`/`H-0144` settled and `H-0161` and `H-0167` repeated -- an in-place rewrite deletes lines
+   the other side wrote and so poisons the zero-deletion census that is the only evidence a splice
+   kept both intents, and a coordinate is a measurement at a head: `H-0167`'s
+-  `54a7cf7:factory/common.sh:2987` is the blank test at merged (the matcher since `H-0315`) `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]; then" (matcher since `H-0315`); the `TICK-UNDELIVERED` marker
++  `54a7cf7:factory/common.sh:2987` is the blank test at merged (the matcher since `H-0315`) `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]; then" (matcher since `H-0315`); the `TICK-UNDELIVERED` marker
+   call `H-0167` followed from `:876` to `:919` is at merged `factory/factory.sh:2028` "factory_stop_marker TICK-UNDELIVERED", because
+   `main` moved `factory_tick` again; `H-0167`'s `54a7cf7:factory/selftest.sh:12887`, this branch's dense-log
+   leg, is at merged `factory/selftest.sh:20836` "a dense log is read, not mulled over". `main`'s 15 fresh probes: 13 land, 2 name no file
+diff --git a/factory/DECISIONS/H-0191.md b/factory/DECISIONS/H-0191.md
+index 26aab33..4363843 100644
+--- a/factory/DECISIONS/H-0191.md
++++ b/factory/DECISIONS/H-0191.md
+@@ -41,7 +41,7 @@
+   journal that needs it. The fifth is a documentation answer to a measured 10h13m; and the shipped
+   docs actively taught the defect ("a pass stopped by a `factory/HALT` marker writes none of the
+   self-report lines"), so they moved in the same commit (`docs/factory.md` at 1070 and at 1236, plus
+-  the `factory_log_move_lines` contract at `factory/common.sh:5060` "factory_log_move_lines() {",
++  the `factory_log_move_lines` contract at `factory/common.sh:5080` "factory_log_move_lines() {",
+   which now reads the other way).
+   What the hoist owes, stated rather than buried: it runs outside `flock -n 9`, and three of the four
+   loops are pure reads (the installed unit file, systemd's journal twice, git), but `factory_log_move_lines`
+diff --git a/factory/DECISIONS/H-0203.md b/factory/DECISIONS/H-0203.md
+index d812473..fc40d70 100644
+--- a/factory/DECISIONS/H-0203.md
++++ b/factory/DECISIONS/H-0203.md
+@@ -60,7 +60,7 @@
+   controls -- release keyed on TICK-DONE, tree matcher that never matches, shape judgement
+   removed -- are each measured flipping exactly its own assertion, and the leg's first run is
+   what found the awk skip. Two pointers moved by the insertion and re-pointed with their anchors
+-  inside `H-0173`: each now reads `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]; then" (matcher since `H-0315`) (was
++  inside `H-0173`: each now reads `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]; then" (matcher since `H-0315`) (was
+   3016; the anchor verified on the new line). Three bare pointers at 1607, 1649 and 2614 were
+   measured already unopenable on HEAD before this commit -- 1607 holds the three-red-rows
+   comment, not the streak=cleared line; 1649 is a bare `#`, not `|| dirt_rc=$?`; 2614 is
+diff --git a/factory/DECISIONS/H-0219.md b/factory/DECISIONS/H-0219.md
+index f4d366d..5da64d8 100644
+--- a/factory/DECISIONS/H-0219.md
++++ b/factory/DECISIONS/H-0219.md
+@@ -79,7 +79,7 @@
+   its call site; the leg census is additive, 507 at the base + 3 ours + 12 main = 522 merged. Both
+   intents read by name: main's `factory/common.sh:3942` "factory_decision_provenance() {" called from
+   `factory/factory.sh:1871` "id whose provenance nobody saw", and the `ENVIRON` mutant channel twice in
+-  `factory/selftest.sh`; ours' `factory/common.sh:5471` "factory_log_footprint() {" with its legs from
++  `factory/selftest.sh`; ours' `factory/common.sh:5491` "factory_log_footprint() {" with its legs from
+   `factory/selftest.sh:25284` "#334 -- the footprint line". Four paths came whole from one side and were
+   read as that: `NEXT.md` byte-identical to ours, and `DECISIONS.md`, `docs/factory.md` and
+   `factory/next-decision-id.sh` byte-identical to main. Allocator: `H-0219` was read before the
+diff --git a/factory/DECISIONS/H-0223.md b/factory/DECISIONS/H-0223.md
+index 330dade..734fed3 100644
+--- a/factory/DECISIONS/H-0223.md
++++ b/factory/DECISIONS/H-0223.md
+@@ -3,7 +3,7 @@
+ - Question: `issue-346` reads `CONFLICTING`/`DIRTY` against `origin/main` `7eb9632` with `reviewDecision=APPROVED`, `reviewRequests: []` and five checks green (read back at head `d25976d`), and `git merge-tree --write-tree` names three conflicted files. `factory/common.sh` conflicts in one hunk at the EOF anchor because *both* parents appended a self-contained block after `run_action` and the diff aligned the two blocks' trailing `return 0 }` as shared context; `factory/factory.sh` conflicts in one hunk that is not a tail, because #342 ask 5 replaced the single `factory_refresh_origin` call this branch's call site was written beside while #331 hoisted the four self-report loops out of it; and this log conflicts twice, once as citation drift over one quoted sentence and once as the tail seam where `H-0197` has to sit somewhere inside main's fresh run. Which resolution keeps both intents, and in what order do the two blocks go?
+ - Options: take main's side of every hunk and re-apply this branch's three-line call afterwards | take this branch's side and re-apply main's split fetch and hoisted self-report afterwards | union the two parents per file, holding main's block at its measured absolute position and appending ours, seating `H-0197` at its ascending place in this log and re-anchoring on the merged tree every digit the union moved | close the pull request and re-open the feature from the new main
+ - Chose: union the two parents per file, holding main's block at its measured absolute position and appending ours, seating `H-0197` at its ascending place in this log and re-anchoring on the merged tree every digit the union moved
+-- Why: the block order is a citation's verdict rather than a preference -- main's own log points at `factory/common.sh:5471` "factory_log_footprint() {", which is *inside* main's appended block, so seating ours first would move a pointer another unit published; ours therefore lands last at `factory/common.sh:5668` "factory_main_tree_inspect() {" and is byte-identical to `HEAD:factory/common.sh`'s tail. Both sides were cut by their insertion range against the merge base and not by the conflict markers, because the shared `return 0 }` closes whichever block is placed last and a marker-only splice ships an unclosed function. The fetch hunk keeps main's shape verbatim and re-seats one call, `factory/factory.sh:2359` "factory_main_tree_check", whose argument is `factory_main_checkout`, after main's conditional main-checkout fetch, which leaves `git diff origin/main -- factory/factory.sh` at exactly three lines. Both whole-side orders were then run outside the gated tree: `--ours` on `common.sh` leaves the merged `factory.sh` calling five functions that file never defines -- a sourced probe reads `UNDEFINED` for `factory_decision_provenance`, `factory_halt_reprobe`, `factory_halt_target`, `factory_log_footprint` and `factory_supervisor_repair`, which are five of the nine functions `main` added to `factory/common.sh` since the base and the five the shipped `factory.sh` actually mentions, at `factory/factory.sh:1871` "id whose provenance nobody saw", `factory/factory.sh:304` "factory_halt_reprobe || halt_probe_rc=$?", `factory/factory.sh:94` "factory_halt_target >/dev/null 2>&1", `factory/factory.sh:176` "factory_log_footprint" and `factory/factory.sh:2439` "factory_supervisor_repair) || sup_repair_rc" -- while the same probe reads `function` for `factory_main_tree_check` and the control arm over the shipped `factory/common.sh` reads `function` for all six, so the refusal is the mutant's and not the probe's; and `--theirs` answers 0 occurrences of the call this branch exists to add. A false lead died in that run -- I predicted `--ours` on `factory.sh` would print main's four self-report lines twice, once hoisted and once inline, and the mutant prints them not at all, because taking our file whole *deletes* main's `factory_self_report` instead of duplicating the loops. In this log the fresh ids interleave, `H-0197` falling strictly inside main's `H-0196` to `H-0201` gap, so neither whole-side order is legal and both were put through the shipped checker to be measured rather than asserted: ours-first exits 1 with 14 problems beginning "H-0183 is out of order (H-0197 came before it)", main-first exits 1 with "H-0197 is out of order (H-0222 came before it)", and only the interleave passes. The refused orders are quoted here rather than cited, because a coordinate into a mutant tree promises a reader nothing. Digits were taken only from the merged tree and only where the checker named them: 8 replacements on 6 lines, every repaired line byte-equal to its old line with the digits stripped, and every repaired pointer opened again afterwards. One failure cost a cycle and belongs in the record: the first `make verify` after the splice failed `the timer's scripts are executable`, and the executable bit was a false lead -- the resolved files had been written but never staged, so `git ls-files -s` still answered stage 1, 2 and 3 rows and `index_exec_problems` at `factory/selftest.sh:22062` "the names git does not hold at 100755" compared three newline-joined modes against one string. Staging is the repair, and a mode failure in a conflicted tree is an index-state report first. Tie-break 1: no `go.mod` line, stdlib only. Tie-break 2: nothing here decides when a lockout starts or ends. Tie-break 3: it is the only option under which every citation in the merged tree opens. Tie-break 4: three files resolved and one hand-off rewritten, no product diff moves. Tie-break 5: `git revert -m 1` of the merge retires the whole sync and a later `git revert` retires this entry alone. Tie-break 6: `H-0173`, `H-0174`, `H-0176`, `H-0177`, `H-0180`, `H-0181`, `H-0221` and `H-0222` all carry their base-sync record on the merge commit and this keeps that shape.
++- Why: the block order is a citation's verdict rather than a preference -- main's own log points at `factory/common.sh:5491` "factory_log_footprint() {", which is *inside* main's appended block, so seating ours first would move a pointer another unit published; ours therefore lands last at `factory/common.sh:5688` "factory_main_tree_inspect() {" and is byte-identical to `HEAD:factory/common.sh`'s tail. Both sides were cut by their insertion range against the merge base and not by the conflict markers, because the shared `return 0 }` closes whichever block is placed last and a marker-only splice ships an unclosed function. The fetch hunk keeps main's shape verbatim and re-seats one call, `factory/factory.sh:2359` "factory_main_tree_check", whose argument is `factory_main_checkout`, after main's conditional main-checkout fetch, which leaves `git diff origin/main -- factory/factory.sh` at exactly three lines. Both whole-side orders were then run outside the gated tree: `--ours` on `common.sh` leaves the merged `factory.sh` calling five functions that file never defines -- a sourced probe reads `UNDEFINED` for `factory_decision_provenance`, `factory_halt_reprobe`, `factory_halt_target`, `factory_log_footprint` and `factory_supervisor_repair`, which are five of the nine functions `main` added to `factory/common.sh` since the base and the five the shipped `factory.sh` actually mentions, at `factory/factory.sh:1871` "id whose provenance nobody saw", `factory/factory.sh:304` "factory_halt_reprobe || halt_probe_rc=$?", `factory/factory.sh:94` "factory_halt_target >/dev/null 2>&1", `factory/factory.sh:176` "factory_log_footprint" and `factory/factory.sh:2439` "factory_supervisor_repair) || sup_repair_rc" -- while the same probe reads `function` for `factory_main_tree_check` and the control arm over the shipped `factory/common.sh` reads `function` for all six, so the refusal is the mutant's and not the probe's; and `--theirs` answers 0 occurrences of the call this branch exists to add. A false lead died in that run -- I predicted `--ours` on `factory.sh` would print main's four self-report lines twice, once hoisted and once inline, and the mutant prints them not at all, because taking our file whole *deletes* main's `factory_self_report` instead of duplicating the loops. In this log the fresh ids interleave, `H-0197` falling strictly inside main's `H-0196` to `H-0201` gap, so neither whole-side order is legal and both were put through the shipped checker to be measured rather than asserted: ours-first exits 1 with 14 problems beginning "H-0183 is out of order (H-0197 came before it)", main-first exits 1 with "H-0197 is out of order (H-0222 came before it)", and only the interleave passes. The refused orders are quoted here rather than cited, because a coordinate into a mutant tree promises a reader nothing. Digits were taken only from the merged tree and only where the checker named them: 8 replacements on 6 lines, every repaired line byte-equal to its old line with the digits stripped, and every repaired pointer opened again afterwards. One failure cost a cycle and belongs in the record: the first `make verify` after the splice failed `the timer's scripts are executable`, and the executable bit was a false lead -- the resolved files had been written but never staged, so `git ls-files -s` still answered stage 1, 2 and 3 rows and `index_exec_problems` at `factory/selftest.sh:22062` "the names git does not hold at 100755" compared three newline-joined modes against one string. Staging is the repair, and a mode failure in a conflicted tree is an index-state report first. Tie-break 1: no `go.mod` line, stdlib only. Tie-break 2: nothing here decides when a lockout starts or ends. Tie-break 3: it is the only option under which every citation in the merged tree opens. Tie-break 4: three files resolved and one hand-off rewritten, no product diff moves. Tie-break 5: `git revert -m 1` of the merge retires the whole sync and a later `git revert` retires this entry alone. Tie-break 6: `H-0173`, `H-0174`, `H-0176`, `H-0177`, `H-0180`, `H-0181`, `H-0221` and `H-0222` all carry their base-sync record on the merge commit and this keeps that shape.
+ - Checkpoint: 2520d941e989de7d2c130d2f629d5206314b9f2c
+ - Effect: the merge of `origin/main` (`7eb9632`) into `issue-346`, three files resolved by hand, one rewritten by this unit, one taken from git. `git diff --cached --numstat origin/main` on the resolved files, measured on the bytes this entry ships, is `factory/common.sh` +193 -0, `factory/factory.sh` +3 -0, `factory/selftest.sh` +325 -0 and this log +85 -6: main loses six lines and all six are pointer re-anchors, each verified same-length and identical with digits stripped; against `HEAD` the same census reads +1091 -49, +198 -61, +3923 -99 and +2487 -38. The fixture block lands last, at `factory/selftest.sh:26439` "#346 the main checkout's own tree", so every `selftest.sh` anchor main's fresh entries publish keeps its absolute line, and this log's seam is `783666b7:factory/DECISIONS.md:10432` "## H-0197 · #346 measured a deleted tracked file surviving 101 " sitting above `783666b7:factory/DECISIONS.md:10731` "## H-0201 · The one-home census omitted" with 192 shared headings behind it and 20 of main's fresh headings ahead. Zero-loss census over all 15 paths either parent touched, on the `+` lines of `git diff -U0 6db0b13 <rev>` digit-normalised into multisets and compared against the index copy of each path: of the 558 lines this branch added since the base, 0 are absent from the shipped tree; of the 8895 lines main added, 0 are absent except 325 lines in `NEXT.md` -- the hand-off body, which this file's own contract makes a per-branch rewrite, so every owed item those lines state is carried in the new hand-off and re-measured where it says so, while the `issue-334` unit's narrative stays where its blob lives at `origin/main:NEXT.md`. `POINTER_DEBT` is 539 on both parents and 539 on the pre-entry union, which held 283 entries and 719 citations with 0 pointing somewhere a reader cannot open; every citation this entry adds carries its own quotation. The tallies of `bash factory/selftest.sh` and `make verify` are quoted from the run that ships these exact bytes, in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy). Rollback: `git revert` of this entry's commit retires the record and the digits with it, `git revert -m 1` of the merge retires the whole update, and the checkpoint pre-dates the merge, so the resolution can be redone from the same conflicted bytes. What lost: the union proves both sides' *content* survives and no leg asserts their *combination* -- nothing plants a tree where `$FACTORY_HARNESS` differs from `factory_main_checkout`, so main's #342 conditional fetch and this branch's per-activation check remain untested together even though each side's own legs pass -- and the digits repaired inside other units' entries stay quotes of the trees they were taken on, so a reader who wants a pre-sync coordinate reads the parent blob. No GitHub write beyond the pull request this branch already has, no label, no merge, no governing file edited by this decision.
+ 
+diff --git a/factory/DECISIONS/H-0230.md b/factory/DECISIONS/H-0230.md
+index 87fd0d5..8d3ffe9 100644
+--- a/factory/DECISIONS/H-0230.md
++++ b/factory/DECISIONS/H-0230.md
+@@ -3,7 +3,7 @@
+ - Question: PR #413 (`issue-361`, the removal guard `factory_worktree_busy` at `factory/common.sh:1894` "factory_worktree_busy() {") reads `OPEN`, `CONFLICTING`, `mergeStateStatus=DIRTY`, `reviewDecision=APPROVED`, `reviewRequests: []`, `headRefOid=a961b7e`, with five checks all `COMPLETED/SUCCESS` -- `verify`, `shellcheck`, `mutation sets`, `packages (amd64)`, `packages (arm64)` (all read back from the API before anything below was claimed, and again after the push). 3 commits ahead of `origin/main` `1c385b7` and 115 behind at that head, merge base `f321450` -- which is `a961b7e`'s own second parent, because the branch already carries a committed sync of that older `main`; a later attempt to sync onto `1c385b7` was left unresolved in this worktree (`U` on exactly two paths), and `git merge-tree --write-tree a961b7e origin/main` names both of them from the three commits alone, so the conflict is the commits', not that attempt's residue. Per file, from the three stage blobs: `factory/DECISIONS.md` base 9455 lines / ours 9533 / theirs 12120, three hunks; `factory/selftest.sh` base 16322 / ours 16519 / theirs 20932, one hunk. `git diff -U0 f321450 a961b7e` says this branch touched exactly four paths -- `AGENTS.md` +11, `factory/common.sh` one insertion of 57 lines opening at `a961b7e:factory/common.sh:1392`, `factory/selftest.sh` +185, `factory/DECISIONS.md` three hunks (rows 8763 and 8787, then +78 at EOF) -- and `DECISIONS.md` (the `D-` log) is untouched by this branch, so it arrives from `main` byte-identically. Fresh ids are disjoint: ours `H-0203`, absent from `origin/main`; `main`'s fresh run `H-0227`..`H-0229`, absent here -- and the two holes that remain in the merged sequence, `H-0225` and `H-0228`, are both held on `refs/heads/issue-348`, a sibling's branch with no pull request, so neither is a row this splice dropped. At the log's seam ours' `H-0203` sorts strictly inside `main`'s fresh run -- between `783666b7:factory/DECISIONS.md:10911` "## H-0204 · PR #400's base sync has exactly one legal splice, and " and `main`'s `H-0227` -- and at the suite's seam both sides appended above the shared tally closer, `main`'s block starting at merged `factory/selftest.sh:25284` "# #334 -- the footprint line." Whose rows go at each seam, and what happens to every coordinate the two insertions move together?
+ - Options: union both seams -- this branch's `H-0203` spliced before `main`'s `H-0227`, ours' 196 suite lines above `main`'s 974 -- and re-point every coordinate the union moved by opening the cited row in the parent blob that holds it | take `main`'s side whole at the log seam and re-append this branch's entry last | take this branch's side whole at the log seam and re-append `main`'s fresh entries last | close the pull request and re-cut the guard from the new `main`
+ - Chose: union both seams -- this branch's `H-0203` spliced before `main`'s `H-0227`, ours' 196 suite lines above `main`'s 974 -- and re-point every coordinate the union moved by opening the cited row in the parent blob that holds it
+-- Why: the tie-break order in the factory skill (step 4, "the option that touches the fewest files and packages"; step 6, practice already in the trunk -- this unit names no coordinate for it because the naming rule in that same file forbids naming the file it was loaded from, and a reader who has it open will find step 4 four lines under its numbered heading) separates these at 4 and 6, and `factory/DECISIONS/H-0229.md:6` "the tie-break order separates these at step 4" is the sibling measurement that says a union is what the family ships while `a918aaa2:factory/DECISIONS.md:11221` "the tail union is ours-above-theirs and the " is the case where ours' id sorted BELOW `main`'s, which is the opposite of this seam. The two whole-side orders were then RUN against the shipped bytes rather than asserted, and both answer for themselves: `main`-whole-at-the-seam with ours' `H-0203` re-appended last is refused by the gate at rc 1 with `H-0203 is out of order (H-0229 came before it)`, because ours' id sorts inside `main`'s fresh run; and taking `main`'s tail whole deletes 77 rows -- every row this branch added to this log since `f321450`, the `H-0203` entry and its `Checkpoint:` row among them -- which is the deletion the zero-loss census exists to catch. Then the digit war, which is the part neither side could have kept: rows 8763 and 8787 of this log are the shared `H-0167` Effect naming the streamed blank test, and the three stages give `f321450:factory/common.sh:3016` on the base, `a961b7e:factory/common.sh:3073` on ours, `3947` on `main` and `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]; then" here -- 3016 + 57 (this branch's own insertion opening at `a961b7e:factory/common.sh:1392`) + 931 (what `main` inserted above that point, of the 1291 lines it added to that file) = 4004, a coordinate that is nobody's, so any order that kept one side's row verbatim would have shipped a pointer to a line that does not hold that text on the merged tree. The union's own damage was then measured rather than estimated: `python3 scripts/check-decisions.py` on the resolved-but-unrepaired tree refused at rc 1 naming 34 pointers in 25 rows, and 34 of 34 were repairable -- 18 where the row's anchor matched exactly one candidate line in the parent blob, 16 where it matched 2 to 6 candidates (the five `H-0218/H-0221/H-0222` rows all pointing at one heading text `our two entries at`, the `H-0226` and `H-0229` rows naming `## H-0222`/`H-0223`/`H-0224` which they themselves moved) and were resolved by row identity against the anchor's neighbours in that parent -- with a rule that refuses rather than guesses: a row is only rewritten if applying the candidate's offset to every coordinate on it makes the whole row byte-identical to that parent's row. Those 34 are `factory/common.sh` 14 at offset +57 (13) and +931 (1), `factory/selftest.sh` 5 at +196, and `factory/DECISIONS.md` 15 at +78; 33 were published by `main` and 1 (`factory/DECISIONS.md:10771 (H-0203) factory/common.sh:3073 -> 4004`) by this branch, which is the digit war surfacing in the gate as well as in the two rows it had already fixed. The gate's reach was then measured, not assumed: 761 citations exist in the two logs, 222 carry an anchor the gate compares, and 539 are bare `path:line` rows it never opens -- so the sweep's coverage was re-checked over all 539, including every coordinate written into this entry, and the count of pointers landing past the end of the file they name is 9 on `f321450`, 9 on `a961b7e`, 9 on `origin/main` and 9 on the merged tree: nine inherited rows naming `factory/Makefile`, which does not exist and so is counted as no-such-file rather than past-the-end. This branch therefore authors zero new drift outside those 34, and it neither raises nor lowers that nine.
++- Why: the tie-break order in the factory skill (step 4, "the option that touches the fewest files and packages"; step 6, practice already in the trunk -- this unit names no coordinate for it because the naming rule in that same file forbids naming the file it was loaded from, and a reader who has it open will find step 4 four lines under its numbered heading) separates these at 4 and 6, and `factory/DECISIONS/H-0229.md:6` "the tie-break order separates these at step 4" is the sibling measurement that says a union is what the family ships while `a918aaa2:factory/DECISIONS.md:11221` "the tail union is ours-above-theirs and the " is the case where ours' id sorted BELOW `main`'s, which is the opposite of this seam. The two whole-side orders were then RUN against the shipped bytes rather than asserted, and both answer for themselves: `main`-whole-at-the-seam with ours' `H-0203` re-appended last is refused by the gate at rc 1 with `H-0203 is out of order (H-0229 came before it)`, because ours' id sorts inside `main`'s fresh run; and taking `main`'s tail whole deletes 77 rows -- every row this branch added to this log since `f321450`, the `H-0203` entry and its `Checkpoint:` row among them -- which is the deletion the zero-loss census exists to catch. Then the digit war, which is the part neither side could have kept: rows 8763 and 8787 of this log are the shared `H-0167` Effect naming the streamed blank test, and the three stages give `f321450:factory/common.sh:3016` on the base, `a961b7e:factory/common.sh:3073` on ours, `3947` on `main` and `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]; then" here -- 3016 + 57 (this branch's own insertion opening at `a961b7e:factory/common.sh:1392`) + 931 (what `main` inserted above that point, of the 1291 lines it added to that file) = 4004, a coordinate that is nobody's, so any order that kept one side's row verbatim would have shipped a pointer to a line that does not hold that text on the merged tree. The union's own damage was then measured rather than estimated: `python3 scripts/check-decisions.py` on the resolved-but-unrepaired tree refused at rc 1 naming 34 pointers in 25 rows, and 34 of 34 were repairable -- 18 where the row's anchor matched exactly one candidate line in the parent blob, 16 where it matched 2 to 6 candidates (the five `H-0218/H-0221/H-0222` rows all pointing at one heading text `our two entries at`, the `H-0226` and `H-0229` rows naming `## H-0222`/`H-0223`/`H-0224` which they themselves moved) and were resolved by row identity against the anchor's neighbours in that parent -- with a rule that refuses rather than guesses: a row is only rewritten if applying the candidate's offset to every coordinate on it makes the whole row byte-identical to that parent's row. Those 34 are `factory/common.sh` 14 at offset +57 (13) and +931 (1), `factory/selftest.sh` 5 at +196, and `factory/DECISIONS.md` 15 at +78; 33 were published by `main` and 1 (`factory/DECISIONS.md:10771 (H-0203) factory/common.sh:3073 -> 4004`) by this branch, which is the digit war surfacing in the gate as well as in the two rows it had already fixed. The gate's reach was then measured, not assumed: 761 citations exist in the two logs, 222 carry an anchor the gate compares, and 539 are bare `path:line` rows it never opens -- so the sweep's coverage was re-checked over all 539, including every coordinate written into this entry, and the count of pointers landing past the end of the file they name is 9 on `f321450`, 9 on `a961b7e`, 9 on `origin/main` and 9 on the merged tree: nine inherited rows naming `factory/Makefile`, which does not exist and so is counted as no-such-file rather than past-the-end. This branch therefore authors zero new drift outside those 34, and it neither raises nor lowers that nine.
+ - Checkpoint: bbb30c65cb41da0a232822e6c1696cc484e74c2d
+ - Effect: the merge of `origin/main` (`1c385b7`) into `issue-361`, the two conflicted files resolved by hand and twenty other paths that differ between `a961b7e` and this merge arriving from `main` without a conflict, measured on the bytes this entry ships. `python3 scripts/check-decisions.py` reads rc 0 over 292 entries, 761 citations, `POINTER_DEBT` held at 539 -- it did not move, so no anchor was lost to buy a green -- and 0 pointers pointing somewhere a reader cannot open. Against `main`'s copy of this log the branch is the 78-line `H-0203` block, this entry, and 26 rewritten rows, and all 26 differ from `main`'s row in digits alone (rows removed vs main's copy: 26, of which digits-only rewrites: 26, content changes: 0); against this branch's own copy the log is +2715/-40 and all 40 rows deleted from it reappear with digits folded, so they are `main`'s own drift rewrites landing rather than a loss; over the four paths this branch touched its census is 328 added rows, 0 absent from the merged tree with digits folded, and the 3 that are digits-folded are the `H-0173` rows that had named the streamed test at `a961b7e:factory/common.sh:3073`. `factory/selftest.sh` is `+196 -0` against `main`'s copy and 21128 lines = 20932 + 196 exactly, so `main`'s 974 lines and every line before them are untouched; the union kept one closer, not two -- the tally comment that closes the suite occurs exactly once on each of the four trees -- and it kept both sides' tests: ours' guard leg `783666b7:factory/selftest.sh:23586` "busy_guard_refuses_a_live_tree" "busy_guard_refuses_a_live_tree" calling the definition at `factory/selftest.sh:24531` "busy_guard_refuses_a_live_tree() {", `main`'s four `claim_leg` legs in the block beginning `factory/selftest.sh:25284` "# #334 -- the footprint line.". The suite's own leg census is additive and blind in a way worth recording: `grep -cE '^[[:space:]]*[a-z_]+_leg\b'` minus definitions is 487 / 487 / 563 / 563 (base / ours / main / merged) and `^claim_leg ` counts 381 / 381 / 385 / 385, so this branch's leg -- registered by a bare call, not a `*_leg` verb -- is invisible to the census; the census is evidence that neither side's registered legs shadow the other's, never evidence that this branch's test ran. Two coordinates the merge moves are named here and left in place because the shared `H-0167` row is `main`'s prose: the `TICK-UNDELIVERED` marker call `factory/factory.sh:2028` "factory_stop_marker TICK-UNDELIVERED" and this branch's own removal guard at `factory/common.sh:1894` "factory_worktree_busy() {", whose `TREE-AFTER-TICK` release arm is `factory/common.sh:1909` "delete run[$3]; delete line[$3]" -- both opened on the merged tree at the numbers given. `make verify` and `bash scripts/check-next-md.sh` are quoted with their exit statuses in the pull-request body from the run that ships these bytes, never here. One slip, disclosed: the first resolution run was thrown away, not because it was wrong but because the checkpoint this entry names had to precede the merge -- the resolution was replayed from the three stage blobs and the shipped files are byte-identical to the discarded run, `b9f0e248b957b228c259a17ce7595a38e0695045af51ed2f3065f704b22c64a7` for this log and `31226478df80de1cad3f2d4b4c2d8ef5ce39a61d0e04c7ef5f059bbe6b385ead` for the suite, hashes taken before the checkpoint and re-taken after the replay. Allocator, two reads both answering `H-0230` with a `REFRESH` line and no `PENDING` note (union 259s old on the first, re-fetched and 0s old on the second, `origin/main` unmoved at `1c385b7`), re-read once more immediately before this row was written: `H-0230`. The four ids the merged sequence does not hold, `H-0031`, `H-0032`, `H-0057`, `H-0122`, are old and named by `H-0229` as predating the allocator; `H-0200` is named there as a collision; `H-0225` and `H-0228` are `issue-348`'s; and `H-0227`/`H-0229` arrived from `main`, whose own allocator runs ahead of this branch's by design (#425).
+ - What lost: this entry decides only this sync. Nothing of `main`'s 115 commits was re-derived for behaviour -- the guard's own claims (the journal pairing between `factory/factory.sh:1746` "TICK-START $unit tree=" and the `TREE-AFTER-TICK` writer, and what `factory_worktree_busy` returns for a tree it cannot judge) were written against the pre-sync tree and `make verify` over the combined tree is the only verdict this merge has run on them. 34 coordinates across fifteen entries -- fourteen of them other units', `H-0203` this branch's own (`H-0185`, `H-0191`, `H-0198`, `H-0199`, `H-0203`, `H-0210`, `H-0216`, `H-0218`, `H-0219`, `H-0221`, `H-0222`, `H-0223`, `H-0224`, `H-0226`, `H-0229`) -- were rewritten digit-only and each was opened on the parent that published it before it was moved: that is another unit's prose edited here and it is owned here. The nine inherited pointers that name a line past the end of the file they name -- five of them the `README.md` family this log itself discloses at `factory/DECISIONS/H-0152.md:74` "pre-existing, unowned", four more whose targets have since moved below their files' present length, nine on all four trees so this splice authors none of them -- and the `H-0167` row's `TICK-UNDELIVERED` coordinate are left as found: repairing the first edits files this branch has no business touching and rewriting the second edits a row whose measurement was true at the head that wrote it. Rollback: `git revert -m 1` of THIS merge retires the whole sync, and this entry rides the merge commit, so the same revert retires the erratum with it; the checkpoint `bbb30c65` pre-dates the merge and the merge is `HEAD`, so nothing else is entangled. No GitHub write beyond the pull request this branch already has, no merge, no governing file edited by this decision.
+diff --git a/factory/DECISIONS/H-0234.md b/factory/DECISIONS/H-0234.md
+index af6ef0d..69d0de1 100644
+--- a/factory/DECISIONS/H-0234.md
++++ b/factory/DECISIONS/H-0234.md
+@@ -4,7 +4,7 @@
+ - Question: what does a unit owe #334 when the issue's premise for bounding `factory/log/supervisor.log` -- "Nothing is lost by bounding history *today*, because no read needs more than the newest occurrence of a key -- but that is an accident of the current readers, not a guarantee anybody wrote down" -- measures false for two of the six readers, while the thing a bound would do (delete the operator's records) is already reserved to a human by `H-0188`?
+ - Options: post the measurements on the issue and file the two hazards as a separate issue, touching no file | pin both hazards as legs and write the contract into `docs/factory.md`, leaving every bound escalated exactly as `H-0188` left it | implement the size cap now with the two readers widened, and hand the operator a finished rotator to approve | put the contract in `AGENTS.md`, beside the worktree rule that already depends on the guard
+ - Chose: pin both hazards as legs and write the contract into `docs/factory.md`, leaving every bound escalated exactly as `H-0188` left it
+-- Why: the census is six readers over the shipped files, four bounded-safe and two not. `factory_file_age` reads an mtime; `a918aaa2:factory/common.sh:558` "2>/dev/null | tail -n 1)" is `factory_journal_age` taking the newest occurrence of its key, which no bound can break; `factory_log_footprint` reads no content at all; `factory/common.sh:5060` "factory_log_move_lines() {" is already windowed by `FACTORY_LOG_TAIL=400`. The two that are not: the guard at `factory/common.sh:1894` "factory_worktree_busy() { # path -> 0 busy", which wants the `TICK-START` of a tick still running, and `factory/common.sh:3942` "factory_decision_provenance() {", which wants **every** `DECISION-ID` line for a branch. Both are guards, so both fail silently -- the harness keeps running and merely stops refusing something dangerous -- and the second one's refusal is an accusation: `DECISION-ID-UNEARNED` is the report that tells a human an id was fabricated.
++- Why: the census is six readers over the shipped files, four bounded-safe and two not. `factory_file_age` reads an mtime; `a918aaa2:factory/common.sh:558` "2>/dev/null | tail -n 1)" is `factory_journal_age` taking the newest occurrence of its key, which no bound can break; `factory_log_footprint` reads no content at all; `factory/common.sh:5080` "factory_log_move_lines() {" is already windowed by `FACTORY_LOG_TAIL=400`. The two that are not: the guard at `factory/common.sh:1894` "factory_worktree_busy() { # path -> 0 busy", which wants the `TICK-START` of a tick still running, and `factory/common.sh:3942` "factory_decision_provenance() {", which wants **every** `DECISION-ID` line for a branch. Both are guards, so both fail silently -- the harness keeps running and merely stops refusing something dangerous -- and the second one's refusal is an accusation: `DECISION-ID-UNEARNED` is the report that tells a human an id was fabricated.
+   The first leg cut for this was wrong and its own control caught it, worth recording because the wrong shape is the intuitive one. I planted a `TICK-START` 401 lines below the window and mutated the newest-match read to oldest-match, expecting shipped `15 days` and mutant `45 days`; both arms answered `rc=1`. The mechanism, measured afterwards: a *running* tick's `TICK-START` is by construction near the end of the file -- over the 198 paired ticks in the live journal (199 `TICK-START`, 137 `TICK-DONE`, 34 `TICK-FAILED`) the start-to-release distance is median 1, p90 16, max 109, because the single-threaded supervisor writes almost nothing while the agent runs. So "push the start below the window" is not a shape the busy guard is ever in, 400 lines clears today's maximum, and the mutation paired with it made both arms read busy. What disarms the guard is a bound that **moves the whole file**, and the trap is that #334 points straight at the model for that: `2adea1ba:internal/audit/audit.go:42` "DefaultKeep is how many rotated files survive" and `2adea1ba:internal/audit/audit.go:601` "func (w *Writer) rotate() error {", called at `2adea1ba:internal/audit/audit.go:236` "if err := w.rotate(); err != nil {". Copying the product's rotator is the mistake, because the product has no running-tick claim to strand and the harness does. Measured on the four shapes: line present answers `0`; rename keeping the generation answers `1`; rename pruning it answers `1`; `2` unknown comes only from the shape judgement -- a directory, which the guard's own family pins at `factory/selftest.sh:24674` "is not the shipped-unknown shape (read $rc)", and `chmod 000`, measured here at `2`. **No rotation shape reaches the refusal**, so a session that obeys `AGENTS.md:84` "Before removing a tree a *tick* may own, ask the supervisor's journal" is told to remove a live tree: the incident `H-0203` records -- `wt/issue-315` removed 2026-11-14T01:14:40Z, its tick not released until 01:21:18Z -- restored by a bound rather than prevented by it.
+   For provenance no fixture is needed, and that is the finding: the live journal holds 36 `DECISION-ID` lines over 7 branches and **25 of the 36 sit outside the 400-line window the harness already ships** for #260's `LOG-AT`, 6 of 7 branches having at least one above it, the furthest 1,252 lines from the end. "No read needs more than the newest occurrence of a key" is therefore false on the live file today, not under a synthetic load. The assumption behind it -- a whole-file walk gets expensive -- was then measured and is false too: 50 whole-file `grep -F` scans cost 34 ms at 1,907,580 B and 40 ms at the same bytes replayed 15x (28,613,700 B), warm, with `sha256sum` of that 28.6 MB at 16 ms as the timer's control.
+   The three refused options, priced. Filing measurements only: prose without something that fails is the exact state #334 says it is in, and the pins cost three legs on a 774-leg suite. Landing the cap: `H-0188` reserves both the deletion and the size, and the *shape* of a bound is what decides whether the two guards have to be widened first, so writing one chooses for the human before the human has a number -- while the disk is nowhere near screaming (51,969,388 B across 239 files, oldest 6d13h, on the filesystem that holds the checkout). `AGENTS.md`: editing it moves coordinates the logs cite -- the rule quoted above is itself what `H-0203`'s Effect records, and `H-0139` is the measured instance: the merge of #312 slid the instruction its own line-38 pointer named, which is why the rule is to quote the sentence beside the coordinate -- whereas the contract belongs where the journal is documented at all, `docs/factory.md:1362` "the journal lives inside the tree (", and an append there moves nothing above it. Two of #334's own coordinates had already drifted by the time this row was written, which is the same hazard in the logs rather than the code: it cites that sentence from line 874 of `docs/factory.md`, 355 lines below where it now sits, and the writer from line 340 of `factory/common.sh`, which is `factory/common.sh:523` "log() { printf '%s %s" at this head. Neither drifted coordinate is cited as a coordinate here, and every one that is carries the sentence read from it.
+diff --git a/factory/DECISIONS/H-0239.md b/factory/DECISIONS/H-0239.md
+index 9a2d54e..64ee71a 100644
+--- a/factory/DECISIONS/H-0239.md
++++ b/factory/DECISIONS/H-0239.md
+@@ -49,10 +49,10 @@
+ - Checkpoint: ddd08b3c0a015a0daf0efe76f89ef1e30c23e148
+ - Effect: `a918aaa2:factory/common.sh:3992` "factory_notice_unit_quarantine "$unit" "$n" "$q"" passes the
+   count the contract always named. The parameter line
+-  `factory/common.sh:5821` "local unit=$1 attempt=${2:-} qf=${3:-} number" carries no default, and
+-  the guard's comment `factory/common.sh:5829` "why a mis-shifted call site survived" journals
++  `factory/common.sh:5841` "local unit=$1 attempt=${2:-} qf=${3:-} number" carries no default, and
++  the guard's comment `factory/common.sh:5849` "why a mis-shifted call site survived" journals
+   UNIT-QUARANTINE-NOTICE-FAILED … cause=no-attempt and writes nothing; the write-refusal arm's
+-  comment `factory/common.sh:5857` "return 0 with no line at all" journals the matching
++  comment `factory/common.sh:5877` "return 0 with no line at all" journals the matching
+   cause=local-write line.
+   `factory/selftest.sh`: the proc gh shim copies any --body-file payload into a content-named file
+   under $rec.bodies at call time, as the comment
+diff --git a/factory/DECISIONS/H-0244.md b/factory/DECISIONS/H-0244.md
+index c1384ff..3a1b169 100644
+--- a/factory/DECISIONS/H-0244.md
++++ b/factory/DECISIONS/H-0244.md
+@@ -58,8 +58,8 @@
+   nobody has to account for. The two `docs/factory.md` pointers below were re-checked after the documentation
+   section was written, because the first draft cited line numbers that the new section had already moved.
+ - Checkpoint: 1c656b542ede0f7e9cf24701972c64012eff8127
+-- Effect: `factory/common.sh:5899` "factory_worktree_stream() {" answers the path and creates nothing, with
+-  `factory/common.sh:5906` "printf '%s/worktree-stderr.%s" naming the directory and the pattern in one place;
++- Effect: `factory/common.sh:5919` "factory_worktree_stream() {" answers the path and creates nothing, with
++  `factory/common.sh:5926` "printf '%s/worktree-stderr.%s" naming the directory and the pattern in one place;
+   `factory/factory.sh:1261` "worktree_err=$(factory_worktree_stream)" is the conflict arm and
+   `factory/factory.sh:1570` "werr=$(factory_worktree_stream)" is the tick, both on the same helper, with the
+   sweep at `factory/factory.sh:348` "-maxdepth 1 \( -name 'worktree-stderr" unchanged and now covering both. In the suite,
+diff --git a/factory/DECISIONS/H-0247.md b/factory/DECISIONS/H-0247.md
+index 23d54f9..f5e5882 100644
+--- a/factory/DECISIONS/H-0247.md
++++ b/factory/DECISIONS/H-0247.md
+@@ -6,6 +6,6 @@
+ - Chose: union the seam by entry id, ours seated between trunk's `H-0243` and `H-0245`, and re-aim every coordinate the union moved from the merged tree
+ - Why: the hunk classifier ran before the choice was made, not after: with markers stripped and digits folded, 45 of the 46 regions had ours-identical-to-theirs content -- pure coordinate drift from trunk's 30 commits -- and only the tail differed (`factory/DECISIONS/H-0244.md:1` "## H-0244 · The conflict arm wrote the stream", 82 rows ours against trunk's 379 rows of six entries under `fe210232:factory/DECISIONS.md:13356` "## H-0245 · Three append-only files conflict in this round instead of "). The drift hunks take trunk's digits as the starting point because 140 of the 147 pointers the union broke were published in trunk's blob -- the same neither-parent-belongs-to-the-merged-coordinate shape `H-0246` measured, at the same skew. The tail splices by id because `H-0244`'s number seats it between `H-0243` and `H-0245`, and both assertions the resolver makes before writing -- each side's tail starts at a heading, no id appears twice -- are the cheap version of the census that later proves the whole merge.
+ - Checkpoint: ed47ff245a48e7aa6c939f8cc525df6e5476caf6
+-- Effect: one file resolved by hand-script, four carried by `ort`, measured on the bytes this entry ships. The union is 242 entries: a fidelity pass against both parents' blobs reads 198 byte-identical to the parent that wrote them, 44 digit-only, 0 differing otherwise; 242 headings, unique, ascending; zero-loss census over all five paths the parents touched since the base (`NEXT.md` ours +0 / theirs +393, `docs/factory.md` +25/+113, `factory/DECISIONS.md` +149/+645, `factory/factory.sh` +8/+106, `factory/selftest.sh` +261/+781): 0 rows absent digit-folded for either parent, 0 non-blank rows authored by neither parent. Both intents stand in the merged tree: trunk's stage-0 fix at `factory/selftest.sh:22093` "exec_index_verdict() { # <what index_exec_problems returned" with its verdict word at `factory/selftest.sh:22086` "unmerged at stage %s, mode %s", and this branch's helper at `factory/common.sh:5899` "factory_worktree_stream() {" feeding both call sites. 147 pointers across 42 entries were re-aimed, digits only (a per-line digit-fold identity assertion refuses any other edit), each chosen by which parent's blob held the anchor at the cited number -- 140 from trunk, 7 from ours' tip -- every one settled by a unique ±3-row context-window match. One pointer needed the fallback this sync ships: `H-0246`'s pointer at `783666b7:factory/DECISIONS.md:13375` "- Effect: the merge of" aimed at trunk's row of the `H-0245` heading, and the symmetric window is the one the seam itself broke -- the three context rows above that heading are `H-0243`'s tail in trunk but abut `H-0244` here -- so identity fell back to the heading plus six forward rows, which the splice never touches. A sync that splices entries below a cited heading breaks backward context by construction; the instrument now says so in code. `bash -n` is clean on all three shell files, the marker census is 0 for all three shapes in all five paths, and `python3 scripts/check-decisions.py` on the resolved bytes before this entry reads rc 0 over 934 citations with 546 owing an anchor and 0 pointing somewhere a reader cannot open -- debt unchanged, no anchor traded for the green. The suite tally and `make verify` are quoted in the pull-request body from the run that ships these bytes, never here (#1180).
++- Effect: one file resolved by hand-script, four carried by `ort`, measured on the bytes this entry ships. The union is 242 entries: a fidelity pass against both parents' blobs reads 198 byte-identical to the parent that wrote them, 44 digit-only, 0 differing otherwise; 242 headings, unique, ascending; zero-loss census over all five paths the parents touched since the base (`NEXT.md` ours +0 / theirs +393, `docs/factory.md` +25/+113, `factory/DECISIONS.md` +149/+645, `factory/factory.sh` +8/+106, `factory/selftest.sh` +261/+781): 0 rows absent digit-folded for either parent, 0 non-blank rows authored by neither parent. Both intents stand in the merged tree: trunk's stage-0 fix at `factory/selftest.sh:22093` "exec_index_verdict() { # <what index_exec_problems returned" with its verdict word at `factory/selftest.sh:22086` "unmerged at stage %s, mode %s", and this branch's helper at `factory/common.sh:5919` "factory_worktree_stream() {" feeding both call sites. 147 pointers across 42 entries were re-aimed, digits only (a per-line digit-fold identity assertion refuses any other edit), each chosen by which parent's blob held the anchor at the cited number -- 140 from trunk, 7 from ours' tip -- every one settled by a unique ±3-row context-window match. One pointer needed the fallback this sync ships: `H-0246`'s pointer at `783666b7:factory/DECISIONS.md:13375` "- Effect: the merge of" aimed at trunk's row of the `H-0245` heading, and the symmetric window is the one the seam itself broke -- the three context rows above that heading are `H-0243`'s tail in trunk but abut `H-0244` here -- so identity fell back to the heading plus six forward rows, which the splice never touches. A sync that splices entries below a cited heading breaks backward context by construction; the instrument now says so in code. `bash -n` is clean on all three shell files, the marker census is 0 for all three shapes in all five paths, and `python3 scripts/check-decisions.py` on the resolved bytes before this entry reads rc 0 over 934 citations with 546 owing an anchor and 0 pointing somewhere a reader cannot open -- debt unchanged, no anchor traded for the green. The suite tally and `make verify` are quoted in the pull-request body from the run that ships these bytes, never here (#1180).
+ - What lost: 147 rows across 42 entries had their digits rewritten -- digit-only, each one opened on the publishing parent before and after -- and the ascending rule again beat the cheap append, as `H-0246` proved by running the refusal. `NEXT.md` came from trunk whole (ours added 0 rows, so the hand-off replaced issue-334's head block per the contract, with that unit's record held whole by `git show 449d6e7:NEXT.md`). The `APPROVED` read on #436 is spent by the push into it, both commands silent about it, and the post-push review read is quoted in the body, not here. Nothing was merged, no label written, no reviewer asked, nothing pushed but this branch's own ref.
+ 
+diff --git a/factory/DECISIONS/H-0300.md b/factory/DECISIONS/H-0300.md
+index 2083261..b3cdab3 100644
+--- a/factory/DECISIONS/H-0300.md
++++ b/factory/DECISIONS/H-0300.md
+@@ -30,7 +30,7 @@
+   gated classes), and one `gh pr list` per failed pull-request-classed tick -- minutes apart at
+   worst, bought against a 245 KB log per mis-read unit.
+ - Checkpoint: 94efeda
+-- Effect: `factory_delivery_after_failure` at `factory/common.sh:5971` "factory_delivery_after_failure() {"
++- Effect: `factory_delivery_after_failure` at `factory/common.sh:5991` "factory_delivery_after_failure() {"
+   and its one call line at `783666b7:factory/factory.sh:1860` "factory_delivery_after_failure "; standalone polarities (open PR / empty / gh-exit-8 / checks_failing /
+   empty branch / 137) all correct under `set -euo pipefail`. The legs that run it as a process, and
+   the full-suite numbers, are recorded by the test commits on this branch.
+diff --git a/factory/DECISIONS/H-0301.md b/factory/DECISIONS/H-0301.md
+index 35de61f..ee7cca5 100644
+--- a/factory/DECISIONS/H-0301.md
++++ b/factory/DECISIONS/H-0301.md
+@@ -28,8 +28,8 @@
+   two `rev-parse` calls per preserve, against a `git bundle create` the same call already pays for;
+   and the comfort that `PRESERVED` once meant one single thing.
+ - Checkpoint: 630102d
+-- Effect: the push-state read at `factory/common.sh:5374` "local local_tip=''" whose logged sentence at
+-  `factory/common.sh:5424` "ahead of origin/$FACTORY_BASE; $pushed_desc) -- recover with". The push-state polarities
++- Effect: the push-state read at `factory/common.sh:5394` "local local_tip=''" whose logged sentence at
++  `factory/common.sh:5444` "ahead of origin/$FACTORY_BASE; $pushed_desc) -- recover with". The push-state polarities
+   measured against bare-origin fixtures -- equal tip after fetch `pushed=true`, stale remote
+   `pushed=false (origin/issue-902 is at 3435c4b, not this tip)`, no remote-tracking
+   `pushed=false (no remote-tracking origin/issue-902 in this tree)`. The process legs are recorded
+diff --git a/factory/DECISIONS/H-0315.md b/factory/DECISIONS/H-0315.md
+index 2ef8629..c2f3ee4 100644
+--- a/factory/DECISIONS/H-0315.md
++++ b/factory/DECISIONS/H-0315.md
+@@ -24,7 +24,7 @@
+ - Allocator note: taken before the judgement call; the allocator read `H-0315` twice, the second
+   time after a fresh fetch with `origin/main` unmoved at `b9aef1d` (the first read refused itself
+   refresh-blind at 343 s, and the refusal is why the fetch precedes the entry).
+-- Effect: `factory/common.sh` -- `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]; then"
++- Effect: `factory/common.sh` -- `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]; then"
+   inside `factory_stop_reason`, with the 12-line comment above it rewritten to state the agreement and
+   the five shapes rather than the equivalence that #372 falsified; 12 lines in, 12 out, so every
+   coordinate under 4547 in the two logs still opens. `factory/selftest.sh` -- the cost comment above
+diff --git a/factory/DECISIONS/H-0320.md b/factory/DECISIONS/H-0320.md
+index 9610e15..974baf0 100644
+--- a/factory/DECISIONS/H-0320.md
++++ b/factory/DECISIONS/H-0320.md
+@@ -7,7 +7,7 @@
+   nine hunks in `factory/DECISIONS.md` and one in `NEXT.md`. Two of the nine are adjudications. The
+   seam inside the `H-0313` sync entry: each parent re-aimed the same two seam rows, ours onto the
+   matcher this branch shipped and trunk's onto the streamed blank test trunk still held, and the
+-  merged bytes keep this branch's fix — `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]"
++  merged bytes keep this branch's fix — `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]"
+   is the matcher, so trunk's row of that pair is false here; and trunk's second row names
+   `factory/factory.sh:2028` "factory_stop_marker TICK-UNDELIVERED" where trunk's prose claims the
+   `factory_stop_reason` caller, because only trunk moved `factory.sh` and this branch moved it not
+@@ -46,7 +46,7 @@
+ - Checkpoint: 1abb7b5
+ - Effect: this merge commit alone, `git merge origin/main` into `issue-372` over `1abb7b5`. The
+   `H-0313` seam ships fused per citation: row one is this branch's, its pointer
+-  `factory/common.sh:5247` "if [[ $clean != *[![:space:]]* ]]" opening flush on the matcher's line,
++  `factory/common.sh:5267` "if [[ $clean != *[![:space:]]* ]]" opening flush on the matcher's line,
+   and row two is trunk's, its pointer `factory/factory.sh:2028` "factory_stop_marker TICK-UNDELIVERED"
+   opening flush on the marker call; the fused rows keep each parent's own following prose.
+   The tail junction ships `H-0311` shared, then
+diff --git a/factory/DECISIONS/H-0325.md b/factory/DECISIONS/H-0325.md
+index e2efe0c..1b2cbe0 100644
+--- a/factory/DECISIONS/H-0325.md
++++ b/factory/DECISIONS/H-0325.md
+@@ -3,7 +3,7 @@
+ - Question: the main-checkout read added after #346 restores committed-and-missing tracked files
+   every activation, and the one tracked file in the main checkout the agent tooling writes and
+   deletes outside git is `.cortexkit/.gitignore`, a managed block the tool rewrites on its own
+-  schedule. The arm's own precondition names that subject exactly: `factory/common.sh:5623` "the dirt is exactly the shape `git checkout` cannot damage".
++  schedule. The arm's own precondition names that subject exactly: `factory/common.sh:5643` "the dirt is exactly the shape `git checkout` cannot damage".
+   Read live before this unit wrote a byte (2026-11-20T05:31–05:35Z): the main checkout read
+   CLEAN at `ae61064`, the two untracked strays #416 named were already gone, the supervisor's
+   journal held zero `MAIN-CHECKOUT-RESTORED` rows to date, its newest `MAIN-CHECKOUT-CLEAN`
+diff --git a/factory/DECISIONS/H-0327.md b/factory/DECISIONS/H-0327.md
+index d79a025..4e6273f 100644
+--- a/factory/DECISIONS/H-0327.md
++++ b/factory/DECISIONS/H-0327.md
+@@ -71,7 +71,7 @@
+   and it should grow from the clause this entry wrote, not replace it.
+ - Checkpoint: a92a8bc
+ - Effect: measured against the working tree with `git diff --numstat a92a8bc` before this entry
+-  was committed: `factory/common.sh` +10/-0 (the stream helper at `factory/common.sh:5909` "factory_fetch_stream()" beside its two siblings in the swept-directory rule),
++  was committed: `factory/common.sh` +10/-0 (the stream helper at `factory/common.sh:5929` "factory_fetch_stream()" beside its two siblings in the swept-directory rule),
+   `factory/factory.sh` +48/-4 (the bounded fetch at `783666b7:factory/factory.sh:1065` "--signal=TERM --kill-after=5", the cause sentence at `factory/factory.sh:1361` "the fetch of origin/$base failed${fetch_why:+; $fetch_why}",
+   the bound sentence at `factory/factory.sh:1359` "killed at the ${FACTORY_FETCH_TIMEOUT}s fetch bound",
+   the sweep term, and the dispatcher's return-2 comment), `factory/selftest.sh`
+diff --git a/factory/DECISIONS/H-0418.md b/factory/DECISIONS/H-0418.md
+new file mode 100644
+index 0000000..ca80fdb
+--- /dev/null
++++ b/factory/DECISIONS/H-0418.md
+@@ -0,0 +1,73 @@
++## H-0418 · the escalated harness streak journals beside the refusal — because `HARNESS-STALE` has lived only inside `factory.sh --status` since #3/H-0408, a verb nothing calls, so the box ran 118 activations behind a trunk that had already parked the row it kept dispatching
++
++- Id: the allocator answered `H-0418` with stderr naming `EMITS factory/DECISIONS/H-0418.md`, on a
++  `REFRESH 223s union` read (inside the 300 s bound) taken on 29 Nov immediately before this entry's
++  commit; no `PENDING` line, so nothing had taken the id.
++- Question: #3 (H-0408) chose report-and-refuse for the harness checkout — H-0056's remedy — and gave
++  the streak its own word. That word is printed only by `factory_verdict()`, which is the body of
++  `factory.sh --status`, and nothing invokes `--status`: not `factory.sh`'s activation, not the
++  generated unit, not the timer (`grep -n -- "--status" factory/install-timer.sh` reaches it only in
++  `install.sh`'s own `--verify` and in the closing line that tells a *person* to run it). So the
++  report half of a chosen remedy reports to a terminal nobody opens. Measured 29 Nov on the box that
++  runs the timer, before this change: `factory/ledger/supervisor.harness-streak` read **118**, its
++  reason line `harness-behind=40 installed=/home/rodney/prj/delivery-factory-live`,
++  `FACTORY_STALE_ESCALATE` is 3, and `grep -c HARNESS-STALE factory/log/supervisor.log` read **0**
++  while that same journal carried **373** `SUPERVISOR-FF-REFUSED` lines. What the silence costs was
++  measured the same day on one artifact: `factory/triage.sh` learned to park a labelled red-check pull
++  request in `8febcf5` (H-0417), merged **21:52:43Z**; the supervisor fetched that trunk — its own
++  `refresh.log` records `a0ac653..8febcf5 main -> origin/main` — and 108 s later, at **21:54:31Z**,
++  dispatched `checks_failing:527` again, because the pass execs the *tree*, not the ref, and that tree
++  was still at `300f2ff`. Four finished ticks had already gone to that row (`20:17Z exit=124` at the
++  full 2,700 s ceiling, `20:37Z` 2,055 s, `21:23Z` 150 s, `21:37Z` 241 s — **5,146 s**), each one
++  re-deriving a park the trunk already makes. Options had to include doing nothing: the pull is a
++  person's move, and no code written here reaches the running loop either — #17 proves it, merged and
++  still not executed.
++- Options: journal nothing new and rely on a person running `--status` (what #3 shipped, at streak 118
++  and 0 journal lines) | fast-forward the harness checkout from the pass that detects it, i.e. widen
++  the #489 `not-this-pass` gate to admit the harness tree (reverses H-0056 and writes into the code the
++  running supervisor is execing, which is exactly why #489 built the gate after a fixture FF'd an
++  operator's checkout 22 unjournalled times) | halt dispatch while `harness-streak` is at the threshold
++  (stops the spend but also stops the queue that drains conflicts and review asks, and a stale tree is
++  not in itself a reason to idle the loop) | auto-enqueue a GitHub issue from the journal condition
++  (no such journal→issue mechanism exists: H-0411's `factory_auto_enqueue` queues a pull request for
++  GitHub's merge, and `grep -n ENQUEUE` over `factory.sh`/`common.sh` finds nothing else) | journal the
++  escalated streak, in the same word `--status` uses, beside the refusal the pass already writes.
++- Chose: journal the escalated streak, in the same word `--status` uses, beside the refusal the pass
++  already writes.
++- Why: the tie-break order separates these at the second question. Option 2 is the only one that
++  decodes ambiguity toward *acting* on a tree the harness says belongs to another process, and it is
++  the one option already weighed and withheld — H-0056 chose report-without-repairing, `AGENTS.md`
++  keeps a unit out of trees it does not own, and the live consequence of getting this wrong is #489's
++  measured 22 unjournalled `Fast-forward` entries. Option 3 trades a bounded spend for an unbounded
++  stall of every other row, and option 4 names a component that does not exist. That leaves the two
++  report options, and the one that loses is #3's, on its own evidence: a report whose delivery is a
++  verb nobody calls has been running 118 activations without reaching anyone, which is the same defect
++  H-0194 names the class — a word printed where no reader stands. The chosen option touches one function,
++  adds no ledger key and no knob, and is reversible by reverting this commit alone.
++- Effect: `factory_supervisor_repair` now prints, in the `not-this-pass` arm, a second line under the
++  refusal once the streak it just wrote reaches `FACTORY_STALE_ESCALATE` —
++  `HARNESS-STALE streak=<n>/<threshold> harness=<path> is <n> commit(s) behind origin/<base> … a person
++  owes this checkout a pull by hand under the claim protocol: git -C <path> pull --ff-only; until then
++  every tick runs the code in its tree, not the trunk`. The count is read *before* `factory_harness_tally`
++  writes it, because `--dry-run` writes no ledger (H-0017) and a rehearsal would otherwise print a
++  different number from the pass it rehearses. Post-split the harness tree reaches only this arm —
++  `installed != FACTORY_ROOT` is the architecture — so one site covers the real path. Leading token is
++  `HARNESS-STALE` so one `grep` finds the verdict and the journal line alike.
++  `factory/selftest.d/530-harness-stale-journalled.sh` adds three legs over the shipped function: at
++  the threshold (refusal + `streak=3/3` + the pull command + the fixture's own path), a control at
++  streak 0 (refusal, no escalation — the threshold must mean something), and a control on a tree
++  current at its trunk (no escalation, and the ledger clears to 0, so the arm cannot stay armed after
++  the pull). Fourteen `path:line` pointers into `factory/common.sh` at 5060 and further down the file were re-aimed
++  +20 in the same commit, which is what this change's twenty added lines moves them;
++  `python3 scripts/check-decisions.py` reads 477 entries with 0 refused on the pushed commit.
++- Confidence: high on the mechanism, bounded on the delivery. High because the fixture runs the shipped
++  function against a real behind-and-clean tree: before the edit it printed the refusal and nothing
++  else, after it the escalation line with `streak=3/3` and `1 commit(s) behind`, and the two controls
++  answer quiet and cleared. Bounded because `make verify` was still running when this branch was
++  pushed, so the three new legs' first execution in the full suite is CI's, and because the escalation
++  cannot help the tree it ships from: on the box that runs the timer the streak sits at 118 and the
++  line this commit adds will not print there until a person runs
++  `git -C /home/rodney/prj/delivery-factory-live pull --ff-only` under the claim protocol. This entry
++  does not do that pull — writing into the checkout the supervisor is execing is the write H-0056 and
++  #489 both leave to a hand.
++- Checkpoint: 54c0281
+diff --git a/factory/common.sh b/factory/common.sh
+index 1d19228..d63a37e 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -4748,7 +4748,7 @@ factory_supervisor_repair() {
+ 	local file=${1:-}
+ 	[ -n "$file" ] || file="$(factory_units_dir)/$(factory_service_unit)"
+ 	local installed='' rc=0 pos='' sha='' branch='' behind='' ahead='' dirty=''
+-	local old8='' new8='' moved='' ffwhy=''
++	local old8='' new8='' moved='' ffwhy='' harness_n=0 hbehind=''
+ 	installed=$(factory_installed_tree "$file") || rc=$?
+ 	case "$rc" in
+ 	0) ;;
+@@ -4821,6 +4821,10 @@ factory_supervisor_repair() {
+ 					# forever under the new one, the misarm replaced by a stuck arm.
+ 					factory_stale_reset
+ 				else
++					# The number this activation writes, read BEFORE the write: `--dry-run`
++					# writes no ledger (H-0017), so a read after `factory_harness_tally` would
++					# print one number in a rehearsal and another in the pass it rehearses.
++					harness_n=$(( $(factory_ledger_int supervisor harness-streak) + 1 ))
+ 					factory_harness_tally "harness-behind=$hbehind installed=$installed"
+ 				fi
+ 			fi
+@@ -4829,6 +4833,22 @@ factory_supervisor_repair() {
+ 		fi
+ 		printf 'SUPERVISOR-FF-REFUSED not-this-pass tree=%s root=%s -- %s is not the checkout this pass supervises (%s); the unit file names a tree another process runs, and this pass will not merge into it\n' \
+ 			"$installed" "${root_canon:-FACTORY_ROOT-unreadable}" "$installed" "${root_canon:-unset}"
++		# H-0418: the refusal is journalled and the escalation is not, so the one thing a person
++		# owes this tree -- a pull by hand -- is written nowhere a pass writes. `factory_verdict`
++		# has said `HARNESS-STALE` since #3/H-0408, but only from `factory.sh --status`, a verb
++		# nothing in the loop or the unit calls: measured 29 Nov on the box that runs the timer,
++		# `factory/ledger/supervisor.harness-streak` read 118 against `harness-behind=40` while
++		# `grep -c HARNESS-STALE factory/log/supervisor.log` read 0 and the same journal carried
++		# 373 refusals. What that silence costs is measured on the same day: parental-lockout
++		# #527 was parked by `8febcf5`, merged 21:52:43Z, and the next `checks_failing` tick at it
++		# started 108 s later off the tree this line refuses -- four finished ticks, 5146 s.
++		# So the escalated streak journals beside the refusal, in the word `--status` already
++		# uses, naming the command and the protocol; reporting it is H-0056's chosen remedy and
++		# reporting to a file nobody reads is not reporting.
++		if [ "$harness_n" -ge "$FACTORY_STALE_ESCALATE" ]; then
++			printf 'HARNESS-STALE streak=%s/%s harness=%s is %s commit(s) behind origin/%s and this pass may not repair it (H-0056: report without repairing) -- a person owes this checkout a pull by hand under the claim protocol: git -C %s pull --ff-only; until then every tick runs the code in that tree, not the trunk\n' \
++				"$harness_n" "$FACTORY_STALE_ESCALATE" "$installed" "$hbehind" "${FACTORY_BASE:-main}" "$installed"
++		fi
+ 		return 0
+ 	fi
+ 
+diff --git a/factory/selftest.d/530-harness-stale-journalled.sh b/factory/selftest.d/530-harness-stale-journalled.sh
+new file mode 100644
+index 0000000..bc1185d
+--- /dev/null
++++ b/factory/selftest.d/530-harness-stale-journalled.sh
+@@ -0,0 +1,145 @@
++# shellcheck shell=bash
++# shellcheck disable=SC2016,SC2034,SC2154
++# 530-harness-stale-journalled.sh -- the escalated harness streak is journalled, not only verdicted.
++#
++# The defect (H-0418, measured 29 Nov on the box that runs the timer): `factory_verdict` has printed
++# `HARNESS-STALE` since #3/H-0408, but only from `factory.sh --status`, a verb nothing in the loop or
++# the systemd unit calls. The pass journals its `SUPERVISOR-FF-REFUSED not-this-pass` line and stops,
++# so the streak -- the one number that says a person owes the harness checkout a pull -- reached 118
++# (`factory/ledger/supervisor.harness-streak`, reason `harness-behind=40`) while `grep -c HARNESS-STALE
++# factory/log/supervisor.log` answered 0 and the same journal carried 373 refusals. Cost, same day:
++# parental-lockout #527 was parked by `8febcf5`, merged 21:52:43Z, and the next `checks_failing` tick
++# at it started 108 s later off the very tree this arm refuses.
++#
++# What the legs pin, and the polarities:
++#   (a) at the threshold: a behind-and-clean harness tree named by a planted unit, refused by the
++#       #489 ownership gate, whose ledger streak sits one below `FACTORY_STALE_ESCALATE`, comes back
++#       with a `HARNESS-STALE` line carrying `streak=3/3` and the pull command for that tree, beside
++#       the refusal. Run against the pre-H-0418 arm this leg is RED: the refusal prints and nothing
++#       else does, which is the silence #418 files;
++#   (b) below the threshold: the same tree, streak 0, keeps its refusal and prints NO `HARNESS-STALE`
++#       -- an escalation that fires on the first sighting is a second name for the refusal line, and
++#       the threshold is what makes the word mean "a person is owed this";
++#   (c) cleared: a harness tree current at its trunk clears the streak and prints nothing, so the
++#       escalation cannot be armed by a stale ledger after somebody does the pull.
++#
++# Every fixture value is set in the subshell's own `env` list, never inherited: #18 measured a leg
++# that let the ambient `FACTORY_HARNESS` through and reported the host instead of the code under test.
++it530_work=$work/inst530
++it530_harness=$it530_work/harness
++it530_units=$it530_work/units
++mkdir -p "$it530_work" "$it530_units" "$it530_work/target"
++it530_say() { printf '%s\n' "$*" | sed 's/^/            /' >&2; }
++
++# it530_plant <current|behind> -- a harness tree with a trunk commit it may or may not have, plus the
++# unit file whose `ExecStart` is what `factory_installed_tree` reads. `behind` resets the tree to the
++# first commit after pushing both, so the tree is clean and a pure descendant: every position
++# condition for a fast-forward holds and only the ownership gate stands in the way, which is the
++# exact shape the live refusal is.
++it530_plant() {
++	local state=$1 first
++	rm -rf "$it530_harness" "$it530_work/origin.git" "$it530_work/ledger" "$it530_work/log" "$it530_work/dir"
++	git init -q --bare "$it530_work/origin.git" || return 1
++	git init -q "$it530_harness" || return 1
++	git -C "$it530_harness" config user.email fixture@invalid
++	git -C "$it530_harness" config user.name fixture
++	git -C "$it530_harness" checkout -qb main
++	cp -R "$HERE" "$it530_harness/factory" || return 1
++	printf 'one\n' >"$it530_harness/tracked.txt"
++	git -C "$it530_harness" add -A
++	git -C "$it530_harness" commit -qm 'fixture: the trunk the installed tree starts on' || return 1
++	git -C "$it530_harness" remote add origin "$it530_work/origin.git"
++	git -C "$it530_harness" push -q origin main || return 1
++	first=$(git -C "$it530_harness" rev-parse HEAD)
++	printf 'two\n' >"$it530_harness/tracked.txt"
++	git -C "$it530_harness" commit -qam 'fixture: a trunk commit the installed tree lacks' || return 1
++	git -C "$it530_harness" push -q origin main || return 1
++	if [ "$state" = "behind" ]; then
++		git -C "$it530_harness" reset -q --hard "$first" || return 1
++	fi
++	printf '[Unit]\nDescription=plock fixture unit\n[Service]\nExecStart=%s/factory/factory.sh\n' \
++		"$it530_harness" >"$it530_units/probe-harness.service"
++}
++
++# it530_repair <streak> [KEY=VAL ...] -- one activation's `factory_supervisor_repair` output, in a
++# subshell that owns its whole environment.
++it530_repair() {
++	local streak=$1
++	shift
++	env PATH="$PATH" HOME="$it530_work/home" \
++		FACTORY_DIR="$it530_work/dir" FACTORY_LOG="$it530_work/log" \
++		FACTORY_LEDGER="$it530_work/ledger" FACTORY_ROOT="$it530_work/target" \
++		FACTORY_HARNESS="$it530_harness" FACTORY_BASE=main FACTORY_TREES="$it530_work/trees" \
++		DRY_RUN=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null "$@" \
++		bash -c "source '$it530_harness/factory/common.sh'; \
++			factory_ledger_set supervisor harness-streak '$streak'; \
++			factory_supervisor_repair '$it530_units/probe-harness.service'" 2>&1
++}
++
++it530_escalates() {
++	it530_plant behind || { it530_say 'precondition: the behind-and-clean harness tree cannot be planted.'; return 1; }
++	local out
++	out=$(it530_repair 2)
++	printf '%s\n' "$out" | grep -qF 'SUPERVISOR-FF-REFUSED not-this-pass' || {
++		it530_say 'precondition: the ownership gate did not refuse, so the arm below was never reached.'
++		printf '%s\n' "$out" | it530_say
++		return 1
++	}
++	printf '%s\n' "$out" | grep -qF 'HARNESS-STALE streak=3/3' || {
++		it530_say "the streak reached the threshold against a tree 1 commit behind and no"
++		it530_say 'HARNESS-STALE line was printed -- the escalation stayed inside `--status`,'
++		it530_say 'which is the silence H-0418 files. The pass said only:'
++		printf '%s\n' "$out" | it530_say
++		return 1
++	}
++	printf '%s\n' "$out" | grep -qF -- "pull --ff-only; until then every tick runs the code in that tree" || {
++		it530_say 'the line printed but does not name the owed repair (a pull by hand, under the'
++		it530_say 'claim protocol) -- an escalation nobody can act on is a log line, not an ask.'
++		printf '%s\n' "$out" | it530_say
++		return 1
++	}
++	printf '%s\n' "$out" | grep -qF "harness=$it530_harness" || {
++		it530_say 'the line names a tree that is not the fixture harness.'
++		printf '%s\n' "$out" | it530_say
++		return 1
++	}
++	return 0
++}
++claim_leg 'the escalated harness streak is journalled' it530_escalates
++
++it530_quiet_below() {
++	it530_plant behind || { it530_say 'precondition: the behind-and-clean harness tree cannot be planted.'; return 1; }
++	local out
++	out=$(it530_repair 0)
++	printf '%s\n' "$out" | grep -qF 'SUPERVISOR-FF-REFUSED not-this-pass' || {
++		it530_say 'precondition: the refusal did not print, so silence below would prove nothing.'
++		return 1
++	}
++	if printf '%s\n' "$out" | grep -qF 'HARNESS-STALE'; then
++		it530_say 'the escalation fired on the FIRST behind activation, before the threshold:'
++		printf '%s\n' "$out" | grep -F 'HARNESS-STALE' | it530_say
++		return 1
++	fi
++	return 0
++}
++claim_leg 'the streak stays quiet under the threshold' it530_quiet_below
++
++it530_clears_when_current() {
++	it530_plant current || { it530_say 'precondition: the current harness tree cannot be planted.'; return 1; }
++	local out
++	out=$(it530_repair 5)
++	if printf '%s\n' "$out" | grep -qF 'HARNESS-STALE'; then
++		it530_say 'a harness tree CURRENT at its trunk still escalated -- the pull happened and the'
++		it530_say 'arm stayed armed, which is the stuck arm #3 refuses:'
++		printf '%s\n' "$out" | grep -F 'HARNESS-STALE' | it530_say
++		return 1
++	fi
++	[ "$(cat "$it530_work/ledger/supervisor.harness-streak" 2>/dev/null)" = "0" ] || {
++		it530_say 'the current tree did not clear `supervisor.harness-streak` (it reads'
++		it530_say "$(cat "$it530_work/ledger/supervisor.harness-streak" 2>/dev/null || echo nothing)),"
++		it530_say 'so the next behind activation would escalate from an old number.'
++		return 1
++	}
++	return 0
++}
++claim_leg 'a current harness tree disarms the escalation' it530_clears_when_current

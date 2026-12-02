@@ -1,0 +1,109 @@
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 80df1ac..543c19d 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -1471,6 +1471,11 @@ cat >"$claim_bin/gh" <<'CLAIMSHIM'
+ # on a real issue would be writing to the queue it exists only to describe.
+ set -eu
+ here=${CLAIM_FIXTURE:?CLAIM_FIXTURE names the payload directory}
++# Every call is recorded, because a leg that says "the pass printed nothing" cannot tell an
++# intentional refusal from a pass that died on its preflight -- and 45 legs of this block went red on
++# a GitHub runner, with exactly those two refusal legs green, for a reason nobody could see from a
++# machine that had the binary. `claim_pass_actually_ran` reads this log.
++printf 'gh %s\n' "$*" >>"$here/calls.log"
+ jqprog=''
+ limit=''
+ json=''
+@@ -1574,6 +1579,26 @@ esac
+ CLAIMSHIM
+ chmod +x "$claim_bin/gh"
+ 
++# The launcher, faked beside the `gh`.
++#
++# `factory_preflight` refuses to start when `git`, `gh` or `$FACTORY_OPENCODE` is missing from PATH,
++# and it is the first thing `triage.sh` does. On this machine that is invisible -- opencode is
++# installed, the preflight passes, and 176 legs go green. On a GitHub runner it is not: the shipped
++# classifier died on its own preflight, printed no rows whatever the fixture planted, and 45 legs of
++# this block failed at 20 seconds into `make verify` while the two legs whose assertion is "nothing
++# was printed" passed. A gate whose verdict depends on whether the host has the product's launcher
++# installed is not a gate, so the fixture supplies one and the pass is the same test everywhere.
++#
++# It records rather than shrugging, for the same reason the shim refuses: `the classifier launched
++# nothing` is only a finding if a launch would have been seen.
++cat >"$claim_bin/opencode" <<'LAUNCHSTUB'
++#!/usr/bin/env bash
++set -eu
++printf 'opencode %s\n' "$*" >>"${CLAIM_FIXTURE:?CLAIM_FIXTURE names the payload directory}/launches.log"
++exit 0
++LAUNCHSTUB
++chmod +x "$claim_bin/opencode"
++
+ # The live payloads, abridged as described in the header. The bodies are GitHub's own text.
+ cat >"$claim_fix/pr-merged.json" <<'JSON'
+ [
+@@ -1637,11 +1662,15 @@ claim_graphql() {
+ }
+ claim_graphql
+ 
+-# The shipped classifier, end to end, with the fixture's gh first on PATH. Nothing is stubbed between
+-# the two: preflight, the jq programs, the claim channels and the emit line all run.
++# The shipped classifier, end to end, with the fixture's gh and the fixture's launcher first on PATH.
++# Nothing else is stubbed between the two: preflight, the jq programs, the claim channels and the emit
++# line all run. Both call logs are cleared per pass so a count belongs to the pass that made it.
+ claim_rows() {
+ 	: >"$claim_err"
++	: >"$claim_fix/calls.log"
++	: >"$claim_fix/launches.log"
+ 	PATH="$claim_bin:$PATH" \
++		FACTORY_OPENCODE=opencode \
+ 		FACTORY_DIR="$claim_dir" FACTORY_ROOT="$claim_repo" \
+ 		FACTORY_REPO=example/repo FACTORY_REVIEWER=someoneelse \
+ 		FACTORY_LOG="$claim_dir/log" FACTORY_LEDGER="$claim_dir/ledger" FACTORY_RUN="$claim_dir/run" \
+@@ -1773,6 +1802,47 @@ claim_reset() {
+ }
+ claim_open '[]'
+ 
++# The control every other leg in this block leans on and not one of them can see: that the pass ran at
++# all. On a GitHub runner the shipped classifier died at its own preflight, every leg that expects a
++# row failed, and the two legs that assert nothing was printed passed -- a suite can be red and green
++# for the same non-reason, and only a leg that measures the run itself separates "the classifier
++# refused to speak" from "the classifier had nothing to say". Four gh calls is the floor: auth status,
++# the two open-PR reads, the issue list and the merged read.
++claim_pass_actually_ran() {
++	claim_reset
++	claim_rows >/dev/null
++	local gh_calls oc_calls issue_rows
++	gh_calls=$(wc -l <"$claim_fix/calls.log")
++	oc_calls=$(wc -l <"$claim_fix/launches.log")
++	if [ -n "${CLAIM_DEBUG:-}" ]; then
++		printf '        CLAIM DEBUG gh calls %s, launches %s, rows file:\n' "$gh_calls" "$oc_calls" >&2
++		sed 's/^/          /' "$claim_rows_file" >&2
++	fi
++	if [ "$gh_calls" -lt 4 ]; then
++		printf '        the fixture gh was called %s time(s), so nothing was read; stderr: %s\n' \
++			"$gh_calls" "$(tr '\n' '|' <"$claim_err" | cut -c1-150)"
++		return 1
++	fi
++	if [ "$oc_calls" -ne 0 ]; then
++		printf '        the classifier launched %s tick(s); a triage pass launches nothing\n' "$oc_calls"
++		return 1
++	fi
++	issue_rows=$(grep -c '^issue' "$claim_rows_file" || true)
++	if [ "$issue_rows" -ne 9 ]; then
++		printf '        the pass printed %s issue rows; the fixture plants nine\n' "$issue_rows"
++		return 1
++	fi
++	# The control on the control: calling the stub has to show up in the log, or the zero above is the
++	# same silence as a file nobody ever writes.
++	"$claim_bin/opencode" --standalone run --auto --agent factory >/dev/null
++	if [ "$(wc -l <"$claim_fix/launches.log")" -ne 1 ]; then
++		printf '        the launcher stub recorded nothing, so the zero above measured nothing\n'
++		return 1
++	fi
++	return 0
++}
++claim_leg 'the pass really ran the shipped classifier' claim_pass_actually_ran
++
+ # ------------------------------------------------------ the live table, as measured
+ claim_rows >/dev/null
+ claim_leg '#232 delivered by #234' claim_class_is 232 delivered

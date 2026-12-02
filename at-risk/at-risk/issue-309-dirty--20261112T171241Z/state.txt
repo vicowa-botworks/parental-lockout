@@ -1,0 +1,7 @@
+ts=20261112T171241Z tree=/home/rodney/prj/wt/issue-309 head=f28185a2b693bbffa7935f26898a6f79ca010469 branch=issue-309
+ M factory/factory.sh
+ M factory/next-decision-id.sh
+ M factory/selftest.sh
+--- MERGE_HEAD: /home/rodney/prj/parental-lockout/.git/worktrees/issue-309/MERGE_HEAD
+--- MERGE_MSG
+--- ls-files -u

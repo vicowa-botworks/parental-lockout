@@ -1,0 +1,48 @@
+diff --git a/NEXT.md b/NEXT.md
+index 161af89..a49f776 100644
+--- a/NEXT.md
++++ b/NEXT.md
+@@ -828,10 +828,10 @@ factory/DECISIONS.md rows anchor into this file; the next rewrite of this file r
+ twelve rows exactly as this round did:
+ 
+ - The census row of the `issue-364` hand-off, carried because the rule outlives its round —
+-  quoted from it must name its clock. And the row about #425 says "Do not close #425 on this branch's
++Quoted from it must name its clock. And the row about #425 said "Do not close #425 on this branch's
+ - The #425 instance, carried with it: neither proposed cause reproduced on the measuring tree,
+   so the question stays open even though that unit measured a real
+-  RED on its own shell. Do not close #425 on this branch's measurement alone.
++  RED, on its own shell. Do not close #425 on this branch's measurement alone.
+ 
+ ## Record — issue-399 conflict tick, round 2 (branch `issue-399`, PR #479: the second base sync is in — `origin/main` moved `7b47fad` → `ae61064` (the #480 merge, carrying `H-0322` and `H-0323`) thirty-four minutes after the round that shipped `H-0324`, and the same two append tails conflicted again: twelve hunks in `factory/DECISIONS.md`, eleven of them one carried sentence holding each parent's digits into its own copy of this file or into the two files trunk grew, the twelfth the tail junction that seats trunk's `H-0322` and `H-0323` beneath this branch's `H-0324` by ascending id. No parent digit was inherited for a `NEXT.md` pointer, because the merged hand-off matches neither parent: every one was re-aimed at the row the merged file makes true, opened by its quoted fragment. The `factory/factory.sh` and `docs/factory.md` rows took trunk's digits for the measured reason that the merged tree carries trunk's bytes for those two files, which this round checked by opening each cited line rather than by arithmetic. This file is re-headed by convention, this round on top, `H-0324`'s head and trunk's `issue-415` head demoted to `## Record —` in place with every body carried byte-identical, and the shared `issue-372` round-2 Record heading kept once in trunk's wording; the pass is `H-0326`; the pull Refs #399 and the issue keeps its own terms, never this file; merging belongs to the supervisor)
+ 
+@@ -3856,7 +3856,7 @@ was edited except the two headings named above.
+ *Two rows are superseded by this unit's read and one carries a word a reader should not copy. Row 1 quotes
+ "20 MB / 100 files on 12 Nov, 36 MB / 172": at 2026-11-17T19:37:42Z the same directory holds **227
+ transcripts and 58,792,819 B** plus a 1,907,580 B live journal, and clause 5 is the rule that any number
+-quoted from it must name its clock. And the row about #425 says "Do not close #425 on this branch's
++Quoted from it must name its clock. And the row about #425 said "Do not close #425 on this branch's
+ measurement alone" -- verbatim, on purpose: that keyword next to a number is exactly the shape that actions
+ an issue from a pull-request body, comment or commit message, and it survives here because a file's
+ contents are not one of those surfaces. Copy it into a body and it becomes a closer.*
+@@ -3960,7 +3960,7 @@ contents are not one of those surfaces. Copy it into a body and it becomes a clo
+    Their instance, carried: the `issue-355` unit found **both** proposed causes unsupported on its
+    own tree — the carried `FACTORY_*`-inheritance cause was not reproduced there, and neither was
+    the review's substitute — so the question stays open even though this branch measured a real
+-   RED on its own shell. Do not close #425 on this branch's measurement alone.
++   RED, on its own shell. Do not close #425 on this branch's measurement alone.
+ 13. **State a census number with the stage it belongs to.** Two hand-offs now carry this lesson: the
+     third sync's checkpoint message said "eight fresh entries" where six measured (`ed1954e`, an empty
+     commit that cannot be re-worded), and the fourth's merge message stated the pre-entry blob's totals as
+@@ -4629,10 +4629,10 @@ factory/DECISIONS.md rows anchor into this file; the next rewrite of this file r
+ twelve rows exactly as this round did:
+ 
+ - The census row of the `issue-364` hand-off, carried because the rule outlives its round —
+-  quoted from it must name its clock. And the row about #425 says "Do not close #425 on this branch's
++Quoted from it must name its clock. And the row about #425 said "Do not close #425 on this branch's
+ - The #425 instance, carried with it: neither proposed cause reproduced on the measuring tree,
+   so the question stays open even though that unit measured a real
+-  RED on its own shell. Do not close #425 on this branch's measurement alone.
++  RED, on its own shell. Do not close #425 on this branch's measurement alone.
+ 
+ ## Record — the issue-426 round (branch `issue-426`, PR open at writing time; this round ships `H-0345`, checkpoint `bf5c6cb`)
+ 

@@ -1,0 +1,13 @@
+diff --git a/cmd/plock/dir_unix.go b/cmd/plock/dir_unix.go
+index 05a6398..b281222 100644
+--- a/cmd/plock/dir_unix.go
++++ b/cmd/plock/dir_unix.go
+@@ -115,7 +115,7 @@ func ensureDir(path string, mode, maxPerm os.FileMode) error {
+ 		return fmt.Errorf("stat %s: %w", path, err)
+ 	}
+ 	if err == nil {
+-		if li.Mode()&os.ModeSymlink != 0 {
++		if false {
+ 			return fmt.Errorf("%s is a symlink: refusing to treat it as the state directory", path)
+ 		}
+ 		if !li.IsDir() {

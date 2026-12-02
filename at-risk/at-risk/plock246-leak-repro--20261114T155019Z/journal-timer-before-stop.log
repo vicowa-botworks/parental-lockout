@@ -1,0 +1,8 @@
+2026-11-11T01:16:53-05:00 rodney-9950x systemd[4485]: Starting plock246-timer.service - [systemd-run] /tmp/opencode/plock246/leak.sh...
+2026-11-11T01:16:53-05:00 rodney-9950x systemd[4485]: plock246-timer.service: Main process exited, code=exited, status=4/NOPERMISSION
+2026-11-11T01:17:13-05:00 rodney-9950x systemd[4485]: plock246-timer.service: State 'stop-sigterm' timed out. Killing.
+2026-11-11T01:17:13-05:00 rodney-9950x systemd[4485]: plock246-timer.service: Killing process 1074304 (sh) with signal SIGKILL.
+2026-11-11T01:17:13-05:00 rodney-9950x systemd[4485]: plock246-timer.service: Killing process 1074855 (sleep) with signal SIGKILL.
+2026-11-11T01:17:13-05:00 rodney-9950x systemd[4485]: plock246-timer.service: Failed with result 'exit-code'.
+2026-11-11T01:17:13-05:00 rodney-9950x systemd[4485]: Failed to start plock246-timer.service - [systemd-run] /tmp/opencode/plock246/leak.sh.
+2026-11-11T01:17:24-05:00 rodney-9950x systemd[4485]: Starting plock246-timer.service - [systemd-run] /tmp/opencode/plock246/leak.sh...

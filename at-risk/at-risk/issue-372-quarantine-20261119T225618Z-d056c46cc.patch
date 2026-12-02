@@ -1,0 +1,240 @@
+diff --git a/factory/common.sh b/factory/common.sh
+index d3d14fa..f6a0885 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -4533,18 +4533,18 @@ factory_stop_reason() { # logfile -> the reason on stdout
+ 	clean=$(tr -d '\033\r' <"$log" 2>/dev/null) || clean=''
+ 	# The test is "is there a non-blank byte", not "is the string empty": a log of nothing but newlines
+ 	# is a non-empty string and every reader downstream would be handed a blank as if it were content.
+-	# The test streams, and that is load-bearing. The shape this replaced -- `[ -z "${clean//[[:space:]]/}" ]`
+-	# -- asked the same question of one bash expansion, and a whole-value expansion re-synchronises its
+-	# multibyte decode from byte 0 for every multibyte character in the value. Measured on a real 441,215-byte
+-	# tick log holding 487 of them (EM DASH, MIDDLE DOT, arrows -- ordinary model prose): 162.88 s and 164.43 s
+-	# on a quiet box, against 0.007 s for this line. Placement, not count, is the driver: two synthetic files of
+-	# the same size with the same 487 characters cost 207.96 s scattered and 9.29 s clustered. Over the 114 logs
+-	# the timer's own directory held, 60 needed more than the 25 s probe bound and 98 more than a second. It sat
+-	# in the `exit=0`-with-no-PR arm, which runs AFTER `timeout` has returned, so nothing bounded the wait: the
+-	# tick ceiling was already spent and the stall was charged to the unit's `TimeoutStartSec`. A here-string
+-	# rather than a pipe so the status is `grep`'s alone -- `factory.sh` runs with `pipefail`, and a `printf`
+-	# killed by `SIGPIPE` mid-write would otherwise answer for a pipeline that had already found its match.
+-	if ! grep -q '[^[:space:]]' <<<"$clean"; then
++	# The matcher is bash's own pattern match, on purpose, for two reasons. Cost: the shape H-0160
++	# replaced -- `[ -z "${clean//[[:space:]]/}" ]` -- asked the same question of one whole-value
++	# expansion, which re-synchronises its multibyte decode from byte 0 per character: 162.88 s and
++	# 164.43 s on a real 441,215-byte log holding 487 multibyte characters, 17.59 s on the 137,835-byte
++	# fixture a leg below builds, and 41.9 s on an 888,813-byte live log (41.95 s and 41.97 s, twice),
++	# all on this `tr` path; this match takes 0.0015 s on those two, the function 0.01 s. Correctness:
++	# the streamed `grep` that cost line replaced is no byte predicate -- in a UTF-8 locale grep's
++	# `[^[:space:]]` cannot match an undecodable byte, so `ff fe`, `ff 20`, `a0 a0`, a truncated `e2 80`
++	# and a stray `c2` each answered "holds nothing" about a log that holds bytes, against the matcher
++	# it replaced -- and `LC_ALL=C` cures all five only to call IDEOGRAPHIC SPACE (`e3 80 80`) content,
++	# the bug this arm exists to catch. `dash_bytes` and `dash_ws` pin both sides of that polarity.
++	if [[ $clean != *[![:space:]]* ]]; then
+ 		printf 'the tick log %s holds nothing -- the session wrote no output at all\n' "${log##*/}"
+ 		return 2
+ 	fi
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 67086f4..240cf4d 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -18871,64 +18871,64 @@ stop_leg 'a log of only turn openers' "$stop_dir/openers.log" 0 'emitted nothing
+ printf '\n \n\t\n' >"$stop_dir/blank.log"
+ stop_leg 'a log of only blanks' "$stop_dir/blank.log" 2 'no output at all'
+ 
+-# The cost of the blank test above, pinned. It asks "is there a non-blank byte" of the whole log, and the
+-# first version asked it with `[ -z "${clean//[[:space:]]/}" ]` -- one bash expansion, no fork, and the
+-# wrong shape. A whole-value expansion re-synchronises its multibyte decode from byte 0 for every multibyte
+-# character in the value, so the cost is multibyte characters times how far into the value they sit. On the
+-# real log `20261104T153010Z.unclaimed:202` -- 441,215 bytes carrying 487 of them, all of them ordinary
+-# prose (EM DASH, MIDDLE DOT, arrows) -- that is 162.88 s and 164.43 s on a quiet box, against 0.007 s for
+-# the streamed test that replaced it. Placement is the driver, not count: two synthetic files of the same
+-# size with the same 487 characters cost 207.96 s scattered and 9.29 s clustered at byte 1000.
++# The cost of the blank test above, pinned. It asks "is there a non-blank byte" of the whole log; the
++# first version asked it with `[ -z "${clean//[[:space:]]/}" ]` -- one bash expansion, no fork, and wrong
++# twice over: cost first, correctness second (`dash_bytes`, at the foot, asks the second). A whole-value
++# expansion re-synchronises its multibyte decode from byte 0 for every multibyte character in the value,
++# so the cost is multibyte characters times how far into the value they sit. The real log
++# `20261104T153010Z.unclaimed:202` -- 441,215 bytes, 487 of them multibyte, all ordinary prose (EM DASH,
++# MIDDLE DOT, arrows) -- measured 162.88 s and 164.43 s on a quiet box against 0.007 s for the streamed
++# test H-0160 shipped and 0.0015 s for the matcher H-0312 ships. Placement is the driver, not count: two
++# synthetic files of that size with those 487 characters cost 207.96 s scattered, 9.29 s at byte 1000.
+ #
+ # This is the arm that runs AFTER `timeout` has returned, so the tick ceiling was already spent and nothing
+ # bounded the wait; the stall lands on the unit's `TimeoutStartSec` instead. Over the 114 logs in the
+ # directory the timer writes, 60 took more than the 25 s a probe was willing to wait and 98 more than a
+ # second -- the median log there is already in the band.
+ #
+-# Fixture: ordinary prose at the dash density a real log carries -- four EM DASHes on every 94-byte line,
+-# 1,300 of them, 127,200 bytes, 4,800 multibyte characters. The whole-value expansion measures 14.66 s on
+-# that file here and the streamed test 0.01 s, so the 1 s bound below has 14x of margin against the
+-# regression and 100x against a loaded box. The duration is asserted as a verdict, not as a measurement:
+-# rc=124 is `timeout` saying it killed the call, and a machine that finished the bad shape inside 1 s would
+-# have to be ~14x faster than the one that measured this.
++# Fixture: four EM DASHes on every 106-byte line (terminator counted), 1,300 of them under a 35-byte
++# header: 137,835 bytes, 5,200 multibyte characters. The whole-value expansion measures 17.59 s on it
++# here and the matcher 0.0015 s, so the 1 s bound below has 17x of margin against the regression. The
++# duration is asserted as a verdict, not a measurement: rc=124 is `timeout` killing the call on a box
++# ~18x faster than the one that measured this.
+ printf 'reading the queue, then the ledger\n' >"$stop_dir/dense.log"
+ for _dash_i in $(seq 1 1300); do
+ 	printf 'this is a tick log line with ordinary prose and no markup at all, and it ends with a dash \342\200\224 \342\200\224 \342\200\224 \342\200\224\n'
+ done >>"$stop_dir/dense.log"
+ # The verdict on that fixture is pinned first -- a dense multibyte log is an ordinary log, and arm (c) owes
+ # it the same last line it owes any other. The cost is pinned by the control below, because the old shape
+-# answers this correctly too; it just takes 14.66 s to do it.
++# answers this correctly too; it just takes 17.59 s to do it.
+ stop_leg 'a dense log is read, not mulled over' "$stop_dir/dense.log" 1 'its last line reads'
+ 
+-# The control, and the reason the leg above is not decoration. A leg that merely calls the function on the
+-# dense fixture cannot say anything about cost -- it would sit there for 14.66 s and still report ok, because
+-# the old shape answers correctly too. So the assertion is about the bound, in both directions, on this
+-# fixture on this machine:
+-#
+-#   rc_ok   the REAL function, sourced from $HERE, inside `timeout 1` -- must not be 124.
+-#   rc_ctl  the expression this change replaced, on the same bytes under the same bound -- must be 124,
+-#           because `timeout` says it killed it.
+-#
+-# If the second one ever stops being 124, the bound has gone slack on some faster machine and the first
+-# assertion has stopped meaning anything; the leg says so rather than going quietly green. Neither half
+-# edits anything: the first sources the file as shipped, the second runs the old expression over the same
+-# bytes. An earlier draft reached for a `sed` copy of common.sh instead, and its proof-of-mutation grepped
+-# for the needle string -- which matched the string in this file's own prose comment, not the assignment. The
+-# copy was never mutated and the control passed while proving nothing.
+-dash_ctl() { # -> 0 when the function answers inside the bound and the old shape does not
+-	local rc_ok rc_ctl
+-	rc_ok=$(timeout 1 bash -c 'FACTORY_DIR="$1"; . "$1/common.sh" >/dev/null 2>&1 || exit 90
++# The control, and why the leg above is not decoration. A leg that merely calls the function on the dense
++# fixture says nothing about cost -- it would sit there for 17.59 s and still report ok, because the old
++# shape answers correctly too. So the assertion is about the bound, in both directions, on this fixture and
++# under a locale. `H-0283` row 7 measured the superseded shape answering rc 0 inside 1 s under `LC_ALL=C`:
++# the bound is a UTF-8 charmap claim, and a scrubbed `env -i` run used to turn this leg red on an axis it
++# was never written for. So the locale is read off `locale -a`, named on both halves, and the leg says SKIP
++# on a box with none. Both halves assert a value, not an inequality: `rc_ok` must be 1, `rc_ctl` 124. The
++# first form asked only `rc_ok != 124` (#372 item 3) and passes for a `factory_stop_reason` stubbed to
++# `return 0` -- a bound pinned against a function that never ran. An earlier draft reached for a `sed` copy
++# of common.sh, and its proof-of-mutation grepped the needle string, which matched this file's own prose
++# comment, not the assignment: the copy was never mutated and the control passed proving nothing.
++#
++#   rc_ok   the REAL function, sourced from $HERE, inside `timeout 1` -- must be 1, the content arm.
++#   rc_ctl  the expression this change replaced, same bytes, same bound -- must be 124, `timeout`'s verdict.
++dash_ctl() { # -> 0 when the function answers inside the bound and the old shape does not, in a UTF-8 locale
++	local rc_ok rc_ctl utf
++	utf=$(locale -a 2>/dev/null | grep -im1 'utf8\|utf-8' || true)
++	[ -n "$utf" ] || { printf '      no UTF-8 locale on this box: the bound is not testable\n' >&2; return 2; }
++	rc_ok=$(LC_ALL=$utf timeout 1 bash -c 'FACTORY_DIR="$1"; . "$1/common.sh" >/dev/null 2>&1 || exit 90
+ 		factory_stop_reason "$2" >/dev/null 2>&1' _ "$HERE" "$stop_dir/dense.log" >/dev/null 2>&1
+ 		printf '%s' "$?")
+-	rc_ctl=$(timeout 1 bash -c 'c=$(tr -d "\033\r" <"$1"); _x="${c//[[:space:]]/}"' \
+-		_ "$stop_dir/dense.log" >/dev/null 2>&1
+-		printf '%s' "$?")
+-	printf '      function rc=%s, old shape rc=%s (124 is `timeout` saying it killed it)\n' \
+-		"$rc_ok" "$rc_ctl"
+-	[ "$rc_ok" != 124 ] && [ "$rc_ctl" = 124 ]
++	rc_ctl=$(LC_ALL=$utf timeout 1 bash -c 'c=$(tr -d "\033\r" <"$1"); _x="${c//[[:space:]]/}"' \
++		_ "$stop_dir/dense.log" >/dev/null 2>&1; printf '%s' "$?")
++	printf '      under %s: function rc=%s, old shape rc=%s (124 is `timeout` saying it killed it)\n' \
++		"$utf" "$rc_ok" "$rc_ctl"
++	[ "$rc_ok" = 1 ] && [ "$rc_ctl" = 124 ]
+ }
+-gen_leg 'the streaming test is what answers' \
+-	'function inside 1 s, old shape killed at it' dash_ctl
++gen_leg 'the cost of the blank test is pinned' \
++	'function inside 1 s, old shape killed at it, under a UTF-8 charmap' dash_ctl
+ 
+ 
+ # A run cut off in the middle of its call: the markup opens the turn and there is no closing tag to
+@@ -25778,6 +25778,94 @@ locksk_leg_ctl_noclose() {
+ }
+ proc_leg 'control: the closes keep the probe honest' 'drop both and the refused pass reports itself as a surplus opener' locksk_leg_ctl_noclose
+ 
++# -------------------------------------------------------------------- the blank test's bytes, and its charmap
++# These two legs sit here rather than in the `factory_stop_reason` section above because that section is
++# quoted by line number from `factory/DECISIONS.md` -- 89 anchored rows point at lines below it
++# -- so a line added there moves all 89. Nothing at this end of the file is cited: a leg added here drifts
++# nothing, which is why the two of them are here and not beside the predicate they test.
++#
++# The first leg pins the predicate's own contract: `factory_stop_reason` answers that a log holds nothing
++# when the log holds nothing, and a log of bytes this locale cannot decode is not that log. `H-0160`
++# replaced a whole-value expansion with `grep -q '[^[:space:]]'` for cost, and the grep brought its own
++# answer about bytes: on the five fixtures below it exits 1 having printed `binary file matches`, so the
++# predicate called an output-bearing session silent on every one of them (#372). The matcher that answers
++# now asks how many bytes are not space, so it counts undecodable ones like any other byte. Falsified
++# against `origin/main`, where all five come back rc=2 `holds nothing` and the two blanks come back right.
++#
++#   ff fe, ff 20, a0 a0   three byte-strings no charmap available here decodes: content, in any locale.
++#   e2 80, c2             half a character and a bare lead byte -- the nastiest shape, because a decoder
++#                         gives up mid-character and never reaches the byte that would have proven it.
++#   0a, and 20 09 0a      the blank arm, unchanged: a log with nothing in it still says so in both.
++#
++# The second leg is the locale-sensitivity that stays, and it is a documented choice rather than a defect:
++# IDEOGRAPHIC SPACE is whitespace to a UTF-8 matcher and three ordinary bytes to a C one. `H-0160`
++# deliberately followed the charmap instead of pinning one -- `LC_ALL=C` would make the answer single-valued
++# but would call U+3000 content, which is the thing that page itself lists as a non-defect. So the leg pins
++# the pair on the shipped function: blank under a UTF-8 charmap, content under `LC_ALL=C`. It says SKIP
++# where the box has no UTF-8 locale, the same escape `H-0283` reached for with `locale charmap`.
++dash_bytes() { # -> 0 when every shape answers the way a byte test answers and a blank stays blank
++	local bad='' label f want out rc
++	printf '\377\376\n' >"$stop_dir/dash-fffe.log"
++	printf '\377 \n' >"$stop_dir/dash-ffspace.log"
++	printf '\240\240\n' >"$stop_dir/dash-nbsp.log"
++	printf '\342\200' >"$stop_dir/dash-half.log"
++	printf '\302' >"$stop_dir/dash-lead.log"
++	printf '\n' >"$stop_dir/dash-newline.log"
++	printf ' \t\n' >"$stop_dir/dash-blanks.log"
++	while IFS='|' read -r label f want; do
++		[ -n "$label" ] || continue
++		rc=0
++		out=$(factory_stop_reason "$stop_dir/$f") || rc=$?
++		if [ "$want" = content ]; then
++			if [ "$rc" != 1 ] || printf '%s' "$out" | grep -aqF 'holds nothing'; then
++				bad="$bad        $label: rc=$rc [${out:0:70}], wanted the content arm
++"
++			fi
++		elif [ "$rc" != 2 ] || ! printf '%s' "$out" | grep -aqF 'holds nothing'; then
++			bad="$bad        $label: rc=$rc [${out:0:70}], wanted the blank arm
++"
++		fi
++	done <<'SHAPES'
++ff fe, an undecodable pair|dash-fffe.log|content
++ff then a space|dash-ffspace.log|content
++a0 a0, Latin-1 NBSP|dash-nbsp.log|content
++e2 80, half an EM DASH|dash-half.log|content
++c2, a bare lead byte|dash-lead.log|content
++one newline|dash-newline.log|blank
++space tab newline|dash-blanks.log|blank
++SHAPES
++	if [ -n "$bad" ]; then
++		printf '%s' "$bad" >&2
++		return 1
++	fi
++	printf '      seven shapes: five undecodable ones read as content, two blanks as blank\n'
++}
++gen_leg 'undecodable bytes are not a blank log' \
++	'ff fe, ff 20, a0 a0, e2 80 and c2 answer with their last line' dash_bytes
++
++dash_ws() { # -> 0 when the blank test follows the charmap: blank to UTF-8, three bytes to C
++	local utf out_u='' out_c='' rc_u=0 rc_c=0
++	utf=$(locale -a 2>/dev/null | grep -im1 'utf8\|utf-8' || true)
++	if [ -z "$utf" ]; then
++		printf '      no UTF-8 locale on this box: the pair cannot be pinned here\n' >&2
++		return 2
++	fi
++	printf '\343\200\200' >"$stop_dir/ideo-space.log"
++	out_u=$(LC_ALL=$utf factory_stop_reason "$stop_dir/ideo-space.log") || rc_u=$?
++	out_c=$(LC_ALL=C factory_stop_reason "$stop_dir/ideo-space.log") || rc_c=$?
++	printf '      under %s rc=%s, under C rc=%s (want 2 and 1)\n' "$utf" "$rc_u" "$rc_c"
++	if [ "$rc_u" = 2 ] && [ "$rc_c" = 1 ] &&
++		printf '%s' "$out_u" | grep -aqF 'holds nothing' &&
++		! printf '%s' "$out_c" | grep -aqF 'holds nothing'; then
++		return 0
++	fi
++	printf '        want the blank arm under a UTF-8 charmap, the content arm under C\n' >&2
++	printf '        %s said: [%s]\n        C said: [%s]\n' "$utf" "${out_u:0:76}" "${out_c:0:76}" >&2
++	return 1
++}
++gen_leg 'the blank test follows the charmap' \
++	'ideographic space is blank under UTF-8 and three bytes under C' dash_ws
++
+ # The tally names the world it was counted in, because it is not one number everywhere. H-0045
+ # measured the `core.excludesFile` leg printing TWO legs where git refuses a directory exclude file
+ # and ONE where it swallows it, and the question is answered by the filesystem under `$TMPDIR`, not

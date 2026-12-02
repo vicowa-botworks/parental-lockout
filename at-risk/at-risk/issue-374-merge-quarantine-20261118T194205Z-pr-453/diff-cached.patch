@@ -1,0 +1,525 @@
+diff --git a/NEXT.md b/NEXT.md
+index f9eb77e..23617ab 100644
+--- a/NEXT.md
++++ b/NEXT.md
+@@ -1,4 +1,396 @@
+-# NEXT — issue-374 unit (PR #435 conflict tick: the base sync onto `c0de3a4` met trunk's two scanner rewrites inside #374's own insertion seam, the matcher grafted onto trunk's scan body at the union of both self-test families, 27 moved pointers re-aimed by the gate's named line and the two rows trunk re-quoted into the present past-tensed by the shipped gate's own refusal, `H-0279`; merging belongs to the supervisor)
++# NEXT — issue-374 unit (PR #453 second conflict tick: the base sync onto `feb3b16` seats trunk's `H-0273`/`H-0278`/`H-0280` beside this branch's `H-0274`/`H-0279` by entry id, `H-0271`'s seam row adjudicated by opening the merged constant's own line, `POINTER_DEBT` taken at the lower side and re-measured on the merged corpus, `H-0282`; merging belongs to the supervisor)
++
++State read before this file wrote a byte, by this conflict tick, one read per call, raw JSON and
++never a `-q` template: **#453** `OPEN`, base `main`, `headRefOid` `a880e51` matching this checkout,
++`mergeable` **CONFLICTING**, `mergeStateStatus` **DIRTY**, `reviewDecision` **APPROVED** — the one
++row `hermesvicowa`, `APPROVED`, filed against `a880e51` at `2026-11-18T19:10:07Z` with two
++non-blocking prose findings — and all five `statusCheckRollup` rows `COMPLETED` (`verify`,
++`shellcheck`, `mutation sets`, both packages). `origin/main` is `feb3b16` — PR #452 merged, carrying
++`H-0273`, `H-0278` and `H-0280 —` read from the `git fetch --prune origin` this tick ran before the
++allocator. The allocator answers **`H-0282`**, `REFRESH 3s`, no `PENDING`, no `REFRESH-BLIND`;
++re-run it before honouring this id on any successor's authority, and re-run it immediately before
++the entry commit — #442 measured that journaling is not consuming. Re-read all of it before acting:
++a number here belongs to the clock it was taken on.
++
++## What this dispatch pushed
++
++- One merge commit (its sha is in the ref this push carries, and in the pull-request body's
++  read-back) carrying `Decision: H-0282`, preceded by its pre-entry checkpoint `cb1d0ff` (the
++  rollback target): `git merge origin/main` over three conflicted paths — four hunks in
++  `factory/DECISIONS.md` (two junctions unioned by ascending entry id: `H-0273` seated before
++  `H-0274` between the shared `H-0272` and `H-0276`, and the tail junction seating `H-0278`,
++  `H-0279`, `H-0280` in id order above a blank line restored before the `H-0280` heading;
++  `H-0271`'s `Why:` seam row adjudicated by opening the merged `scripts/check-decisions.py:771` —
++  this side's prose-anchor form survives any digit the constant ships, trunk's `956f8fc` pin's
++  parenthetical names the 585 that branch landed, which is a sentence about that merge and not
++  about this tree; `H-0252`'s `Follow-up:` `NEXT.md` coordinate pair re-aimed after this file
++  settled, by the line the shipped gate names, never by an offset), one hunk in
++  `scripts/check-decisions.py` (`POINTER_DEBT`: this side's 584 taken as the lower side of the
++  ratchet, then re-measured on the merged corpus at @DEBT@, the composition beside it), and one in
++  this file (both units had rewritten the top; resolved as this top with both superseded dispatch
++  heads demoted to Records below, state reads intact, every owed row they carried repeated in the
++  live owed section).
++- The gate then refused @PAID@ rows on these bytes and every refusal was paid by re-aiming onto
++  the line each refusal named: @PAIDDESC@
++- The added-line census (digits and ranges folded, multiset diff against the merge base, over the
++  paths either parent touched): @CENSUS@
++- `python3 scripts/check-decisions.py` rc 0 (@ENTRIES@ entries, @CITES@ citations, @DEBT@ debt,
++  0 in every must-be-zero bucket) and `bash scripts/check-next-md.sh` OK on the bytes this file
++  ships; `make verify` and `--self-test` verdicts ship in the pull-request body from the runs on
++  the commit.
++- No merge, no label, no reviewer ask, no issue write; the queue belongs to the supervisor, and
++  the reviewer re-ask after a push is its poke, not a unit's verb.
++
++## What this push spent
++
++- #453 carried **APPROVED** at `a880e51` — read before this merge began, quoted above, not lifted
++  from a dump. This push moves the head, so it spends that approval: the row goes `DISMISSED` on a
++  fast-forward base-sync push with no exit-status sign and no comment (measured as a class on
++  #269), and the post-push read in the pull-request body carries the verdict as it then stands.
++  What is owed the moment the push lands is a re-review ask, which goes out through the
++  supervisor's poke — `factory_request_review` is the only verb that addresses
++  `FACTORY_REVIEWER_TEAM`, because `gh pr edit --add-reviewer` dies on this account's retired
++  `projectCards` field and writes nothing.
++- The reviewer's two non-blocking findings ride this branch, and this tick pays them in a separate
++  commit after the merge, not inside it: the `docs/factory.md` example row whose second cell uses
++  backslash-escaped backticks inside a single-backtick span (CommonMark does not escape inside a
++  code span; the shipped repair is the double-backtick form the cell's own first example uses),
++  and the demoted `H-0279` record's line naming `#435` for the class the gate enforces, which the
++  review measured as belonging to `#374` — corrected in place there, with this row as the witness,
++  because the record's own opening already narrates the referent reassignment and only that one
++  number was false.
++
++## What is still owed (this tick's rows first, then every carried hand-off row, none silent)
++
++1. Re-review of #453: the push spends the standing approval as a base sync does; the supervisor's
++   poke owns the ask, and nothing in this tree re-asks it.
++2. The allocator journalled `H-0282` to this unit; if the entry never lands, the journal holds an
++   id no union can retire (carried shape of the issue-373 row 3(b) below — this tick's own
++   `DECISION-ID` line joins that class the moment it is written).
++3. Carried from the issue-373 hand-off (its live top, now `H-0280`'s Record): `H-0169`'s remaining
++   bare rows point at the scripts and stay bare; the instrument the issue-429 hand-off owes (its
++   item 55) covers them. The docs row, the one that ticket proved dead, is paid.
++4. Carried, both still untouched here (outside a conflict tick's remit): (a) the
++   allocator-journaling selftest legs inherit `FACTORY_TICK_UNIT` and `FACTORY_LOG` from the
++   dispatching shell, so the fixture's bare allocator leg journals where a bare run must not and
++   reddens `a bare run journals nothing` beside its control leg — the fixtures must scrub the two
++   names before launching (measured both ways on one tree: 2 FAIL exported, 0 FAIL and
++   `verify: OK` under `env -u` over the same bytes); (b) the allocator's union reads entries on
++   refs only, so a `DECISION-ID` line journalled to a sibling that never landed an entry is
++   invisible to it and no `PENDING` fires — `H-0277` journalled 16:09:10Z to `issue-371`, absent
++   from every ref and tree this clone can see; the cure stays the journal's abandoned line, not a
++   bigger union, and the two `H-0277` rows stand as claims nothing can retire but a landed entry.
++5. Carried: the journal now also holds this tick's `H-0282` line beside the `H-0279`/`H-0277`
++   pair — an id issued and (until this push lands) not yet landed; a reader cannot grade the two
++   cases from the journal alone.
++6. Carried, the census lesson: a base-sync union that automates the drift census must adjudicate
++   on a citation's **anchor**, not on the cited line's bytes — a row the other side *rewrote* can
++   be true at its own number, and a line-comparing sweep would "repair" it onto a different row
++   and silently re-aim a pointer into a sentence it never described.
++7. The carried instruction sections below this tick's Records (issue-366 rows 1-7, the issue-364
++   undelivered list and its 56 inherited numbered items, PR #402's three carried review items, the
++   hard rules) all stand as written there; this tick touched none of them.
++
++## What this conflict tick pruned, and how to get it back
++
++| Dropped | Where it is whole | Why it is a record and not an instruction |
++|---|---|---|
++| the two `# NEXT` level-1 heading lines of the superseded dispatch heads (this branch's `H-0279` top and trunk's `H-0280` top), renamed to `## Record` lines | the two Record headings immediately below, bodies carried verbatim | one hand-off per branch — the gate refuses a second level-1, and the live hand-off is this file's top now |
++
++Everything else is carried forward unedited; nothing else was dropped. A dropped owed line is the
++worse failure — which is why the live owed section above restates every owed line either head
++carried, and the Records keep their state reads whole for their own clocks.
++
++## Record — the issue-373 #452 final sync (H-0280 dispatch onto `c0de3a4` at head `ab00909`; its state read is its own clock's)
++
++
++State read by this tick, one field-set per call, raw JSON and never a `-q` template -- and read twice,
++because this file's own closing rule says a number belongs to its clock: the opening read, taken before
++the `c855b11` checkpoint at `17:43:17Z`, answered `reviewDecision` the **empty string**; the re-read
++before this push, at `17:51:36Z`, answers **`APPROVED`** on the same head `ab00909`, and nothing this
++unit did can approve a pull request -- the remote head has not moved all session. So a verdict arrived
++while the merge was in flight, and the second read is the one that ships: **#452** `OPEN`, base `main`,
++`reviewDecision` **`APPROVED`** -- a standing approval which this push spends, so the re-review ask is
++owed and the supervisor's poke owns it -- `mergeable` **`CONFLICTING`**, `mergeStateStatus` **`DIRTY`**,
++head `ab00909` matching this checkout, five `statusCheckRollup` rows every one `COMPLETED`/`SUCCESS`.
++Both type reads named the pull before anything was written, per the rule that a bare number read is not
++a type test. `origin/main` is `c0de3a4` -- PR #450 merged, carrying `H-0272` and `H-0276` -- agreed by
++`git ls-remote origin HEAD` and by the fetched ref, after one `git fetch` died at SSH-22 with a connect
++timeout and the identical retry succeeded (#417's shape, so a refused fetch is a retry candidate, never
++a verdict). The allocator answers **`H-0280`**, journalled to this unit with no `PENDING`: `H-0279` is
++landed on `refs/remotes/origin/issue-374` and nothing elsewhere journals 280. Re-read all of it before
++acting: a number here belongs to the clock it was taken on, and this file has the two clocks to prove it.
++
++## What this dispatch pushed
++
++- `c855b11` (the pre-`H-0280` checkpoint, the rollback target) and the merge commit carrying
++  `Decision: H-0280`. `git merge-tree --write-tree` counted the damage before anything was touched:
++  two files, three hunks — this file's head, one coordinate pair inside `H-0252`'s Follow-up row, and
++  this log's tail junction. The junction unions four entries by id (`H-0272`, `H-0273`, `H-0276`,
++  `H-0278`); its seam rows (`H-0271`'s `Why:`, `Effect:` and `Checkpoint:`) are taken from **this**
++  side, because the merged scanner carries this branch's `POINTER_DEBT` constant at 585 and only
++  ours' revision-pinned form of that constant's citation is a true sentence about it — main's bare
++  form quotes 586 at a line the merged tree reads 585. That is the shape #451's review refused,
++  adjudicated here by opening the line rather than by preferring a side.
++- The `H-0252` Follow-up coordinate pair was re-aimed *after* this head was written, because the head
++  is what moves the file it cites; the gate named the landing lines and both digits were checked
++  against them, never inferred from an offset.
++- The census the gate cannot do, re-run on the bytes this file ships: of the 1117 citations the gate
++  counts, 1028 are file-shaped and every one of them whose target is in the tree was compared
++  line-for-line against the blob of the side that wrote its row. 1017 identical, 9 landing past EOF at both
++  authors identically (pre-existing, untouched), and 2 whole-line mismatches (`H-0231` and `H-0252`, both
++  naming one `factory/DECISIONS.md` `Effect:` row) shown to be a *rewrite*, not a move — that row's only
++  change is one `factory/selftest.sh` coordinate main's own `H-0276` pass moved by the eleven lines its
++  guard adds, with both anchors verified on the merged line. Result: **0 bare (unanchored) rows drifted
++  by this merge**, which is the class the gate is blind to because it never opens an unanchored pointer.
++- Two self-citations re-seated onto the row each one cites, by the rule `H-0276` set when the same
++  anchor came to sit on three rows: the cited row is what the sentence asks a reader to open, so the
++  citation moves there rather than staying on the first or last occurrence. `H-0271` onto `H-0268`'s
++  `Why:` row, `H-0273` onto `H-0264`'s `Effect:` row.
++- This `NEXT.md`, rewritten at the top; both superseded dispatch heads demoted to Records below with
++  their state reads intact, every owed row they carried repeated verbatim in the live owed section
++  above, and main's prune of the issue-365 `#444`-sync record kept exactly as main wrote it (21 base
++  lines gone by design; its own recovery heading is the `## Record — the issue-365 #444-sync dispatch`
++  line below this file's Records, which points at `git show a8bcb5a:NEXT.md`).
++- Gate and hand-off verdicts on the bytes this file ships, quoted from those runs in the
++  pull-request body: 340 entries, 1117 citations, 585 owing an anchor, 0 refused; `scripts/check-next-md.sh` OK.
++
++## What this push spent
++
++- #452 carries **`APPROVED`**, read at `17:51:36Z` and not lifted from a dump, where this tick's opening
++  read had answered the empty string at `ab00909` -- the verdict arrived mid-merge, and the later read is
++  the live one. This push spends it: a base sync moves the head and the verdict row goes `DISMISSED`,
++  with no exit-status sign and no comment (measured as a class on #269). So a re-review ask is owed the
++  moment the push lands, and it goes out through the supervisor's poke -- `factory_request_review` is the
++  only verb here that addresses `FACTORY_REVIEWER_TEAM`, because `gh pr edit --add-reviewer` dies on this
++  account's retired `projectCards` field and writes nothing.
++
++## What is still owed (issue-373 rows, then everything the carried hand-offs state)
++
++1. Nothing on #373's side is left open except the review: this push spent the `APPROVED` that stood at
++   `ab00909`, as a base sync does, and the supervisor's poke owns the re-review ask. If the merge lands
++   after another page edit, re-run `python3 scripts/check-decisions.py --citations docs/factory.md` and expect
++   59 rows plus whatever the other edit added — the neutral rewrite means a conflict on this paragraph is
++   the only way this unit's pointers break.
++2. `H-0169`'s remaining bare rows point at the scripts and stay bare; the instrument the issue-429
++   hand-off owes (its item 55) covers them. The docs row, the one this ticket proved dead, is paid.
++3. Two harness defects the previous sync measured and did not touch, both outside a conflict tick's
++   remit, carried here verbatim from the Record below so neither goes quiet while the branch is open.
++   (a) the allocator-journaling selftest legs inherit `FACTORY_TICK_UNIT` and `FACTORY_LOG` from the
++   dispatching shell -- every tick-dispatched `make verify` carries them (this tick's `env` read
++   names both) -- so the fixture's bare allocator leg journals where a bare run must not and
++   reddens `a bare run journals nothing` beside its control leg; the fixtures must scrub the two
++   names before launching. Measured both ways on one tree: 2 FAIL exported, 0 FAIL and
++   `verify: OK` under `env -u` over the same bytes.
++   (b) the allocator's union reads entries on refs only, so a `DECISION-ID` line journalled to a
++   sibling that never landed an entry is invisible to it and no `PENDING` fires: `H-0277`
++   journalled 16:09:10Z to `issue-371`, absent from every ref and tree this clone can see, re-read
++   0s after a fresh full fetch answering the same id with no PENDING. `H-0278` is the yield this
++   bought; the journal also has no abandoned line, so the two `H-0277` rows this tick journalled
++   and will not land stand as claims nothing can retire but a landed entry.
++4. Row 3(b), re-measured by this sync, now with a control that separates the two cases it confuses:
++   `H-0277`'s two journal rows are still journalled-unlanded and this branch will never land them,
++   while `H-0279` — the digit this branch's union answered *past* on its last sync — is landed on
++   `origin/issue-374`. So one journal holds two rows of a class a reader cannot grade: an id issued
++   and never landed, next to an id the union was right to skip. The cure stays the journal's
++   abandoned line (3(b)), not a bigger union.
++5. This tick's own addition to #381's cure, measured rather than argued: a base-sync union that
++   automates the drift census must adjudicate on a citation's **anchor**, not on the cited line's
++   bytes. Two of the six whole-line mismatches counted above were rows the other side had *rewritten*
++   — one coordinate moved inside them — and both were already true at the number they name. A
++   line-comparing sweep would "repair" those onto a different row and silently re-aim a pointer into
++   a sentence it never described.
++
++## What this conflict tick pruned, and how to get it back
++
++| Dropped | Where it is whole | Why it is a record and not an instruction |
++|---|---|---|
++| the fourth dispatch's `# NEXT` level-1 heading and everything under it down to its pruned table (lines 1-83 of `git show c855b11:NEXT.md`) | that blob | its state read's clock expired the moment #450 merged as `c0de3a4` and its pushed list describes commits this merge now sits on top of; its three owed rows are carried verbatim into the live owed section above, so nothing is dropped but the clock |
++| the issue-371 second conflict tick's `# NEXT` level-1 heading (line 1 of `git show origin/main:NEXT.md`) | that blob | the unit merged, so the file's live hand-off is this branch's; its state read and both of its record sections are carried below under a Record heading so that "this dispatch" names one unit |
++| this branch's `## Record - the issue-365 unit` heading (line 115 of `git show c855b11:NEXT.md`), which sat above content main pruned away | that blob, and main's own recovery heading below | main pruned the same record to a one-line pointer and its prune table carries the reason; keeping ours would leave a heading over nothing, which is the shape that hides a lost section |
++
++Everything else is carried forward unedited. A dropped owed line is the worse failure - the three
++drops above are headings and expired state reads, and the only owed lines they restated are itemised
++as carried above.
++
++
++## Record - the issue-373 fourth dispatch (PR #452, base sync against `956f8fc` at head `a1b1b96`; its state read is its own clock's)
++
++State read before this file wrote a byte, by this conflict tick, one read per call, raw JSON and
++
++## Record — the issue-374 #453 base sync onto `c0de3a4` (H-0279 dispatch at head `a880e51`; its state read is its own clock’s, and its "#435" naming is the dispatch ticket’s referent — the delivered pull is #453)
++
++
++State read before this file wrote a byte, by this conflict tick, one read per call, raw JSON and
++never a `-q` template: **#453** `OPEN` (raw `url` says `/pull/453`,
++and `headRefName` says `issue-374` — both type reads run before any write, because the dispatch
++ticket named this delivery "#435" and #435 is the merged issue-368 pull: the referent had been
++reassigned before dispatch, the named class of the inherited row 81), `reviewDecision` **empty**,
++remote head `243ec7b` matching this checkout, `mergeable` **CONFLICTING**, `mergeStateStatus`
++**DIRTY**. `origin/main` was at `c0de3a4` (PRs #444/#450/#452/#453 merged,
++carrying `H-0270`–`H-0278`). The allocator, fetched first and re-run at 0s REFRESH after the merge,
++answers **`H-0279`** with no `PENDING` and no `REFRESH-BLIND`; re-run it before honoring this id on
++any successor's authority. Re-read all of it before acting: a number here belongs to the clock it
++was taken on.
++
++## What this dispatch pushed
++
++- One merge commit (its sha is in the ref this pushes, and in the pull-request body's read-back)
++  carrying `Decision: H-0279`, preceded by its pre-entry checkpoint `fdc0417` (the rollback
++  target): `git merge origin/main` over three conflicted paths — 14 hunks in
++  `factory/DECISIONS.md` (12 digit folds, the `POINTER_DEBT` `Effect:` row retired to trunk's
++  revision-pinned spelling by `H-0271`'s precedent, the tail junction seating `H-0274`), one hunk
++  in `docs/factory.md`'s shape table resolved as the union (both classes, #365's boundary and
++  #374's current-state refusal), and one in `scripts/check-decisions.py` where trunk's #365/#369
++  rewrite of `scan_citations` had landed *inside the body* #374's matcher was inserted into: trunk's
++  scan body taken whole, the adjacency matcher and fifth bucket grafted back onto trunk's loop
++  variables, the `now` key beside `near`/`wrapped` in the result dict. `--self-test` answers 78
++  must-fail / 47 must-pass rc 0 — the union of both parents' legs, the proof both rule families
++  fire on one body.
++- The gate then refused 29 on these bytes and every refusal was paid: 27 anchored drifts re-aimed
++  onto the line each refusal named (one triple-cite adjudicated by context where two lines carry the
++  quote, one 4-line range collapsed onto the single line the quote moved to), and the two rows
++  trunk had re-aimed into the present tense (`H-0139`, `H-0146`) past-tensed with the date per the
++  shipped gate's own offered repair — the first #374-class refusals this repository shipped against
++  its own log, and they join the counted debt as past coordinates.
++- The added-line census (digits and ranges folded, multiset diff against the merge base, all six
++  paths either parent touched): 0 parent-added lines absent except the three disclosed in `H-0279`
++  — the superseded `Effect:`-row rewrite, the 11 `NEXT.md` rows this file's own contract prunes, and
++  two census artifacts (a fold that strips leading tabs, a key pair split across dict lines) whose
++  "absent" readings were refuted by opening the named lines. Both logs unique and ascending after
++  the union: 268 `## H-` before this entry, `H-0274` seated between `H-0272` and `H-0276`.
++- `POINTER_DEBT` lowered 586 to 584 with the fall's composition beside it in the same commit; the
++  27 re-aims moved no debt (anchored throughout) and this tick's entry carries only anchored or
++  revision-pinned citations. `python3 scripts/check-decisions.py` rc 0 (339 entries, 1109 citations,
++  584 debt, 0 in every must-be-zero bucket) on the bytes this file ships; `make verify` and
++  `make check-mutations` verdicts ship in the pull-request body from the runs on the commit.
++- This `NEXT.md`, rewritten at the top; every instruction section below carried forward unedited,
++  the superseded dispatch head renamed to a Record so "this dispatch" never means three units at
++  once.
++- No merge, no label, no reviewer ask, no issue write; the queue belongs to the supervisor, and
++  the reviewer re-ask after a push is its poke, not a unit's verb.
++
++## What this push spent
++
++- The push moves nothing that was reviewed — #453 carried no review on head `243ec7b` at the read
++  above — so what it owes is a first review, which is the supervisor's poke
++  (`factory_request_review`), not a unit's ask. The post-push read is quoted in the pull-request body.
++- #435's whole point is that the gate refuses present-tense coordinate prose — and the first two
++  rows it refused on this merge were this repository's own, in `H-0139` and `H-0146`, repaired by
++  the tense change the entry itself teaches. A branch that ships a rule and then violates it two
++  entries later is the reason the rule is a gate and not a convention.
++
++never a `-q` template: **#452** `OPEN`, `reviewDecision` **APPROVED**, `mergeable` **CONFLICTING**,
++`mergeStateStatus` **DIRTY**, head `dbbb23a` matching this checkout, checks green. `origin/main` was
++at `956f8fc` (PR #444 merged, carrying `H-0270`/`H-0271`). The allocator answered **`H-0277`** at
++16:28Z, but a re-read after a fresh fetch found the supervisor journal had already issued `H-0277`
++to `issue-371` (16:09:10Z) with no entry landed anywhere - so this unit yields the id and this entry
++is written `H-0278` (`H-0169` the precedent). Re-read all of it before acting: a number here belongs
++to the clock it was taken on.
++## What this dispatch pushed
++
++- `4b432f5` (the pre-`H-0277` checkpoint, the rollback target - its subject names the id the
++  allocator printed when it was cut, this entry explains why the yield cannot reach it) and
++  the merge commit carrying `Decision: H-0278`: three files conflicted. `factory/DECISIONS.md` resolved
++  by entry id - tail union
++  seating `H-0270`, `H-0271` under this branch's `H-0273`, the two seam rows adjudicated on the merged
++  tree (the `H-0264` constant row keeps this branch's revision pin `0a2c093:scripts/check-decisions.py:770`
++  over main's `30aa557:...:595` - both openable at their own revisions, ours is the one `H-0273` paid
++  for); `scripts/check-decisions.py` keeps main's 586 ledger line, re-measured against the merged
++  corpus in `H-0278`; `NEXT.md` rewritten here as the union of both hand-offs. The content pass
++  re-aimed the four pointers this union moved - the two `H-0252` `NEXT.md` anchors (302->436 and
++  406->540, each twice moved by this file's own growth above them, the shipped numbers final), the
++  `H-0273` log self-pointer (14137->14172, disambiguated against the two lines now
++  carrying the quote), and `H-0271`'s `POINTER_DEBT = 586` constant citation, revision-pinned to
++  `956f8fc:` where that line is true - and measured the whole bare ledger for drift: all 585 open
++  rows compared line-for-line against the tree their author shipped, `0` drifted, none new, the one
++  departing row the `H-0169` anchor payment above. The gate on these bytes reads `335 entries /
++  1102 citations / 585 owing an anchor / 0 refused`, exit 0, debt constant `585`; `make verify` is
++  green here after the two selftest legs were traced to this tick's own exported
++  `FACTORY_TICK_UNIT`/`FACTORY_LOG` (fixtures inheriting them journal where a bare run must not -
++  the env, not the tree: green in the same env cleared of those two names).
++- This `NEXT.md`, rewritten at the top; both superseded dispatch heads demoted to Records, every
++  instruction section below carried forward unedited, the issue-373 unit's two owed rows carried
++  verbatim into the owed section below so the union drops no owed line, and two harness defects this
++  tick measured appended there.
++- No merge, no label, no reviewer ask, no issue write; the queue belongs to the supervisor.
++
++## What this push spent
++
++- #452 read `reviewDecision APPROVED` at head `dbbb23a` before this merge began; the push into the pull
++  request spends that approval as a matter of course (measured on #269: the row flips `DISMISSED` on a
++  fast-forward conflict push with no exit-status sign). What the push owes is a re-review, which is the
++  supervisor's poke, not a unit's verb.
++- Gate and hand-off verdicts are quoted in the pull-request body from the runs on the bytes this file
++  ships.
++
++## What is still owed (issue-373 rows, then everything the carried hand-offs state)
++
++1. Nothing on #373's side is left open except the review: the push spends any approval as a matter of
++   course and the supervisor's poke owns the re-review ask. If the merge lands after another page
++   edit, re-run `python3 scripts/check-decisions.py --citations docs/factory.md` and expect 59 rows
++   plus whatever the other edit added — the neutral rewrite means a conflict on this paragraph is the
++   only way this unit's pointers break.
++2. `H-0169`'s remaining bare rows point at the scripts and stay bare; the instrument the issue-429
++   hand-off owes (its item 55) covers them. The docs row, the one this ticket proved dead, is paid.
++3. Two harness defects this tick measured and did not touch, both outside a conflict tick's remit.
++   (a) the allocator-journaling selftest legs inherit `FACTORY_TICK_UNIT` and `FACTORY_LOG` from the
++   dispatching shell -- every tick-dispatched `make verify` carries them (this tick's `env` read
++   names both) -- so the fixture's bare allocator leg journals where a bare run must not and
++   reddens `a bare run journals nothing` beside its control leg; the fixtures must scrub the two
++   names before launching. Measured both ways on one tree: 2 FAIL exported, 0 FAIL and
++   `verify: OK` under `env -u` over the same bytes.
++   (b) the allocator's union reads entries on refs only, so a `DECISION-ID` line journalled to a
++   sibling that never landed an entry is invisible to it and no `PENDING` fires: `H-0277`
++   journalled 16:09:10Z to `issue-371`, absent from every ref and tree this clone can see, re-read
++   0s after a fresh full fetch answering the same id with no PENDING. `H-0278` is the yield this
++   bought; the journal also has no abandoned line, so the two `H-0277` rows this tick journalled
++   and will not land stand as claims nothing can retire but a landed entry.
++
++
++## What this conflict tick pruned, and how to get it back
++
++| Dropped | Where it is whole | Why it is a record and not an instruction |
++|---|---|---|
++| the issue-373 third dispatch's leading state read and its `## What is still owed (issue-373 rows...)` intro and carry-forward note (lines 3-8 and 39-50 of `git show dbbb23a:NEXT.md`) | that blob | that read is the clock at `dbbb23a`, before this sync; both numbered owed rows are carried verbatim into the live owed section above, so the prune hides no debt |
++| the issue-365 conflict tick's `# NEXT` intro and its leading state read (lines 1-9 of `git show 956f8fc:NEXT.md`) | that blob | #444 merged as `956f8fc`; its mergeable/approval claims died with the merge, its durable rows are carried under its Record below |
++
++Everything else is carried forward unedited. A dropped owed line is the worse failure - the two drops
++above are state reads whose clocks expired, and the only owed lines they restated are itemised as
++carried above.
++
++## Record - the issue-373 third dispatch (PR #452, pushed `a1b1b96` + `dbbb23a`; its state read is its own clock's)
++
++## What this dispatch pushed
++
++- `docs/factory.md` line count **unchanged at 2696**: the release paragraph rewritten inside its own
++  eleven lines (base 118-128, new 118-128), so none of the 56 openable pointers into the page — 27
++  anchored, 29 bare — moved. The clause the round-2 review asked for is in: the queue reads **only the
++  label** (`is_parked()` is a jq test of the label map, `factory/triage.sh:845`) and the comment is
++  durable for the human and for the next dispatched tick. No label name spelled on the page — the
++  `esc_one_home` leg in `factory/selftest.sh` still holds.
++- `factory/DECISIONS.md`: `H-0273` and this hand-off. Two in-place repairs to other units' rows:
++  `H-0169`'s docs pointer was **already dead in the base** — its fragment sits at line 204 of
++  `docs/factory.md` at `0a2c093`, not the cited 205 — re-aimed and anchored; `H-0264`'s row quoting
++  the old constant was revision-pinned to `0a2c093:scripts/check-decisions.py:770`, verified openable
++  there.
++- `scripts/check-decisions.py`: `POINTER_DEBT` 544 → 543 (the `H-0169` payment), ledger comment
++  extended in place, file still 2271 lines.
++- No merge, no label write, no reviewer ask, no issue write; the queue belongs to the supervisor.
++
++## What this dispatch verified, on the shipped bytes
++
++- `python3 scripts/check-decisions.py` → 328 entries, 1032 citations, **543 owing an anchor against a
++  recorded 543**, 0 refused, exit 0. `--citations docs/factory.md` → 59 rows, `H-0169` anchored.
++  Full-census exempt list 71 → 72 (this entry's pin).
++- `bash scripts/check-next-md.sh` → OK (its verdict is quoted in the pull-request body, the #337
++  contract).
++- `make verify` → passes on these bytes; its raw tail is quoted in the pull-request body. Run under
++  `env -u FACTORY_TICK_UNIT -u FACTORY_TICK_BRANCH -u FACTORY_LOG` because this session's harness
++  exports the tick names (the leak #449 is about — see the carried-forward section below; it is real,
++  this dispatch hit it too).
++
++## Record - the issue-371 second conflict tick (PR #450, base sync against `956f8fc`; its state read is its own clock's, and #450 merged as `c0de3a4`)
+ 
+ State read before this file wrote a byte, by this conflict tick, one read per call, raw JSON and
+ never a `-q` template: **#453** `OPEN` (raw `url` says `/pull/453`,
+diff --git a/docs/factory.md b/docs/factory.md
+index 553c187..1b358b2 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -115,17 +115,17 @@ workable instead of being called parked. What the marker may not do is a leg rat
+ every label-bearing line in `triage.sh` may name `parked` and no other class, so a unit's own marker can
+ stop a dispatch and can neither pick its next assignment nor grade its own work as delivered.
+ 
+-The release is the one write the read above never states, and it belongs in the guide because
+-`delivered` states its override outright: take the label off the issue -- `gh issue edit <N>
+---remove-label <the name the row printed>`, the name `factory/escalation-label.sh` prints and never a
+-spelling of it here -- and the next pass reads that issue as workable again. Nothing is reopened and no
+-marker is cleared, because a park wrote nothing but the label. What `delivered` gets from
+-`FACTORY_DELIVERED_WINDOW`, a park does not have: a park has no expiry, so the label is the only release
+-and a label nobody removes prints `PARKED` on every pass for as long as it sits. That repetition is the
+-same choice the `delivered)` arm defends for itself -- a queue that reports a thing once and then goes
+-quiet is a queue nobody can audit -- except `delivered` stops printing on its own when the window runs
+-out and `parked` stops only when a person acts, which is why the row carries the name it read rather
+-than making anyone guess it.
++The release is the one write the read above never states, and it belongs here because `delivered` states
++its override outright: take the label off the issue -- `gh issue edit <N> --remove-label <the name the
++row printed>`, the name `factory/escalation-label.sh` prints and never a spelling of it here -- and the
++next pass reads that issue as workable again. Nothing is reopened and no marker is cleared, but the queue
++reads only one of an escalation's two writes: `is_parked()` sees the label, never the thread, so the
++label alone stops and releases the row while the comment is what the next dispatched tick will read as
++the answer. What `delivered` gets from `FACTORY_DELIVERED_WINDOW`, a park does not have: a park has no
++expiry, so the label is the only release and a label nobody removes prints `PARKED` on every pass. That
++repetition is the `delivered)` arm's own choice -- a queue that reports a thing once and then goes quiet
++is a queue nobody can audit -- except `delivered` stops printing on its own when the window runs out and
++`parked` stops only when a person acts, which is why the row carries the name it read.
+ 
+ Precedence is unchanged -- `delivered` is reached only where nothing open claims the issue -- and that
+ has a consequence worth writing down before the class surprises anybody, because the open-claim channel
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 6415950..4736d6b 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -8466,7 +8466,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ ## H-0169 · The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first
+ 
+-- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:205`, `factory/common.sh:1056`, `factory/factory.sh:1517`, `factory/selftest.sh:4940`, `factory/selftest.sh:5022`, `factory/selftest.sh:5090`, `factory/selftest.sh:5222`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
++- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:204` "lists only *outstanding* requests, so it cannot distinguish", `factory/common.sh:1056`, `factory/factory.sh:1517`, `factory/selftest.sh:4940`, `factory/selftest.sh:5022`, `factory/selftest.sh:5090`, `factory/selftest.sh:5222`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
+ - Question: `…then starts a tick for unit B` went red on PR #356's verify job (CI run 43532152285, 14 Nov, `factory/selftest.sh: 563 passed, 1 failed`) printing `quarantine at line 14, tick at line 10` -- the fixture's clean unit B was dispatched BEFORE the quarantined unit A, so the leg's own premise could not hold. The same leg was red on CI run 43105189339 (11 Nov, `520 passed, 1 failed`, `quarantine at line 12, tick at line 8`), and #335 measured the identical inversion twice on one commit on a loaded box (`551 passed, 1 failed`, then `552 passed, 0 failed`). `H-0135` fixed the direction of this key eight days ago and planted both polarities, so why does a fixture with planted ages still land on its head, and what is the smallest change that makes the order a property of `first-seen` rather than of the wall clock?
+ - Options: plant `first-seen` in the legs that do not plant it, as #335 proposed | make the affected assertions order-independent -- require that the pass stops after the dirty unit wherever it sorted | give the ranking pass one clock reading and measure every age against it, then pin the site | escalated: #335 owns this mechanism and is open, so post the measurement there and change nothing
+ - Chose: give the ranking pass one clock reading and measure every age against it, then pin the site
+@@ -13778,8 +13778,8 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+ - Refs: #366 (the ticket this branch delivers), #381 and #428 (the re-conflict price this sync is one
+   instance of), #442 (`H-0250` handed out three times), H-0249 (main's entry at the seam), H-0251 (this
+   branch's), H-0229 (whose row was adjudicated here), H-0181 (the coordinate rule that row follows)
+-- Follow-up: one, named and not opened. `NEXT.md:258` "the row about #425 says" and
+-  `NEXT.md:362` "RED on its own shell." put the documented keyword in plain text immediately before a
++- Follow-up: one, named and not opened. `NEXT.md:650` "the row about #425 says" and
++  `NEXT.md:754` "RED on its own shell." put the documented keyword in plain text immediately before a
+   ticket number, in sentences whose whole point is that the number must stay open -- so the hand-off
+   file refuses `python3 scripts/check-close-verb.py` with rc 1 on two rows, and this merge did not make
+   that finding: each parent's copy refuses identically (`git show 38a1fe4:NEXT.md` and
+@@ -14222,7 +14222,7 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+ - Chose: scripted ascending union by entry id with every hunk classified digit-folded first (coordinate drift versus intent conflict), fifteen hand-adjudicated rows the classifier could not place, main kept for the two colliding `factory.sh` lines, and each drifted citation re-aimed only where the gate's own pass condition -- the quoted anchor landing on the cited line -- proves the landing, hand-adjudications held to the same test.
+ - Why: the seating came out H-0256, H-0257, H-0259 in that order after H-0252, 155 coordinate spans rewritten, 15 rows adjudicated by reading the citing sentence and both candidate landings, nothing moved that the anchor test could not confirm. Each cheap answer was run against the bytes, not argued. A rebase here rewrites a branch `origin/issue-370` already carries, and force-pushing an in-flight branch is forbidden in this repository (AGENTS.md, "never a rewrite: force-pushing an in-flight branch is forbidden here"); either side taken wholesale deletes entries the other parent paid for -- the exact content-versus-name confusion `AGENTS.md` separates as `branch_without_pr` versus `branch delivered`. The seam was read before it was trusted: the mid-sentence opening meant the pre-seam shared line could weld `H-0252`'s Follow-up tail to a different sentence, so the three copies (checkpoint, ours, main) were grepped at the seam fragment before any edit. The first transform left eight markers of one class alive -- all 87 `=======` lines sitting at nesting depth one or deeper, the signature of a slice that ran one line too far and swallowed a closer -- found only by counting all three marker prefixes and requiring them to agree, which is why the shipped check counts the three. A range re-aim in my own repair script proved a landing from the numbers the row WROTE rather than from the line the checker reported, and rewrote four rows to their own old coordinates while claiming proof -- caught by re-running the checker, which re-flags what a silent pass said was done; the shipped proof starts at the reported line with the written width. Two census flags were chased and both were reads, not losses: `def badlist: ["FAILURE","TIMED_OUT","` exists as the `$JQ_BAD_CONCLUSIONS` injection at `factory/common.sh:1315` "JQ_BAD_CONCLUSIONS=", byte-equal to trunk's literal and already in the base; `H-0228`'s `POINTER_DEBT` row carries the checkpoint's revision-qualified re-quote (`d4559fd:scripts/check-decisions.py:595` "POINTER_DEBT = 546"), which is why it is not digit-fold-identical to the pre-merge line. And the suite's `the timer's scripts are executable` leg refuses this tree while the merge is uncommitted -- `git ls-files -s -- factory/factory.sh` answers stages 1/2/3 with no stage 0 -- which is the state the leg exists to refuse, not a mode reading; the post-commit re-run is quoted in the pull-request body, because an `Effect:` quoting a tally the commit has not yet earned is a prophecy.
+ - Checkpoint: e0128506731a12b37c1f442d4bfc4248fb4756be
+-- Effect: `factory/DECISIONS.md` on these bytes holds 252 `##` headings, ids unique and ascending, and `python3 scripts/check-decisions.py` answers "322 entries across 2 log(s)" and "994 `path:line` citations read out of the two logs, 544 of them owing an anchor and 0 refused outright" with rc 0; `30aa557:scripts/check-decisions.py:595` "POINTER_DEBT = 544" unchanged, main's 546 having measured pre-merge bytes this merge re-measured, the ratchet guarded at the number these bytes re-derive. `bash -n` clean on all three scripts; `scripts/check-decisions.py --self-test` rc 0 (68 must-fail, 33 must-pass cases); `check-decisions` on the merged logs as above. The suite: `factory/selftest.sh` in this session's exported environment (NEXT row 56's disclosed leak) answers "847 passed, 8 failed"; the same run under `env -u FACTORY_LOG -u FACTORY_TICK_UNIT -u FACTORY_TICK_BRANCH` answers "853 passed, 1 failed", and that one failure is the uncommitted-merge index read above. `factory/factory.sh` against `origin/main` shows zero deleted lines against 38 added -- ours' `H-0257` wiring sits on trunk's bytes without displacing them. What lost: the two `factory.sh` lines as this branch wrote them (main's retention glob and its `|| triage_rc=$?` capture stand, the latter because the incoming `H-0259` proves the negated form reports the negation); rebase history, refused above; and taking either parent's log whole, which was the only option that would have deleted a paid-for entry. Rollback: `git revert -m 1` of this merge commit; `e012850` is the checkpoint beneath it. No GitHub write beyond the push to PR #446's branch that carries this entry; no merge of any pull request, no label, no issue write, no governing file edited by this decision.
++- Effect: `factory/DECISIONS.md` on these bytes holds 252 `##` headings, ids unique and ascending, and `python3 scripts/check-decisions.py` answers "322 entries across 2 log(s)" and "994 `path:line` citations read out of the two logs, 544 of them owing an anchor and 0 refused outright" with rc 0; `0a2c093:scripts/check-decisions.py:770` "POINTER_DEBT = 544" unchanged, main's 546 having measured pre-merge bytes this merge re-measured, the ratchet guarded at the number these bytes re-derive. `bash -n` clean on all three scripts; `scripts/check-decisions.py --self-test` rc 0 (68 must-fail, 33 must-pass cases); `check-decisions` on the merged logs as above. The suite: `factory/selftest.sh` in this session's exported environment (NEXT row 56's disclosed leak) answers "847 passed, 8 failed"; the same run under `env -u FACTORY_LOG -u FACTORY_TICK_UNIT -u FACTORY_TICK_BRANCH` answers "853 passed, 1 failed", and that one failure is the uncommitted-merge index read above. `factory/factory.sh` against `origin/main` shows zero deleted lines against 38 added -- ours' `H-0257` wiring sits on trunk's bytes without displacing them. What lost: the two `factory.sh` lines as this branch wrote them (main's retention glob and its `|| triage_rc=$?` capture stand, the latter because the incoming `H-0259` proves the negated form reports the negation); rebase history, refused above; and taking either parent's log whole, which was the only option that would have deleted a paid-for entry. Rollback: `git revert -m 1` of this merge commit; `e012850` is the checkpoint beneath it. No GitHub write beyond the push to PR #446's branch that carries this entry; no merge of any pull request, no label, no issue write, no governing file edited by this decision.
+ 
+ ## H-0265 · The review on PR #446 names rc=5 as documented in three places and shipped in none -- the function's own comment block enumerated rc=1..4, so the arm went in beside a leg the symlink farm arms, and the drop-the-promise answer lost because the only editable copy of the promise sat in an entry this log cannot silently rewrite
+ 
+@@ -14298,6 +14298,13 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+ - Effect: merge commit `336a89c` onto `main` at `0a2c093`: 43 hunks (39 in `factory/DECISIONS.md`, 4 in `NEXT.md`), both logs unioned with this branch's `H-0261` seated at its id position, 97 citation tokens rewritten and a second pass moving 0, and a zero-loss census over all 11 paths either parent touched — 0 parent-added lines absent from the staged tree with digits and ranges folded — which is also what retires this tick's first false alarm: my own fold missed range-vs-single coordinate changes (`18331-18338` against `18979`), read four phantom content losses, and the refold over one token per range answered 0. `python3 scripts/check-decisions.py` on the tree with this entry reads rc 0 — 329 entries, 1027 citations, `POINTER_DEBT` 544 unchanged, 0 refused, so the three coordinates this entry mints (`18979`, `235`, `19803`) open on the tree that ships them; `bash scripts/check-next-md.sh` rc 0 on the merged tree; the allocator was asked twice, journalled `13:27:03Z DECISION-ID H-0272 unit=conflict:450 branch=issue-371 (REFRESH 52s union)` at the checkpoint and `13:38:27Z` on the merged union (REFRESH 0s), so the checkpoint's number is the union's answer, not a guess made before the merge could raise the ceiling. The `Id:`-less 7-field shape above is `H-0269`'s shipped shape mirrored, not a dropped field.
+ - What lost: taking either side whole, which the classification prices — for the 39 digit-only hunks a side is a no-op dressed as a verdict, and for the tail it would retire either this branch's `H-0261` or trunk's four entries; the re-aim of `NEXT.md`'s historical pins, refused on purpose — a number quoted as a measurement-at-a-head is evidence, and this entry cites its own journal timestamps rather than trusting a checkpoint title; and the tick-env legs stay red under `#449` — this unit proved the cause is the export, not the tree, and repaired nothing it does not own.
+ 
++## H-0273 · The park-release paragraph says a park "wrote nothing but the label" while an escalation writes twice, and one net line into that page moves all 56 openable pointers into it -- so the reviewer's clause shipped inside the paragraph's own 11 lines
++- Question: PR #354's round-2 review (2026-11-14T11:31:29Z, filed non-blocking, kept as #373) reads the guide's release paragraph against the `parked)` arm and finds them naming different objects: the page says a park wrote nothing but the label, the arm says the ask lives on the issue in the comment AND the label (`factory/factory.sh:1812` "the ask lives on the issue, in"). An escalation does write twice -- comment, label, stop -- and `is_parked()` (`factory/triage.sh:845` "is_parked() { # is_parked <issue>", whose jq tests the label map and nothing else) reads exactly one of the two, so the page never said which write stops the queue and which one a person answers, and "a park wrote nothing but the label" reads as an instruction that answering the comment does something. Why was the clause not typed in the pass the reviewer asked for it, and what is the smallest change that adds it without moving a single logged pointer?
++- Options: insert the clause as net lines and repair every citation into the page that shifts -- 27 anchored rows the gate will name, 29 bare ones it cannot see | fit the clause inside the release paragraph's existing 11 lines, re-wrapping and compressing that paragraph so the page's line count does not move and no pointer shifts | answer the reviewer in the `parked)` arm comment only, leaving the guide's sentence standing
++- Chose: fit the clause inside the release paragraph's existing 11 lines, re-wrapping and compressing that paragraph so the page's line count does not move and no pointer shifts
++- Why: three parts: the finding, the price of the obvious repair, and what neutrality cost. THE FINDING. The queue's whole park behaviour keys off one write: `is_parked()` (`factory/triage.sh:845` "is_parked() { # is_parked <issue>") is a jq test of the label map, and `factory/factory.sh:1812` "the ask lives on the issue, in" names both writes because the arm knows the escalation made two. A reader deciding whether to release needs exactly the half the page omitted: the label is what the machine reads and what releases the row; the comment is durable for the human and is what the next dispatched tick will read as the answer. The clause now sits at `docs/factory.md:122` "reads only one of an escalation's two writes", in the reviewer's own construction, and the sentence it replaces is quoted at `docs/factory.md:121` "Nothing is reopened and no marker is cleared, but the queue". THE PRICE. `python3 scripts/check-decisions.py --citations docs/factory.md` on base `0a2c093` lists 59 rows into the page: 27 anchored -- every one of them citing line 658 or later -- 3 revision-pinned and exempt, and 29 bare. All 56 openable rows aim at line 204 or later -- the paragraph ends at 128 -- so a net line inserted inside it moves every one: the gate reddens 27 times over rows belonging to twenty other units' entries, and the 29 bare ones -- the exact class #318 exists for, "a citation with no anchor moves silently" -- move with no refusal at all. Option one therefore manufactures 29 fresh silent pointers to deliver one clause, and tie-break 4 (fewest files and rows) separates the same way: it edits eight other units' entries, this one edits a single paragraph. What the commit found while measuring THE PRICE: `H-0169`'s docs pointer (`factory/DECISIONS.md:8469` "the coordinates here are the merged tree's") was already dead in the base -- `git show 0a2c093:docs/factory.md` puts its quoted fragment on line 204, not the cited 205 -- a bare pointer drifted one row with the gate blind, exactly the shape this ticket exists to stop. It is re-aimed and anchored at `docs/factory.md:204` "lists only *outstanding* requests, so it cannot distinguish"; that is one of `H-0169`'s bare rows and the hand-off's item 42 says take them first -- the rest of its bare rows point at the scripts, stay bare, and belong to the instrument item 55 owes, not to this ticket. THE RATCHET. An anchored row is not free either: measured 543 against recorded 544 falls, and the ledger refuses a fall that is not recorded -- an unlowered number is "a ratchet with the pawl filed off". So the constant ships at 543, and the fall is what forced this entry's only edit to another unit's bytes: `H-0264`'s Effect quotes the constant line itself (`factory/DECISIONS.md:14225` "unchanged, main's 546 having measured pre-merge bytes"), and the ledger names the cure for exactly that -- re-pin the row to the revision whose bytes the quote measured. The pin is `0a2c093:scripts/check-decisions.py:770`, verified openable at that revision, where line 770 holds the quoted byte; a pin states which tree it measured, where re-dating the quote would fake a tree that never existed (H-0176 and H-0177 pinned their own log's rows the same way after merges). Census after: exempt 71 -> 72, refused 0, debt 543 held against 543. THE COST. Neutrality was paid in compression, four phrases: "it belongs in the guide" became "it belongs here", "the same choice the `delivered)` arm defends for itself" became the arm's own choice, and "for as long as it sits" and "rather than making anyone guess it" were dropped because the clauses that remain already carry their claims -- the label is the only release and prints `PARKED` on every pass, the row carries the name it read. No claim H-0175's paragraph made was dropped, and the reviewer's clause is the only net addition. `H-0175`'s own Effect prose quotes the retired sentence as what its commit shipped -- true of the tree it shipped, left untouched, because prose without a coordinate is history; the page a reader opens now says the corrected thing. The `esc_one_home` rule binds the new sentence too: the page spells no label name at a write position (`factory/selftest.sh:10030` "the name is spelled once, and that once is common.sh"), the same avoidance H-0175 made when it added this paragraph.
++- Checkpoint: a1b1b96742bbd12ab1eaa7a3ee9b51c92e453493
++- Effect: three files, none a code path. `docs/factory.md`: the release paragraph rewritten inside its own eleven lines -- 2696 lines before and after, so every logged pointer into the page keeps its row -- and the page still names no label at a write position. `factory/DECISIONS.md`: four in-place edits to other units' rows (the H-0169 docs pointer re-aimed to 204 and anchored; the H-0264 constant quote revision-pinned; the two H-0252 pointers at the NEXT.md fragment re-aimed 262 -> 302 and 366 -> 406 because this hand-off's head moved the file they sit in), this entry, and a log whose line count moves only by this entry's six lines. `scripts/check-decisions.py`: the constant to 543 and its ledger comment extended in place, 2271 lines unchanged. Measured on the exact bytes this commit ships: `python3 scripts/check-decisions.py` answers 328 entries, 1032 citations, 543 owing an anchor, 0 refused, exit 0; the `--citations docs/factory.md` census still lists 59 rows into the page and `H-0169`'s row now reads `anchored`; the full-census exempt list grew 71 -> 72, the pin this entry added; `bash scripts/check-next-md.sh` answers OK, and `make verify` passes -- both quoted, with their raw tails, in the pull-request body per #1180. What the queue does is unchanged in every byte: the triage arm already read only the label map; what changed is what the page tells a person who decides whether to release, and two log rows that now open on the sentences they quote.
+ ## H-0274 · The ratchet's pawl only stops the debt rising and nothing obliged it to fall, and the one class of unanchored pointer that rots by construction is the one that asserts a line in the gated tree: #374's current-state refusal, measured before it was cut
+ 
+ - Question: #374 measured `H-0139`'s correction bullet — the sentence the record offers as *where to look* — false in 2 of its 4 coordinates at the head that shipped the anchor rule, with `make verify` green over all four; the issue's options are (1) a decay term on `POINTER_DEBT`, (2) anchor-and-refuse the current-state claim class, (3) a `--since <sha>` moved-rows report, (4) status quo. This unit holds `H-0274`, re-read against the post-`#451` union at 0s REFRESH.
+@@ -14318,6 +14325,15 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+ - Effect: the merge commit carrying this entry, over 4 hunks — 3 digit folds (`H-0168`'s and `H-0177`'s `Why:` rows and `H-0234`'s `Effect:` row, trunk side, digits re-verified) and 1 tail union; sixteen pointers re-aimed digits-only: fourteen named by the gate on the merged log — twelve `selftest.sh` at +11 (18968→18979 in `H-0168`, 15101→15112 in `H-0177`, eight rows of `H-0234`, two of `H-0268`), one `check-decisions.py` 235→236 in `H-0272`'s own row, and the self-citation re-seated onto `factory/DECISIONS.md:14259` "keeps them by gaining the pin its own merge is" rather than the row quoting it at 14287 — plus two `NEXT.md` rows the hand-off rewrite itself moved (+19 again, 330→349 and 434→453 in `H-0252`, each anchor asserted to sit once at the named line before the digit was written). Zero-loss census before the push, digits and ranges folded: 0 parent-added lines absent from the merged tree across all six paths either parent touched since the base; both logs unique and ascending (266 `H-`, 71 `D-`); markers 0. `python3 scripts/check-decisions.py` on the tree shipping this entry: rc 0, 337 entries across 2 log(s), 1100 citations read, 586 owing an anchor — unmoved, so the ratchet judged, not suspended — and 0 refused; before this entry the same command read 336/1097 with the fourteen refusals above; this entry mints exactly three anchored citations (the order rule, `factory/selftest.sh:18979` "the names git does not hold at 100755" for the `git add`-before-suite order `H-0155` first measured, and the re-seated self-citation) and no unanchored debt. `bash scripts/check-next-md.sh` rc 0 on the hand-off this commit ships. The allocator was asked before the checkpoint (`H-0276`, `REFRESH 39s union`, no `PENDING`) and journalled both reads; its id appears in `NEXT.md`'s heading and in this heading's log. `make verify`'s verdict and the post-push review read are quoted in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy).
+ - What lost: the digits of either parent ship nowhere whole — twelve of the re-aimed pointers are true on the tree this PR delivers and false on `main` at `956f8fc`, the standing two-tree price `H-0168` and `H-0271` each paid, and the next sync from a moved `main` may re-pay it; the self-citation still names an anchor the grep finds twice, so its uniqueness rests on the row number, which is what makes re-seating it to the cited row the whole repair available; the tail union buys its order from the gate, so a future trunk that re-quotes these ids at its own numbers will meet this same four-shape collision on any open branch — the cure (#381's mechanical union) stays unbuilt and this is the seventh recorded collision tick on it.
+ 
++## H-0278 · The allocator's union answered `H-0277` at 0s after a full fetch while the supervisor's own journal had issued that id 19 minutes earlier to a sibling and nothing landed -- does the unit honour the union or yield to the journalled claim?
++
++- Question: This conflict tick's first allocation answered `H-0277` at 16:28:53Z and journalled it against `conflict:452`. The re-read required before the entry commit answered the same id, `REFRESH 0s`, after a full-prune fetch -- and a per-ref, per-worktree scan this clone can run found `## H-0277` in no entry anywhere. The supervisor journal, however, carries the 16:09:10Z line issuing `H-0277` to `unit=conflict:450 branch=issue-371` (that branch's tip 8fd5831 is a merge of main landed 16:0x and its log tops out at `H-0276` -- answered, not landed). The allocator's own guard cannot see this: `PENDING` fires only when the file being written raises the ceiling, and the union is entries-on-refs only, so an id journalled and unlanded raises no note on a fresh read. Honour the union and write `H-0277`, yield to the journalled claim and write `H-0278`, or halt on a tool that disagrees with its own journal?
++- Options: honour `H-0277` -- the refs are the only machine-checkable authority, `REFRESH 0s` on a full fetch is exactly the freshness the tool asks for, and a journal line whose tick died is a corpse, so yielding to corpses poisons ids forever | yield to `H-0278` -- a journalled id is treated as claimed by the tick answered first; the digit it vacates stays the union's answer for the next asker, so yielding defers a digit rather than burning one | halt -- two allocator surfaces disagreeing with no written precedence is a tool defect, and a unit papering over it with a free digit hides it from the queue
++- Chose: yield to `H-0278` -- a journalled id is treated as claimed by the tick answered first; the digit it vacates stays the union's answer for the next asker, so yielding defers a digit rather than burning one
++- Why: the yield was chosen together with surfacing, not papering over: the gap goes into the hand-off owed section and the pull-request body, and the yield only buys the merge's safety while it is not yet adjudicated. honouring ships a conditional defect. If the sibling's tick is alive -- its merge commit landed at 16:0x, the journal line was 19 minutes old at the re-read, and its next log write would be an entry commit -- `H-0277` lands twice, and the duplicate-id rule refuses one of the two logs exactly when the later PR's base sync runs: the loss is not a number, it is a delivery blocked mid-queue over a digit nobody valued. If the sibling died, honouring is harmless -- but yielding is harmless in *both* worlds and costs one deferred digit, and that asymmetry is the whole decision. The corpse worry -- every dead tick poisons its id if journal lines outrank refs -- is the reason the journal needs an abandoned line (owed row 3(b)), not a reason to take an id a live claim may hold. The precedent is this log's own `H-0169` (`factory/DECISIONS.md:8469` "this branch's own history: `7f3edbd`'s subject still reads"), which yields an id it had already been allocated because an entry that has merged cannot move and an unmerged one can; neither entry is merged here, so what moves is the answering order and the rule reads the same way. What yielding cannot do is retire this tick's own two `H-0277` journal rows (16:28:53Z, 16:31Z): the journal has no abandoned line and the end-of-tick comparison reads journalled ids against landed headings, never the reverse, so a journalled-unlanded row can mean a dead tick or a live tick yielding -- and the journal cannot tell them apart. That is the tool defect owed 3(b) names. Halting was refused because the queue needs this base sync, the yield is safe under both worlds, and a unit that stalls delivery to adjudicate a harness gap has made the defect more expensive, not visible: visible it is, in owed 3(b) and the pull-request body. The checkpoint's own subject names `H-0277`, the id the allocator printed when that commit was cut: amending the message would rewrite the parent chain of a merge in flight, which is not done here even to a local commit, and `H-0169` left the same footprint (`7f3edbd`'s subject line, quoted in its own entry) and named it there; this paragraph is why a history reader finds the two numbers are one decision.
++- Checkpoint: 4b432f5
++- Effect: this entry, the `NEXT.md` head and its owed row 3, and the merge commit carrying this entry -- the base sync of `origin/main` at 956f8fc into `issue-373` (three conflicted files, resolved in the merge commit above per `H-0271`'s method). Measured on these exact bytes: the gate answers 335 entries, 1102 citations, 585 owing an anchor, 0 refused, rc 0, debt constant 585 -- the 586->585 fall is the `H-0169` docs row whose anchor payment this union merged, by the multiset diff recorded on the constant's own line; the bare-row drift census compares all 585 open rows line-for-line against the tree each author shipped -- 0 drifted by this merge, 0 new, and 9 rows past EOF in both authors identically, pre-existing and untouched; four coordinates re-aimed by content identity (two `H-0252` anchors in `NEXT.md`, this log's `H-0273` self-row, and `H-0271`'s constant citation revision-pinned to 956f8fc where the line it quotes is true); `bash scripts/check-next-md.sh` answers OK; `make verify` answers green with 0 FAIL under `env -u FACTORY_TICK_UNIT -u FACTORY_LOG` and 2 FAIL with those two names exported -- owed row 3(a), both tails in the pull-request body. The journal now holds two `H-0277` rows this branch will never land and one `H-0278` row it ships; no merge, no label, no reviewer ask, no issue write.
++
+ ## H-0279 · This branch's base sync met trunk's two scanner rewrites at the same seam #374's own matcher lived in: the scan body went trunk-whole with the current-state rule grafted back, 27 moved pointers re-aimed by the gate's named line, and the two rows main had re-quoted into the present tense were the first #374 refusals this repository shipped against its own merge
+ 
+ - Question: PR #435 (`issue-374`) carried the #374 current-state refusal; `origin/main` at `c0de3a4` had since merged #444's #365 sentence-boundary rewrite and #369's wrapped-anchor rework *into the same `scan_citations` body* the new matcher was inserted into, plus the H-0276 sync's log union. Three files conflicted: 14 hunks in `factory/DECISIONS.md` (12 where the sides differ only in digits each tree re-quoted, 1 the `POINTER_DEBT` `Effect:` row `H-0271` had already adjudicated once, 1 the tail junction seating this branch's `H-0274`), 1 hunk in `docs/factory.md`'s shape table, and 1 in `scripts/check-decisions.py` -- the scanner itself. Which resolution rule ships: take a side for the scanner, graft the branch rule onto trunk's body, union both table rows, past-tense or anchor the rows trunk had re-quoted into the present, and lower or hold the ratchet constant?
+@@ -14327,3 +14343,13 @@ the duplicate-id rule at merge decides, as it did for `H-0240` itself.
+ - Checkpoint: fdc0417
+ - Effect: the merge commit carrying this entry over the three conflicts as the Chose states. Added-line census (digits and ranges folded, `Counter` multiset diff against the merge base) over all six paths either parent touched: 0 parent-added lines absent from the merged tree except the three disclosed above -- the superseded `Effect:`-row rewrite, and the 11 `NEXT.md` rows this file's own contract prunes to `git show 243ec7b:NEXT.md`. Both logs unique and ascending after the tail union: 268 `## H-` headings, `H-0274` seated between `H-0272` and `H-0276` -- a gap-seat, legal because the allocator journals ids it assigns to siblings this clone cannot see. The gate then refused 29: 27 anchored drifts re-aimed onto the line each refusal named (main's growth moved this branch's rows at +61, +99, +123, +176; `H-0237`'s and `H-0268`'s shared `scripts/check-decisions.py:944` "for naming two files, both of them the one file" collapses a 4-line range onto the single line the quote now sits on), and the triple-cited `docs/factory.md:2649` "the block's worst answer is a quiet one" adjudicated by context -- its other candidate, 2709, is `H-0272` quoting that sentence, not the precondition the three carriers aim at. Debt re-derived on the shipped bytes: 584 (582 open before this pass, +2 from the past-tensed rows; the 27 re-aims moved no debt because they were anchored throughout), `POINTER_DEBT` lowered 586 to 584 in this same commit at `scripts/check-decisions.py:771` "citations that owe an anchor; may only fall", the audit sentence appended; this entry's own coordinates are every one anchored to live text it measured, so it adds no counted debt. `python3 scripts/check-decisions.py` rc 0 and `--self-test` 78/47 rc 0 on these bytes; the `make verify` and `check-mutations` verdicts ship in the pull-request body from the runs on the commit. `NEXT.md` rewritten at the top for this tick, both superseded dispatch heads demoted to Records, the prune itemised. No merge, no label, no reviewer ask, no issue write beyond this branch and pull request.
+ - What lost: the branch's bare-pointer rewrite of the `H-0257` `Effect:` row, retired by `H-0271`'s precedent rather than this pass's preference -- a claim about what a named head read must quote that head's bytes; taking either scanner side whole, which the case-matrix prices (each side's legs refuse the other's rule family); present-tense survival for the two rows trunk re-quoted -- they are debt now, and they will rejoin the counted number forever as past coordinates do; and one turn to a misdiagnosis of my own making, disclosed above because a sync that reports its false leads is a sync the next reader can trust more, not less. The ratchet fell 2 rows because two rows were forced to honesty -- #374's title thesis, measured on the merge that tested it.
++
++## H-0280 · PR #452's fourth base sync met the seam-row question with the revision pin on the table: `c0de3a4` lands #450's two entries as three hunks and the merged scanner reads its own constant at 585, so does the union pick a side for `H-0271`'s seam rows, or open the line each side quotes and let the merged tree answer row by row?
++
++- Question: #452 (`issue-373`) reads `OPEN`, `mergeable` `CONFLICTING`, `mergeStateStatus` `DIRTY`, head `ab00909` matching this checkout, all five checks `COMPLETED`/`SUCCESS` — read raw, one field-set per call, and both type reads naming the pull before anything was written, because a bare number read is not a type test. `reviewDecision` was read TWICE and the answers differ: the opening read, taken before the checkpoint, answered the empty string (`{"reviewDecision":""}` at head `ab00909`) and the re-read 8 min 19 s after that checkpoint, at `17:51:36Z`, answers **`APPROVED`** on that same head. The remote head never moved all session, so nothing in this ticket produced the verdict — an approval landed while the merge was in flight. That is the whole reason the hand-off head ends by telling the next reader to re-read: a state line written at the top of a conflict tick is a claim about a clock, and shipping the first read would have recorded "no verdict standing" over a pull request that had one, which is the mistake this repository's memory already documents twice. The later read ships: an approval stands at the head this push replaces, so the re-review ask is owed the moment it lands (the row flips `DISMISSED` on a base-sync push, measured as a class on #269), and the poke owns the ask. `origin/main` is `c0de3a4` — #450, carrying `H-0272` and `H-0276` — agreed by `git ls-remote origin HEAD` and by the fetched ref, after one `git fetch --prune origin` died at SSH-22 with a connect timeout and the identical retry succeeded (#417's shape, so a refused fetch in a conflict tick is a retry candidate and never a verdict). `git merge-tree --write-tree` counted the damage before anything was touched: two files, three hunks — this log's tail junction, one coordinate pair inside `H-0252`'s `Follow-up:` row, and the hand-off's head. The junction carries the fork. Its four seam rows are `H-0271`'s `Why:`, `Effect:` and `Checkpoint:`, and both parents wrote the same rows with different digits; three of the four are digit-fold equal, so a scanner that folds digits calls them the same sentence. The fourth is not a digit. Ours quotes the pointer-scan constant with a revision on the coordinate — `c855b11:scripts/check-decisions.py:771` "POINTER_DEBT = 586" — which the checker classes as revision-qualified, exempts from the anchor rule, and so cannot refuse. Theirs writes the same coordinate with no revision on it, which is exactly the shape the anchor rule judges, and quotes 586 at a line the merged tree reads 585 — this branch's own `H-0277` landed the payment #451 then merged, and the union inherits the smaller number. So one side's seam row is a sentence about a commit and the other's is a false sentence about this tree, and the merge is the event that tells them apart. A second fork sits in the same hunk: two self-citations whose quoted anchor now matches three rows in the merged log — the cited row, this entry's own row, and `H-0276`'s row that quotes the cited row — so "the line moved" does not say where the number goes.
++- Options: take one side's file whole | rebase onto `main` and force-push | union by entry id and take the seam rows from the side that owns the checkpoint, as one rule for the whole block | union by entry id, every seam row adjudicated on the merged tree per citation by opening the line each side quotes, and deferring where nothing separates them
++- Chose: union by entry id, every seam row adjudicated on the merged tree per citation by opening the line each side quotes, and deferring where nothing separates them
++- Why: concretely, concretely, entries in id order (`H-0272`, `H-0273`, `H-0276`, `H-0278`); `H-0271`'s three seam rows from ours, because the merged constant honours the pinned form and the bare form is false on this tree; the `H-0252` coordinate pair deferred rather than adjudicated, because it points into the hand-off and the head that moves that file had not been written yet; the two self-citations re-seated onto the row each one cites.. Then three parts. (1) A citation is judged against the tree being gated — the scanner reads no refs, which `factory/selftest.sh` pins as its own leg — so "whose seam sentence is true" has no answer on either parent and exactly one answer after the merge. That makes the seam a proof rather than a truce, and it is why the side is not chosen once for the block: taking theirs would assert 586 about a line reading 585 and re-break the row #451's review was filed on, while taking ours for the `H-0252` pair would be the same mistake pointed the other way, because those two lines are coordinates into a file neither side's copy of the head still describes. (2) The pin earns its keep here and nowhere else: the revision-qualified form is true by construction on every tree, which is what H-0271's `Why:` claimed when it wrote the rule — "keeps them by gaining the pin its own merge is measured against" — and this is the first sync where following the bare form would have shipped a false anchored row. (3) What neutrality would have cost: a digit-folding scanner calls these seam rows equal and auto-merges them, and both outcomes are content loss — the whole family practice from `H-0168` through `H-0276` is that a base sync takes both sides' entries and re-derives the digits, so the fold is the trap this branch has now landed in four times. For the self-citations the tie-breaker is the sentence's own promise: a pointer names a row for the reader to open, so it goes to the cited row rather than to the first or last occurrence — the rule `H-0276` had already set when one anchor came to match three rows, applied here in the same direction on both rows.
++- Checkpoint: c855b11
++- Effect: one merge commit over three hunks, the union adding no line that either parent lacks (`git diff --numstat` base to each parent to the merged tree, added lines compared against the merged copy: 0 lines present in a parent absent here; 20 differ by digits alone and every one is a coordinate this entry or the gate re-aimed). `factory/DECISIONS.md` ships 271 `##` headings — ours' 267 plus main's 268 over the 265 they share — ids unique and ascending through `H-0280`, with 9 heading rows sitting on a non-blank line above and 37 double-blank runs, which are main's numbers exactly: this branch had a tenth, its own `H-0278` heading written without a blank above it, and the junction's blank-clean splice repairs that slip from the previous sync. The gate on these bytes refuses 4 anchored pointers and no other class, and all 4 are coordinate drag this merge authored rather than inherited: the two into the hand-off, re-aimed by the landing line the gate named after the head was final (`NEXT.md:650` "the row about #425 says", `NEXT.md:754` "RED on its own shell."), and the two self-citations, re-seated onto the rows they cite; the head was rewritten twice more after that and each rewrite moved the file -- one line, then two -- so both hand-off digits were taken from the gate again rather than carried over, which is the only way a pointer into a file this unit is still editing can be trusted — verified true before the merge at `c855b11:factory/DECISIONS.md:14172` "unchanged, main's 546 having measured pre-merge bytes" and `c855b11:factory/DECISIONS.md:14206` "keeps them by gaining the pin its own merge is", each moved by fifty-three lines by this union, so the merge made them false and this commit repaired them. `POINTER_DEBT` stays 585 — every citation this entry adds carries a revision or none at all, so nothing joins the unanchored set — and the full run on the shipped bytes reads 340 entries, 1117 citations, 585 owing an anchor, 0 refused; `bash scripts/check-next-md.sh` and `make verify` are quoted from that run in the pull-request body, never here. The census the gate cannot do, re-run on the shipped bytes: of the 1117 citations the headline counts, 1028 are file-shaped and 89 carry a revision pin, and every one of the 1028 whose target is in the tree was compared line-for-line against the blob of the side that wrote its row — 1017 identical, 9 landing past EOF at both authors identically (pre-existing, left as authored), 2 whole-line mismatches (`H-0231` and `H-0252`, both naming one `Effect:` row in this log) shown to be a *rewrite* and not a move: that row's only difference is a `factory/selftest.sh` coordinate main's own `H-0276` moved by the eleven lines its guard adds, both anchors verified on the merged line, which is where that digit is true. So **0 bare rows drifted**, and that is the class the gate cannot see, because it never opens an unanchored pointer. One ordering slip, disclosed: the `H-0252` pair was resolved as ours-before-theirs on the seam rule *before* the hand-off head was written, which is a coin flip dressed as a decision — the repair is that both digits were re-derived from the gate's own landing lines afterwards, so what ships is measured rather than inherited, and the honest sequence is resolve, author, re-derive. No merge, no label, no reviewer ask, no issue write; the queue belongs to the supervisor.
++- Follow-up: two, named and not opened. (1) The allocator's union still grades a journalled `DECISION-ID` line only if an entry on a ref lands it, and this tick met the inverse of `H-0277` and needed both cases to tell them apart: the union answered `H-0280`, the taken-set was re-read the way #451's review taught — every ref and tree this clone can name, plus the supervisor journal — and the only journal row for 280 belongs to this unit while `H-0279` is landed on `refs/remotes/origin/issue-374`, so the union's answer was this unit's to keep; `H-0277`'s two rows still sit in the same journal, landed by nobody, indistinguishable to a reader from a claim a union was right to skip. The cure is the journal's abandoned line, not a bigger union. (2) A base-sync union that automates the drift census must adjudicate on a citation's anchor, not on the cited line's bytes: two of the six mismatches counted above were rows the other side had rewritten one coordinate inside, already true at the numbers they name, and a line-comparing sweep would have "repaired" them onto a different row — re-aiming a pointer into a sentence it never described. Both are recorded in the hand-off's owed section.
+diff --git a/scripts/check-decisions.py b/scripts/check-decisions.py
+index 9257d59..0c49253 100644
+--- a/scripts/check-decisions.py
++++ b/scripts/check-decisions.py
+@@ -768,7 +768,7 @@ def label_of(e):
+ # digit (H-0171 x2, H-0172, quotes verified at the new lines) and two by revision pin (H-0176, H-0177
+ # re-read as `35cd0ea:scripts/check-decisions.py:586`, because the 539 they measured no longer exists
+ # in the file and a pin, unlike a re-date, states which tree they measured).
+-POINTER_DEBT = 584  # citations that owe an anchor; may only fall (H-0279's base sync re-measured 584 on the merged pair and the fall from 586 is composed, not inferred: 582 open rows carried in, +2 from the rows H-0139 and H-0146 became when the #374 class refused their trunk-re-quoted present tense and they were past-tensed with the date -- the first refusals the shipped gate filed against this repository's own oldest entry; the 27 anchored drifts this merge re-aimed by the gate's named line moved no debt because they were anchored throughout; H-0268's union merge re-measured 586 on the merged pair, and the fall from this branch's 588 is composed, not inferred: this branch's logs run through the merged scanner answer 586 unanchored + 2 wrapped, and the 2 are the newline-cut anchors #369's bucket separates from the ratchet -- both live rows trunk fixed, so the merged corpus answers wrapped=0 and the 2 stop being debt without any promise being unmade; the open-row multiset diff of the same two corpora, re-measured at 12ddbc4 by H-0270 with this head's own scanner over both pairs of logs, holds 32 pure citing-line renames (14 at +2, 18 at +123) and 1 addition -- open rows 175 -> 176, the added row is main's own H-0256 Follow-up citing a bare :12339, 0 open rows lost -- and the unanchored-debt diff of the same pair is 74 rows each side over 586 on each: 5 pure renames all +2 (H-0200's :3187 row 10695->10697 and its two factory.sh rows 10697->10699, H-0210's selftest.sh:263/265 rows 11325->11327) plus 69 rows whose coordinates this merge re-aimed, entry-balanced, 0 lost 0 gained; two of the four pairs this comment formerly named, 10643->10645 and 10656->10658, name no open row in either corpus -- they are two of those re-aims, H-0200's rows at factory/common.sh 1435->1468 and 1554->1587; H-0254's row-by-row read of the review corrections of H-0253 said +11 citations and NO debt move; H-0255's multiset diff of the same two trees answers +12 -- the missed row was H-0254's own quotation of this constant: 2 self-qualify (1 revision-qualified, 1 anchored on its own quoted line), 10 land in the open shape the classifier does not count; H-0250: 546 -> 588, the 52 newly-aimed continuation rows this rule adopts, measured +52 at 3d8ff711 and every one listed in factory/DECISIONS.md)
++POINTER_DEBT = 583  # citations that owe an anchor; may only fall (H-0282's second base sync onto `feb3b16` re-measured 583 on the merged corpus and the fall from 584 is row-composed, not inferred: the --citations histograms of the HEAD pair and the merged pair differ by exactly one open row -- `factory/DECISIONS.md:8469` (H-0169) `docs/factory.md:205` UNANCHORED here, re-aimed by trunk to `docs/factory.md:204` anchored there -- so the merged corpus counts that row exempt, and 584 - 1 = 583 with no other row moving across the boundary; the revision-qualified bucket grew 85 -> 89 by the union's four new revision-naming rows, none of which was ever open; H-0279's sync re-measured 584 on the merged pair and the fall from 586 is composed, not inferred: 582 open rows carried in, +2 from the rows H-0139 and H-0146 became when the #374 class refused their trunk-re-quoted present tense and they were past-tensed with the date -- the first refusals the shipped gate filed against this repository's own oldest entry; the 27 anchored drifts that merge re-aimed by the gate's named line moved no debt because they were anchored throughout; H-0268's union merge re-measured 586 on the merged pair, and the fall from this branch's 588 is composed, not inferred: this branch's logs run through the merged scanner answer 586 unanchored + 2 wrapped, and the 2 are the newline-cut anchors #369's bucket separates from the ratchet -- both live rows trunk fixed, so the merged corpus answers wrapped=0 and the 2 stop being debt without any promise being unmade; the open-row multiset diff of the same two corpora, re-measured at 12ddbc4 by H-0270 with this head's own scanner over both pairs of logs, holds 32 pure citing-line renames (14 at +2, 18 at +123) and 1 addition -- open rows 175 -> 176, the added row is main's own H-0256 Follow-up citing a bare :12339, 0 open rows lost -- and the unanchored-debt diff of the same pair is 74 rows each side over 586 on each: 5 pure renames all +2 (H-0200's :3187 row 10695->10697 and its two factory.sh rows 10697->10699, H-0210's selftest.sh:263/265 rows 11325->11327) plus 69 rows whose coordinates this merge re-aimed, entry-balanced, 0 lost 0 gained; two of the four pairs this comment formerly named, 10643->10645 and 10656->10658, name no open row in either corpus -- they are two of those re-aims, H-0200's rows at factory/common.sh 1435->1468 and 1554->1587; H-0254's row-by-row read of the review corrections of H-0253 said +11 citations and NO debt move; H-0255's multiset diff of the same two trees answers +12 -- the missed row was H-0254's own quotation of this constant: 2 self-qualify (1 revision-qualified, 1 anchored on its own quoted line), 10 land in the open shape the classifier does not count; H-0250: 546 -> 588, the 52 newly-aimed continuation rows this rule adopts, measured +52 at 3d8ff711 and every one listed in factory/DECISIONS.md)
+ 
+ # How many entries the two logs held when that number was measured, and therefore the smallest corpus
+ # the number is a statement about. The ratchet is judged only at or above this size. Re-measured with the

@@ -1,0 +1,4 @@
+ M docs/factory.md
+ M factory/common.sh
+ M factory/factory.sh
+ M factory/selftest.sh

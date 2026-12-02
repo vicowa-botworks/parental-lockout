@@ -1,0 +1,269 @@
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 21551d8..645e018 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -957,6 +957,8 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ # Prints one journal line either way. Returns 0 whatever the fetch did.
+ factory_refresh_origin() {
+ 	local tree=${1:-$FACTORY_ROOT} rc=0 started elapsed before changed age refspec why
++	local line src dst covered='' rs_src
++	local rs_dst='refs/remotes/' rs_star='*'
+ 	# The log directory is created before the fetch is aimed at it. `log_event` calls `factory_paths`
+ 	# on every line, so the pass has always made it by the time anything is logged -- but this function
+ 	# writes its own file first, and a redirect to a directory that is not there yet fails as status 1
+@@ -1009,17 +1011,47 @@ factory_refresh_origin() {
+ 	# The one shape where a successful fetch still cannot see a sibling, said out loud instead of
+ 	# leaving `REFRESH … 0 moved` to be read as "nothing new anywhere". A single-branch clone's refspec
+ 	# names one branch, so `refs/remotes` here can never learn the branch another machine pushed --
+-	# the exact window H-0071 measured, and it is widened by an operator, not by this script. The test
+-	# is a literal `*` anywhere in the refspec: the whole line is matched, so a pattern that merely
+-	# *starts* with a star would call the wildcard form blind, which is the bug the control for this
+-	# leg plants.
+-	refspec=$(git -C "$tree" config --get remote.origin.fetch 2>/dev/null) || refspec=''
+-	case "$refspec" in
+-	'' | *\**) : ;;
+-	*)
+-		log_event "REFRESH-BLIND $tree fetches only '$refspec', so refs/remotes here cannot learn a branch another clone pushed; widen it with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071)"
+-		;;
+-	esac
++	# the exact window H-0071 measured, and it is widened by an operator, not by this script.
++	#
++	# The verdict is the allocator's, line by line on the SOURCE side (#309), and it is deliberately the
++	# same test rather than a shared function: `next-decision-id.sh` is run out of copied files by the
++	# suite's controls, so a sourced helper would be absent in every copy and the arm-deletion controls
++	# would pass vacuously. What keeps the two from drifting is `refsh_refspec_agrees`, which runs one
++	# table of shapes through both and refuses a disagreement. "A star anywhere in the line" -- what sat
++	# here until #309 -- is not that test: `+refs/pull/*/head:refs/remotes/origin/pr/*` has two stars,
++	# fetches no branch at all, and made the allocator answer beside a duplicate id with this very
++	# activation logging a clean `REFRESH`. A line counts when its source is `refs/heads/*` or `refs/*`
++	# and its destination is a wildcard under `refs/remotes/`; the mirror form `+refs/*:refs/*` is
++	# refused because in a working tree git refuses the whole fetch (`refusing to fetch into branch
++	# 'refs/heads/main' checked out at …`, measured -- nothing moves), and any one qualifying line is
++	# enough, because the healthy wildcard with a PR-heads line added still learns every branch.
++	refspec=$(git -C "$tree" config --get-all remote.origin.fetch 2>/dev/null) || refspec=''
++	if [ -n "$refspec" ]; then
++		while IFS= read -r line; do
++			[ -n "$line" ] || continue
++			line=${line#+}
++			src=${line%%:*}
++			dst=${line#*:}
++			# A line with no colon asks git for FETCH_HEAD alone, which writes nothing the allocator
++			# reads.
++			[ "$dst" != "$line" ] || continue
++			# The source has to be a wildcard wide enough to match a branch nobody has named yet.
++			rs_src=''
++			case $src in
++			'refs/heads/*' | 'refs/*') rs_src=1 ;;
++			esac
++			[ -n "$rs_src" ] || continue
++			# And the destination a subtree wildcard under `refs/remotes/`.
++			case $dst in
++			"$rs_dst"*"$rs_star") covered=1 ;;
++			esac
++		done <<EOF
++$refspec
++EOF
++		if [ -z "$covered" ]; then
++			log_event "REFRESH-BLIND $tree fetches only '$(printf %s "$refspec" | tr '\n' ' ')', so refs/remotes here cannot learn a branch another clone pushed; widen it with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071, #309)"
++		fi
++	fi
+ 	return 0
+ }
+ 
+diff --git a/factory/next-decision-id.sh b/factory/next-decision-id.sh
+index 8eaa367..1b12617 100755
+--- a/factory/next-decision-id.sh
++++ b/factory/next-decision-id.sh
+@@ -289,26 +289,79 @@ blind_now=$(date -u +%s)
+ # Can `refs/remotes` here learn that a sibling exists at all? A single-branch clone's refspec names one
+ # branch, so every fetch this repository makes -- however recent -- updates the trunk and nothing else,
+ # and a sibling's ids are on the branch it pushed (H-0071, measured: `git fetch --prune origin main`
+-# leaves the allocator on its stale answer and still prints a line with `->` in it). The `*` test reads
+-# the whole refspec, not its prefix, matching `factory_refresh_origin`: the wildcard form
+-# `+refs/heads/*:refs/remotes/origin/*` starts with a star, and a test that asked only about the front
+-# of the line would call the healthy shape blind. An absent or unreadable refspec is not called blind
+-# here either, for the same reason -- the arms that report a real shape (no origin, no remote refs, a
+-# stale clock) name what they found, and this one would only be guessing.
++# leaves the allocator on its stale answer and still prints a line with `->` in it).
++#
++# The question is about the SOURCE of the fetch refspec, and "does it contain a star" is not an answer
++# to it. `+refs/pull/*/head:refs/remotes/origin/pr/*` -- what a person adds when they want pull-request
++# heads locally -- carries two stars and cannot bring one branch back (#309, re-measured here at
++# `3044b80`: the allocator answered `D-0002`, the id a sibling had already pushed, beside a confident
++# `REFRESH … 0s old`, and `git fetch --prune origin` -- the instruction both markers print -- obeys the
++# very refspec it is meant to widen and moved nothing). So a line counts only when its source is a
++# wildcard wide enough to match a branch nobody has named yet, `refs/heads/*` or `refs/*`, AND its
++# destination lands under `refs/remotes/`: that is the one namespace the union above reads which a
++# fetch may write in a working tree. The destination half is measured, not deduced --
++# `+refs/*:refs/*`, the mirror form, maps a branch onto the checked-out branch and git refuses the
++# WHOLE fetch (`fatal: refusing to fetch into branch 'refs/heads/main' checked out at …`; nothing
++# moves, not even the sibling), and the bare mirror where that refspec does work is a repository this
++# command will not answer for at all (`rev-parse --show-toplevel` fails there, exit 2). A destination
++# elsewhere fetches into refs the union never reads -- `refs/pull/*`, or none at all, which git rejects
++# outright (`fatal: invalid refspec 'refs/heads/*'`), and a destination under `refs/remotes/` with no
++# wildcard of its own is rejected the same way (`+refs/heads/*:refs/remotes/origin`: exit 128, nothing
++# fetched). The one shape this rules blind that a fetch would in fact serve is a destination under
++# `refs/heads/` deeper than the branch itself -- `+refs/heads/*:refs/heads/other/*`, measured: the
++# fetch moves the sibling). It is accepted blind because a rule that credited it would have to know
++# which names are checked out in which worktree to avoid the refusal above, and the cost of the false
++# blind is one `git fetch` per entry commit (H-0134, 0.53-0.679s) against no wrong id.
++#
++# Any ONE qualifying line is enough, because that is how the shape arrives in practice: the healthy
++# wildcard with a second line added for PR heads. Measured on that clone, the fetch moves
++# `issue-sib -> origin/issue-sib` and the answer is the correct `D-0003`; requiring every line to
++# qualify would call it blind, and a verdict that fires on a healthy tree is noise -- the same reason
++# the arms report `REFRESH` rather than `REFRESH-BLIND` on a current read.
++#
++# An absent or unreadable refspec is still not called blind: the arms that report a real shape (no
++# origin, no remote refs, a stale clock) name what they found, and this one would only be guessing.
++#
++# The same verdict is written a second time inside `factory_refresh_origin`, because that one is a
++# journal line and this one is what a tick numbers its entry by. It is duplicated rather than shared on
++# purpose -- the selftest runs the allocator out of a copied file (`alloc_plant`), so a sourced helper
++# would be missing in every control copy and the arm-deletion controls would pass vacuously -- and
++# `refsh_refspec_agrees` runs one table of shapes through both sites and refuses a disagreement.
+ blind_coverage() {
+-	local rs n
++	local rs n line src dst covered='' rs_src
++	local rs_dst='refs/remotes/' rs_star='*'
+ 	if ! git -C "$root" remote get-url origin >/dev/null 2>&1; then
+ 		blind='this checkout has no origin remote, so refs/remotes here holds nothing any other machine has ever pushed'
+ 		return 1
+ 	fi
+ 	rs=$(git -C "$root" config --get-all remote.origin.fetch 2>/dev/null) || rs=''
+-	case $rs in
+-	'' | *\**) : ;;
+-	*)
+-		blind="this clone fetches only '$rs', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+-		return 1
+-		;;
+-	esac
++	if [ -n "$rs" ]; then
++		while IFS= read -r line; do
++			[ -n "$line" ] || continue
++			line=${line#+}
++			src=${line%%:*}
++			dst=${line#*:}
++			# A line with no colon asks git for FETCH_HEAD alone, which writes nothing the union reads.
++			[ "$dst" != "$line" ] || continue
++			# The source has to be a wildcard wide enough to match a branch nobody has named yet.
++			rs_src=''
++			case $src in
++			'refs/heads/*' | 'refs/*') rs_src=1 ;;
++			esac
++			[ -n "$rs_src" ] || continue
++			# And the destination has to be a subtree wildcard under `refs/remotes/` -- the one
++			# namespace the union reads that a fetch may write in a working tree.
++			case $dst in
++			"$rs_dst"*"$rs_star") covered=1 ;;
++			esac
++		done <<EOF
++$rs
++EOF
++		if [ -z "$covered" ]; then
++			blind="this clone fetches only '$(printf %s "$rs" | tr '\n' ' ')', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
++			return 1
++		fi
++	fi
+ 	n=$(git -C "$root" for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null |
+ 		grep -c . || true)
+ 	if [ "${n:-0}" -eq 0 ]; then
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 2d9e3fc..870de9d 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -10857,6 +10857,94 @@ decision_ids() {
+ 		'drop the coverage arm and the same tree reads clear, so the leg above is the arm'
+ 	git -C "$blind_root/main" config remote.origin.fetch \
+ 		'+refs/heads/*:refs/remotes/origin/*' || return 0
++	# The rest of the shapes the coverage arm decides (#309). What the leg above has always pinned is
++	# "is there a star anywhere in the line", which is not a question about the fetch: the
++	# pull-request-heads line a person adds on purpose has TWO stars in it and brings back no branch, and
++	# the instruction both markers print -- `git fetch --prune origin` -- obeys that very refspec.
++	# Re-measured at `3044b80` before the rule was tightened: `D-0002` at rc 0 beside a confident
++	# `REFRESH … 0s old` while `refs/heads/issue-sib` on origin already carried `D-0002`, and the fetch
++	# the marker recommends moved nothing. Every row below was then measured against git's own
++	# unrefspec'd fetch in the same clone -- the id before the fetch and the id after it -- so these
++	# verdicts are pinned against what git learns, not against this parser's opinion of a string.
++	#
++	# <line>… -> the fetch refspec the next leg is decided by. `--unset-all` exits 5 when there is no
++	# value to remove, which is the state the fixture starts in, so its status is not this helper's.
++	alloc_refspec() {
++		git -C "$blind_root/main" config --unset-all remote.origin.fetch 2>/dev/null || true
++		local r
++		for r in "$@"; do
++			git -C "$blind_root/main" config --add remote.origin.fetch "$r" || return 1
++		done
++	}
++	# The ticket's repro. The number stays the best the read has, and the marker names the refspec.
++	alloc_refspec '+refs/pull/*/head:refs/remotes/origin/pr/*' || return 0
++	alloc_blind_leg 'a refs/pull refspec is refused as blind' "$blind_root/unit" DECISIONS.md \
++		D D-0002 'fetches only' 'last refreshed' - \
++		'two stars are not a wildcard over refs/heads, and the fetch the marker prints moves nothing here'
++	alloc_verdict_control 'a refs/pull refspec is refused as blind' "$alloc_work/ctrl-any-source" \
++		's|rs_src=..|rs_src=1|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 silent \
++		'credit any source and this clone reads clean again, so the ok above is the source test'
++	# The mirror form, which H-0137 left in its residual list as a hypothetical FALSE blind, on the
++	# reasoning that "its local refs/heads union is complete". Both halves of that are wrong in a working
++	# tree, measured here: the refspec maps a branch onto the checked-out branch and git refuses the
++	# WHOLE fetch -- `fatal: refusing to fetch into branch 'refs/heads/main' checked out at …`, rc 128,
++	# and the sibling is not fetched either -- while the bare repository where `+refs/*:refs/*` does work
++	# reports no `--show-toplevel`, so the allocator exits 2 on it before it reads any refspec. It is
++	# blind, and the row is here because the decision entry contradicts the one before it.
++	alloc_refspec '+refs/*:refs/*' || return 0
++	alloc_blind_leg 'a mirror refspec is refused as blind' "$blind_root/unit" DECISIONS.md \
++		D D-0002 'fetches only' 'last refreshed' - \
++		'git refuses the whole fetch into the checked-out branch, so nothing here ever moves'
++	# The destination is the other half of the rule, and no other leg here would notice it being deleted:
++	# a wide source into a namespace the union does not read still learns nothing about a branch.
++	alloc_refspec '+refs/heads/*:refs/pull/*' || return 0
++	alloc_blind_leg 'a refs/remotes destination is required' "$blind_root/unit" DECISIONS.md \
++		D D-0002 'fetches only' 'last refreshed' - \
++		'a wide source that lands outside refs/remotes is still blind to a pushed branch'
++	alloc_verdict_control 'a refs/remotes destination is required' "$alloc_work/ctrl-any-destination" \
++		"s|rs_dst='refs/remotes/'|rs_dst=''|" \
++		"$blind_root/unit" DECISIONS.md D D-0002 silent \
++		'credit any destination and this clone reads clean again, so the ok above is that test'
++	# The one row that pins a verdict this rule gets WRONG, kept in the suite because the decision
++	# accepts it: a wildcard destination deeper inside refs/heads does fetch the sibling -- measured, the
++	# union moves from D-0002 to D-0003 on the fetch -- and is called blind anyway, because crediting it
++	# means knowing which names are checked out in which worktree to dodge the refusal the row above
++	# measured. One `git fetch` per entry commit (H-0134, 0.53-0.679s), and no wrong id.
++	alloc_refspec '+refs/heads/*:refs/heads/other/*' || return 0
++	alloc_blind_leg 'a heads-subdir destination is blind by choice' "$blind_root/unit" DECISIONS.md \
++		D D-0002 'fetches only' 'last refreshed' - \
++		'the accepted false blind: it does fetch, and the cost is one fetch, never a duplicate id'
++	# And the shapes that must stay CLEAN, because a verdict that fires on a healthy tree is noise -- the
++	# same reason the arms print REFRESH rather than REFRESH-BLIND on a current read. `refs/*` into the
++	# remote-tracking namespace is wide and works.
++	alloc_refspec '+refs/*:refs/remotes/origin/*' || return 0
++	alloc_clear_leg 'a refs/* remote-tracking refspec is clear' "$blind_root/unit" DECISIONS.md \
++		D D-0002 - \
++		'wide, and it lands where the union reads: the source test accepts refs/* as well as refs/heads/*'
++	# What the shape actually looks like in the wild: the healthy wildcard with a PR-heads line ADDED.
++	# Measured in that clone, `git fetch --prune origin` moves `issue-sib -> origin/issue-sib`, so ANY one
++	# qualifying line is enough. Requiring every line to qualify would call this blind, and a marker that
++	# cries wolf on the configuration that works is a marker that gets ignored.
++	alloc_refspec '+refs/heads/*:refs/remotes/origin/*' \
++		'+refs/pull/*/head:refs/remotes/origin/pr/*' || return 0
++	alloc_clear_leg 'a healthy line plus a PR-heads line is clear' "$blind_root/unit" DECISIONS.md \
++		D D-0002 - \
++		'one qualifying line fetches every branch, which is how this shape really arrives'
++	alloc_verdict_control 'a healthy line plus a PR-heads line is clear' \
++		"$alloc_work/ctrl-all-lines-must-qualify" 's|covered=1|covered=|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 loud \
++		'a rule that needs every line to qualify reads this working clone blind'
++	# The activation inside `factory.sh` makes the same verdict on the same refspec. It is pinned against
++	# this one by `refsh_leg_refspec_agrees`, in the activation's own section, because the two are
++	# deliberately separate copies: the suite runs the allocator out of planted copies of its file, and a
++	# shared sourced helper would be missing from every one of them.
++	#
++	# The restore goes through the helper rather than a bare `git config`: the key is multi-valued by the
++	# leg above, and `git config remote.origin.fetch <one value>` refuses to overwrite a multi-valued key
++	# (exit 2) -- measured, and it took the four clock legs after this line with it in silence, because
++	# every fixture write in this section is allowed to `|| return 0`.
++	alloc_refspec '+refs/heads/*:refs/remotes/origin/*' || return 0
+ 
+ 	# The clock: nothing wrong with the clone, the refs are just old. This is the shape #303 was -- a
+ 	# sibling wrote and pushed an entry in a window nobody in this tree had looked at since.

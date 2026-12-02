@@ -1,0 +1,2335 @@
+diff --git a/.opencode/skills/factory/SKILL.md b/.opencode/skills/factory/SKILL.md
+index 0fbaa6c..4f34c84 100644
+--- a/.opencode/skills/factory/SKILL.md
++++ b/.opencode/skills/factory/SKILL.md
+@@ -229,15 +229,45 @@ Some decisions are not yours. They are exactly these:
+   `ctx_search`/`DECISIONS.md` before assuming a choice is open;
+ - publishing a release, deleting data, or touching another repository.
+ 
+-Then **escalate and stop this unit**:
++Then **escalate and stop this unit**, in this order. The order is the mechanism, not ceremony: the
++record must be committed before the write that can be refused, and the write must be read back before
++anything is allowed to claim it happened (#1180).
+ 
+ ```bash
++# 1. the comment, and the entry with `Chose: escalated` and `Awaiting:` naming the decision, committed.
++#    An escalated entry carries `Checkpoint: n/a` -- it decided nothing -- so there is no checkpoint
++#    commit to take first.
+ gh issue comment "$ISSUE" --body "…what is ambiguous, what each option costs, what you would
+ recommend, and the exact command to proceed…"
+-gh issue edit "$ISSUE" --add-label needs-human
++# write the entry into the log the ticket belongs to, then:
++git add "$LOG"          # DECISIONS.md, or factory/DECISIONS.md for harness work
++git commit -m "docs(decisions): escalate D-NNNN (awaiting a human)" -m "Decision: D-NNNN"
++
++# 2. the marker, whose name comes out of its one home.
++gh issue edit "$ISSUE" --add-label "$(factory/escalation-label.sh)"
++
++# 3. the read-back, in the same breath as the claim. Same read on a pull request:
++#    `gh pr view "$PR" --json labels`.
++gh issue view "$ISSUE" --json labels -q '[.labels[].name] | join(",")'
+ ```
+ 
+-and write the same into `DECISIONS.md` with `Chose: escalated` and `Awaiting:` naming the decision.
++Step 3 decides what you may say. If the name is not in that output the marker is not on the artifact,
++so say that on the issue, say it again in `NEXT:`, and stop. `gh` fails the write and exits 1 when the
++name is not one the repository has -- measured 12 Nov on this box's gh 2.46.0:
++`gh issue edit 311 --add-label zzprobe-does-not-exist` printed `'zzprobe-does-not-exist' not found` and
++`failed to update 1 issue` for exit 1, and `gh issue view 311 --json labels` read back
++`bug,area:ops,blocked`, unchanged -- and #311 has not yet said what the name *is*, so a refusal is a
++result you report and not a step to retry harder. Doing the label last is what makes that refusal cost
++one sentence instead of the record: under `set -e` a middle-of-the-step refusal used to kill the
++escalation with the comment written, the label absent, and `Awaiting:` never committed, which is
++indistinguishable from a unit that quietly gave up (#311, #315).
++
++Never invent a label name. Not by typing one from memory, not by substituting the nearest label that
++exists, not with `gh label create`, and not by skipping the marker on the grounds that the comment is
++enough. The name is `factory/escalation-label.sh`'s to print and #311's to settle; a reported refusal is
++the honest end state of a step whose name is still owed, while an invented label is a marker that reads
++as settled. Nothing outside that script's output may reach `--add-label`.
++
+ Do not pick a side and do not open a pull request for half of it. An escalated unit is an honest
+ end of a tick, not a failed one.
+ 
+@@ -411,7 +441,11 @@ outcome this system produces: it is indistinguishable from a machine that is wor
+ 
+ ## What is never in a tick
+ 
+-- A new third-party dependency, ever, without a `needs-human` comment first (#856).
++- A new third-party dependency, ever, without escalating first (#856) -- the entry, the comment, the
++  label, and the read-back that says the label landed.
++- A label name of your own choosing. `--add-label` takes only what `factory/escalation-label.sh`
++  prints, and `gh label create` is not a tick's move: what the escalation marker is called is #311's
++  open question, and a label you invented reads as a decision somebody made (#315).
+ - `git checkout <file>` / `git restore` to undo a probe -- it reverts to HEAD and takes the whole
+   uncommitted change with it. Keep a `/tmp` backup and restore with `cp`, taken **after** the fix.
+ - Committing `plock`. `git ls-files | grep -x plock` must print nothing before any `git add -A`.
+diff --git a/AGENTS.md b/AGENTS.md
+index b02752d..f71ca35 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -34,9 +34,11 @@ rule that exists because of a measured failure, and the measurement is cited.
+   option is a description of what happened.
+ - Roll back with `git revert`, never a rewrite: force-pushing an in-flight branch is forbidden here.
+ - Four classes of decision are not an agent's to make — a third-party dependency, security or
+-  tamper-resistance semantics, publishing, deleting data. Comment on the issue, label it
+-  `needs-human`, write the entry with `Chose: escalated` and `Awaiting:` naming what is owed, and
+-  stop. Adding a `require` line to `go.mod` needs the user, not a justification in a PR body.
++  tamper-resistance semantics, publishing, deleting data. Comment on the issue, label it with the
++  escalation label (`factory/escalation-label.sh` prints it; `factory/common.sh` is the
++  only place that name is written), write the entry with `Chose: escalated` and `Awaiting:`
++  naming what is owed, and stop. Adding a `require` line to `go.mod` needs the user, not a
++  justification in a PR body.
+ 
+ ## Worktrees
+ 
+diff --git a/DECISIONS.md b/DECISIONS.md
+index a146f5f..5bcf15e 100644
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -3442,3 +3442,247 @@ Three consequences, all deliberate, and the third is no longer a prediction:
+   locators and the 6-of-77 failing set were all measured *after* the edit, and they say what they say. The
+   reason this is a bullet rather than an edit is #1180 -- a silently corrected record is indistinguishable
+   from one that was always right.
++- Correction (`D-0062`, 11 Nov -- second correction, after the one above): the clause "what changed is that
++  only a change to the attacked behaviour can now do it, not a reformat" is false as written, and what
++  falsifies it is a rename of a local. Three probes at `14f1826`, each counting the anchor string in
++  `testing/capture/pages.py` and then run end to end against a copy of the tree (`/tmp/opencode/p305/box1`
++  and `box2`, never the gated tree -- #1807), row 2 selected. Growing the `cdp.refusal_note(…)` call until
++  it rewraps: **1** match, `py_compile` clean, the row prints `CAUGHT`, exit 0. Adding a keyword argument to
++  `cdp.keep_refused(…)` -- signature and call site, so `pages.py --self-test` still answers "77 refusal
++  rules hold" and nothing but the locator notices: **0** matches, the row answers `INVALID … 0 anchor
++  matches` and exits 1; that is the case `What lost:` names. Renaming the local, `note` to `note_text` --
++  an edit with no behaviour in it at all, `py_compile` clean, every rule still holding: **0** matches, the
++  same INVALID line, the same exit 1. A rename is neither a
++  reformat nor a change to the attacked behaviour, so the third probe refutes the quoted clause instead of
++  confirming it. What the hoist bought is immunity from a **rewrap** -- from the operand rewrapping, which
++  is what #296 actually did -- and the anchor is still this call's own text, so any edit to that one line,
++  including the identifier inside it, retires the row. The rename is the likelier of the two that remain,
++  because renaming a local is what every style pass does, and it is the one this entry never names. What
++  keeps the gap loud rather than dangerous is already in the entry: the `if hits != 1:` arm counts a 0-match
++  anchor as INVALID and the suite exits 1, so the cost of the overstatement is a spurious red gate and a
++  confused reader, not a retired attack -- more than the mutation battery's silent NOT APPLIED can claim
++  (#1048). #305 files it, and counted these three before this round re-counted them and ran the middle and
++  third end to end. Corrected as a bullet, not by editing the sentence (#1180). `testing/capture/pages.py`'s
++  site comment now names the boundary the sentence skipped, in the same five lines it had, so that both
++  locators the correction above cites -- `main()` at 897-1076 and the guard at
++  `scripts/attack-capture-self-test.py:573` -- still read true at this head. One measure in that
++  correction is itself a line short, found by re-running the `grep -n 'if hits != 1:'` it prescribes in
++  order to check this claim: the arm is **573-577**, not 573-576, because the four statements it
++  enumerates -- `counts["invalid"] += 1`, the `problems.append`, the `INVALID` print, the `continue` --
++  end on the `continue`, which is line 577; 576 is the print. The start is where it says and the guard is
++  where it says, so nothing about that correction's argument moves, and #305's own body repeats the short
++  range. It is recorded here rather than written into the merged bullet above (#1180), and the bullet
++  above is otherwise left exactly as it was.
++
++## D-0063 · The sentence #305 files has a twin one file away: row 2's own comment also promises a statement cannot move on an added field, and this branch corrects that one too
++
++- Question: `D-0062` and `testing/capture/pages.py` both claimed the re-pointed anchor can only be retired
++  by a change to the attacked behaviour; #305 measures that false and files a fix in two named places.
++  `scripts/attack-capture-self-test.py`'s comment above row 2 makes the same promise in its own words -- "a
++  statement's text does not move when a field is added or a literal realigns, an aligned continuation
++  line's does" -- and the ticket does not name it. Does this branch leave that sentence for another unit,
++  or correct it here?
++- Options: leave it and file the third site as its own issue | name the boundary here too, in this branch, in its own checkpointed commit separate from the ticket's deliverable | delete the durability claim from the comment and keep only the retirement story
++- Chose: name the boundary here too, in this branch, in its own checkpointed commit separate from the ticket's deliverable
++- Why: option one is what #305 itself is evidence against -- it exists because the site sentence was left
++  alone in the round that could have fixed it -- and a queue item filed against a comment one file away
++  from the comment this branch is already rewriting costs a whole tick to say what one clause says now.
++  It would also leave the two comments in contradiction: the commit before this one makes `pages.py` say a
++  rewrap is all the hoist buys off, while row 2 still promises a statement cannot move on an added field.
++  One anchor, two comments, and the more generous of the two wins for whoever reads the row first -- and the
++  row is what a future editor meets, because the row is the thing that goes red. Option three deletes the
++  only reason the row is a statement rather than the wrapped call (`35f2a41` for W214), which is the reason
++  the last round did not re-point it back onto `pages.py`. The tie-break order's fourth rung (fewest files)
++  points at option one and is overridden the way `D-0062` overrode it for the same kind of reason: a
++  witness's own documentation is part of the witness, and #1048 is a standing rule about anchors, not a
++  preference. The sentence was measured before it was argued: at `14f1826` in `/tmp/opencode/p305/box2`,
++  widening `cdp.keep_refused`'s signature to `stamp=None` and passing `stamp=mode` at the site leaves
++  `py_compile` clean and `pages.py --self-test` still answering "77 refusal rules hold", while row 2 answers
++  `INVALID … 0 anchor matches` and exits 1. A field was added, the statement moved, and the comment says it
++  does not. Not an escalation: no dependency, nothing about what the daemon runs as, no safety or
++  tamper-resistance property changed, nothing published, nothing deleted -- a comment inside a gate that a
++  pull request carries is inside #1823's authority.
++- What lost: the branch carries a file #305 does not name, so a reader of the ticket finds three changes
++  where two were asked for; that is why this is its own commit and not part of the one before it -- `git
++  revert` of this commit takes row 2's comment back and leaves the ticket's deliverable standing; the code
++  half applies clean, the log half conflicts and is resolved by hand (`D-0064`). The comment block stays
++  seven lines as it was, so the locator the correction above cites, `if hits != 1:` at
++  `scripts/attack-capture-self-test.py:573`, still reads true at this head; an eighth line would have moved
++  it. And the comment no longer spells out the cross-file coupling in so many words -- it used to end
++  "`pages.py` keeps the note on its own statement to keep that true", and width bought the boundary clause
++  instead. The coupling survives as what each side now says about the other: this row says a rename of
++  `note` retires it, and `pages.py`'s site comment says the attack suite is why the note is hoisted at all.
++- Checkpoint: cb72929
++- Effect: `scripts/attack-capture-self-test.py` lines 175-177 -- row 2's comment, three lines rewritten as
++  three, the row's `old` and `new` untouched. Read back after the edit: the file is 686 lines as it was,
++  `ast.parse` clean, `grep -n 'if hits != 1:'` still answers 573, and the anchor string still occurs exactly
++  once in `pages.py`. `python3 testing/capture/pages.py --self-test` -> `capture self-test: 77 refusal rules
++  hold`, exit 0; `python3 scripts/attack-capture-self-test.py` -> `TOTAL 41 attacks: 26 caught, 6 honest
++  edits still green, 9 holes, 0 invalid, 0 unexpected` and `VERDICT: 41 attacks, 0 problem(s), 5 hole
++  class(es), 9 hole row(s)`, exit 0 -- the same tally `D-0062` recorded, so the edit moved no row's verdict.
++  `make verify` for the delivered head is quoted in the pull-request body, not here (#1180).
++
++## D-0064 · The review on #306 found the short range still standing 39 lines under the bullet that fixes it: repair the three sentences, or log a fourth beside them
++
++- Question: the review at `2026-11-11T20:40:00Z`, forty-five minutes after `a911d24`, reads only prose
++  this branch adds and finds three sentences that are not true. `D-0063`'s `What lost:` gives the guard as
++  `scripts/attack-capture-self-test.py:573-576`, 39 lines below the bullet that says the arm is 573-577
++  and that 573-576 is a line short -- one file, one entry, two statements about one locator that cannot
++  both hold. `D-0062`'s second correction points at "the bolded clause", and the only bold in that bullet
++  is `**1**`, `**0**`, `**rewrap**`, `**573-577**`. And `D-0063`'s separability claim -- "`git revert` of
++  this commit takes row 2's comment back and leaves the ticket's deliverable standing", which this pull
++  request's body repeats as a revert that stands on its own -- holds for the code and not for the log,
++  because the `DECISIONS.md` half of that revert conflicts. None of the three is merged, so #1180 shelters
++  none of them. Repair the sentences, or leave them standing and add a dated correction the way this
++  branch treated the merged copies?
++- Options: repair all three in place, inside the number of lines each already occupies, with this entry as the record | leave all three exactly as they are and add a third dated correction bullet to `D-0062` | repair only the blocking range and file the two non-blocking sentences as their own issue
++- Chose: repair all three in place, inside the number of lines each already occupies, with this entry as the record
++- Why: #1180 protects a merged sentence from being silently re-set, and nothing here is merged: `git
++  blame` gives 3456 to `5504d79` and 3505-3514 to `0e0c4b3`, both written on this branch, and the branch's
++  diff against `origin/main` deleted no line of the log before this commit (79/0, so every line of main's
++  copy still stands). Option two would ship the very state `D-0063` was written to avoid -- "One anchor,
++  two comments, and the more generous of the two wins for whoever reads the row first" -- with the two
++  copies 39 lines apart inside a single entry, and the deliverable of this pull request is the accuracy of
++  three locator sentences, so a fourth sentence that explains a false one while leaving it printed is the
++  defect with a note attached to it. Option three splits one push into three and spends a whole tick on
++  two clauses one paragraph answers. Tie-break four (fewest files) is answered by one file, and tie-break
++  five holds: `git revert` of this commit takes all three back, and because it touches no code there is
++  nothing for it to conflict with -- the opposite of the revert option two's record would have had to
++  describe. Line numbers are part of the deliverable here, not decoration: both edited blocks keep the
++  lines they had, so 3515-3523 are byte-identical and the review's citations at 3456, 3470 and 3507 still
++  name the sentences they were taken from. The one the fix is about moved a line down inside its own
++  re-flowed block -- the locator the review read at 3509 prints on 3510 now, paid for by the revert clause
++  the same edit adds. The count holds; that one pointer inside it moved.
++- What lost: one clause is deleted to pay for the revert sentence: `D-0063` no longer says "and this entry
++  would have had to correct that as well", so a reader of the delivered log learns the seven-line count
++  mattered but not what else an eighth line would have cost -- that survives only in the `a911d24` copy of
++  the block. The other copies of the two wrong sentences are still wrong and unreachable: `5504d79`'s and
++  `0e0c4b3`'s commit messages and #305's body (line 20 of `gh issue view 305 --json body`) all carry the
++  short range. And the clause the old pointer named is plain type in both copies -- `D-0062` as merged
++  takes bold seven times, never around that clause -- so #1180 is why the pointer moved rather than the
++  clause being emboldened; `a911d24` already owns that record and this entry adds nothing to it. #305's
++  body was left alone deliberately -- it is another unit's artifact and the ticket is the filed
++  measurement, not this branch's to restate. And nothing pins a locator: a fifth move of `if hits != 1:`
++  stales all four sentences at once and `scripts/check-decisions.py` reads fields, never line numbers, so
++  no gate would notice. A notice, not a lock, which is the same limit `D-0062`'s correction conceded.
++- Checkpoint: 34e7a8f
++- Effect: `DECISIONS.md`, three edits and this entry, no code. At 3456, `bolded` becomes `quoted` -- 106
++  characters before and after, so that block did not re-wrap and the sentence the review quotes is still
++  on 3456. `D-0063`'s `What lost:` was re-flowed inside its own ten lines (3505-3514): the locator is now
++  the bare `scripts/attack-capture-self-test.py:573`, the form the correction above uses, because the
++  sentence's own argument needs only the arm's first line, and the revert sentence now says which half
++  applies clean and which needs the boundary resolved by hand. Read back after the edit rather than
++  asserted: `diff` of the file against `34e7a8f`'s copy is three hunks -- one at 3456, one inside
++  3505-3514, and this entry at the end -- so 3515-3523 did not move and the file is 3523 lines plus this
++  entry; every line the commit deletes is absent from `git show origin/main:DECISIONS.md` (checked line by
++  line against the read-back, #1180), and no line this entry wraps exceeds 107 columns -- the three it
++  does not are its own heading and the `Options:` and `Chose:` fields, which the log writes on one line
++  each. The revert claim the new clause makes was measured before it was written, in a clone of the branch
++  at `/tmp/opencode/p306/box1` and never in the gated tree (#1807): at `a911d24`, `git revert --no-commit
++  0e0c4b3` answers `CONFLICT (content): Merge conflict in DECISIONS.md` at rc 1, `git status --short`
++  names `UU DECISIONS.md` beside `M  scripts/attack-capture-self-test.py`, and the suite after that
++  partial revert is byte-identical to `origin/main`'s copy (`diff` empty, md5
++  `f033eb57e104598c79022479d0019e98`) with `if hits != 1:` still at 573 -- the code half does come back on
++  its own and the record half does not. The id was allocated twice before it was written and answered
++  `D-0064` both times, once before the checkpoint and once at it; the same command answers `D-0065` from
++  the moment this heading exists in the working tree, because the allocator's union read counts the
++  checkout -- the second answer is this entry, not a sibling. That was checked, not assumed: a `git grep`
++  for a `## D-0064 ` heading across all 64 refs in `refs/heads` and `refs/remotes` prints nothing and
++  exits 1 at `34e7a8f`, this draft being the only text anywhere carrying the heading (#303: the read is
++  the only lock there is). `python3 scripts/check-decisions.py` for the delivered head is quoted in the
++  pull-request body, not here (#1180).
++
++## D-0065 · A refusal whose report raises is caught by the handler written to catch the refusal: share the once-flag in `cdp`, keep it in each `main()`, or make the report unable to raise at all
++
++- Question: #304 measures the nested handlers of `lock.py` and `testlock.py` turning one refusal into
++  two -- `REFUSED.txt` with two `refusals (1):` blocks, the second one quoting `OSError: [Errno 9] Bad
++  file descriptor` where the page's own sentence belongs -- and names two fix shapes: "a boolean set
++  after the first call, so the outer one knows it has already refused this run's page", or a guard
++  object in `cdp`. The measured matrix is wider than the ticket: the report can die after the note
++  (two blocks) or before it (`rc 1`, no `REFUSED.txt`, no drawer at all), and a third shape -- defang
++  the prints, so nothing raises -- removes the second refusal by removing the raise. Where does "once"
++  get decided, and what does the operator read when the report dies?
++- Options: a `SingleRefusal` in `cdp` holding the flag, both drivers constructing one and calling
++  `.refuse()` from every arm, with the retry's sentence read off the disk | a `disposed = False` local
++  in each driver's `main()`, checked by that driver's own outer handler | wrap `report_refusal` and the
++  pointer sentence so a dead stderr cannot raise, leaving both nested handlers exactly as they are
++- Chose: a `SingleRefusal` in `cdp` holding the flag, both drivers constructing one and calling
++  `.refuse()` from every arm, with the retry's sentence read off the disk
++- Why: the second option is the ticket's literal shape and it does stop the symptom, but the rule it
++  encodes is one rule about two files that have already drifted once: #296 moved the note's text into
++  `cdp.refusal_note` for exactly this reason and its `What lost:` recorded that both drivers were still
++  discarding what #220 had made the wrong verb, and `refusal_reason` in this same commit is the third
++  sentence-shaped rule the two of them were spelling out by hand (six call sites, three of them a
++  private `str(exc) if isinstance(exc, SystemExit)`). "Once" lives beside the note text or the two
++  drivers can mean two things by it. The third option does not subsume the chosen one: the second
++  refusal needs no `print` to originate, because `keep_refused` moves bytes with `os.replace` and
++  `refused_dir` creates a directory, and an `OSError` from either lands in the same outer arm -- so
++  defanging the two prints makes one measured repro unable to recur while the class stands, and it
++  takes the operator's remaining sentences silently instead of reporting that a sentence died. The
++  invariant belongs where the disposal is entered. Two sub-judgements inside the choice, both measured
++  before they were written: the flag is set BEFORE the call, because a disposal that died has already
++  written the note and moved the stage and it is the retry that must be refused; and the retry's
++  sentence asks the filesystem, because the first version of `refuse()` printed "that file holds the
++  one note this run wrote" unconditionally and the `headline` cell is a run with that flag true and no
++  `REFUSED.txt` anywhere -- the flag true and the sentence false is #304's invention pointing the other
++  way. Tie-break one (reversibility) holds with nothing to unwind: one `git revert` takes the rule, the
++  guard, both driver arms and the four attack rows back together, `runs/` is gitignored, and no manifest
++  or committed frame is touched by any of it.
++- What lost: the `fixture` arm still escapes as a traceback. It has one handler, so there is no second
++  disposal to suppress and a dying report has nothing left to be caught by -- measured on the same
++  matrix as `rc=RAISED OSError: [Errno 9] Bad file descriptor`, one block, `--out` intact. That is the
++  whole benefit of option three and it is forfeited here and written up as `docs/issues-from-d-0065.md`
++  with the four-cell matrix, because deciding
++  what every diagnostic in this package does when stderr has gone is a wider question than one
++  disposal. The operator also now reads a second failure they may take for the bug ("the report about
++  it raised (OSError: ...)"); `why` is interpolated so the line names what died, but a run whose pointer
++  sentence died prints a refusal of the report, and #304's symptom was a note doing exactly that. The
++   `headline` cell arms its sink on `report_refusal`'s headline (`s.startswith("REFUSED:")`) while the
++   `note` cell arms on a fact about the disk, so rewording that headline disarms the `headline`
++   injection -- and it surfaces as that cell's own "the injection did not fire" problem rather than as a
++   quiet pass, because the cell asserts the injection fired before it asserts anything else. Two shared
++   integers move: `EXPECTED_RULES` 77 to 78 and `EXPECTED_ROWS` 41 to 47, so any sibling branch adding a
++   rule or a row conflicts on those lines (#303's shared-line collision), and the five new rows are
++   anchored on statements (`self.disposed = True`, `if op.isfile(note):`, `if cap is None else`, and the
++   outer `disposal.refuse(...)` call in each driver) so a rewrap or a rename retires one loudly as
++   INVALID with exit 1 (#1048) instead of quietly. One more rule also joins the floor #297 names:
++   emptying this rule's body to `return` keeps the count at 78 and the transcript green, measured, which
++   is why the HOLE class now carries four rows rather than three. One of the ticket's own claims lost
++   outright, and the third cell is what found it: #304 names the repro as "a failure inside
++   `refused_frame` *after* the note write -- a `Capture` call that raises once", and measured 11 Nov that
++   route cannot re-refuse anything, because `capture_refused` catches, prints `no frame of the refused
++   page: ...` and returns None -- `keeps 1`, one block, no second write. The double write needs a raise
++   from a step nothing wraps, and the summary `print` after the note is one; that is what the sink
++   injects. Keeping the cell anyway paid for itself: the empty drawer it leaves was explained by a
++   sentence naming the fixture, printed over a browser that had just answered a page, and `cap is None`
++   is now what chooses between the two reasons (the fixture-arm wording stays byte for byte, so the
++   existing rule at `pages.py:2130` still passes).
++- Checkpoint: 083ef53
++- Effect: six files, no Go, no template, no committed frame. `cdp.py` gains `refusal_reason` and
++  `class SingleRefusal` between `refuse_single_shot` and `fixture`, plus the paragraph at the end of
++  `refuse_single_shot`'s docstring that says the never-raise rule is a wish about a `print`. `lock.py`
++  and `testlock.py`: the inner two arms collapse into one `except (Exception, SystemExit)` calling
++  `disposal.refuse(cap, cdp.refusal_reason(exc))`, and the outer arm the same with `None`. `pages.py`:
++  `_StderrThatDiesOnce`, `_FakeSession(die_once=...)`, `_run_single_shot(dies_at=...)`, the rule with
++  its three cells, `EXPECTED_RULES = 78`. `attack-capture-self-test.py`: five CAUGHT rows, one HOLE row,
++  `EXPECTED_ROWS = 47`, and the paragraph that told its readers the two drivers were unattackable.
++  `cdp.py` also loses a false sentence: what an empty refused drawer blames on the fixture is now chosen
++  by `cap is None`, because `capture_refused` can leave a drawer empty with the browser up. Read back
++  after the edits instead
++  of asserted: `python3 testing/capture/pages.py --self-test` prints `capture self-test: 78 refusal
++  rules hold`, exit 0; `python3 scripts/attack-capture-self-test.py` exits 0 on
++  `TOTAL  47 attacks: 31 caught, 6 honest edits still green, 10 holes, 0 invalid, 0 unexpected`, so none
++  of the five new anchors matched zero times; `make verify` prints `verify:
++  OK` with this entry in the tree, and its log is quoted in the pull-request body rather than here
++  (#1180). Attribution was measured row by row in a clone under `/tmp/opencode`, never in the gated
++  tree (#1807): each of the five CAUGHT rows prints `capture self-test: 1 of 78 rules failed`, and over
++  all five runs 44 problem lines were printed with **0 outside this rule** -- every one carries the
++  `report-dies` prefix, so no sibling is implicated. Per cell the damage splits 32 `note`, 10
++  `headline`, 2 `shot`, and the two cdp branches are each visible from one cell only: forcing the
++  note-claim (`if op.isfile(note):` to `if True:`) reddens `headline` alone, forcing the drawer reason
++  (`if cap is None else` to `if True else`) reddens `shot` alone, which is the whole reason this is three
++  cells and not one. The
++  allocator answered `D-0065` twice, once before the checkpoint and once at it; a `git grep` for a
++  `## D-0065 ` heading across every ref under `refs/heads` and `refs/remotes` prints nothing and exits 1
++  at `083ef53`, this draft being the only text anywhere carrying the heading (#303: the read is the only
++  lock there is).
+diff --git a/docs/factory.md b/docs/factory.md
+index 79fab6a..70d801c 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -422,7 +422,34 @@ Two things travel with the column. It is quoted material, not instructions: it a
+ instructions, so the instruction says so around it and names the authorities a reviewer cannot grant.
+ And an empty column on a review the classifier read as non-empty is a transport failure, not an empty
+ review -- the tick is told to read the body itself, and told that if it is not there it stops with
+-`needs-human` rather than writing the fix it guessed.
++the escalation label (`factory/escalation-label.sh` prints it) rather than writing the fix it guessed.
++
++### What an escalation leaves on the artifact, and what it does not
++
++Four classes of decision are not a unit's to make -- a third-party dependency, security or
++tamper-resistance semantics, publishing, deleting data -- and a unit that meets one stops. What it
++leaves behind is three things in a fixed order, and the order is the mechanism: the comment naming what
++is ambiguous; the entry with `Chose: escalated` and `Awaiting:` **committed** into the decision log; and
++only then the marker, applied with the name read out of `factory/common.sh` through
++`factory/escalation-label.sh`, then read back from GitHub in the same breath as anyone claims it
++landed.
++
++The order is what lets the marker be wrong. It is wrong today: #311 asks whether to create the name the
++instruction used to carry, or point the instruction at a label this repository actually has -- it has
++eighteen, and that is not one of them -- so until a person answers, the write is refused. Measured 12 Nov
++on gh 2.46.0, a probe of exactly that shape -- `gh issue edit 311 --add-label zzprobe-does-not-exist` --
++printed `'zzprobe-does-not-exist' not found` and `failed to update 1 issue` for exit 1, and the labels
++read back unchanged. With the record committed first, a refusal like that costs one sentence in
++`NEXT:`. With the label in the middle of the step, under `set -e`, it cost the record: the comment
++written, the marker absent, `Awaiting:` never committed, and an escalation that reads exactly like a unit
++that quietly gave up (#311, #315).
++
++What a reader may conclude from the marker is that a named human owes a decision on that artifact. What
++no reader may conclude from it is that the unit is parked or released. `factory/triage.sh` reads no
++label at all -- measured 12 Nov, `grep -c label factory/triage.sh` answers 0 -- so the classifier's two
++issue classes stay `unclaimed` and `delivered`, and the marker is a signal for a person and nothing
++else. Changing that later means moving the queue's decisions into configuration no gate reads, which is
++why a leg in `factory/selftest.sh` refuses the word appearing anywhere in the classifier.
+ 
+ ## Installing it
+ 
+diff --git a/docs/issues-from-d-0065.md b/docs/issues-from-d-0065.md
+new file mode 100644
+index 0000000..bfc2ab9
+--- /dev/null
++++ b/docs/issues-from-d-0065.md
+@@ -0,0 +1,56 @@
++# Issues owed by `D-0065` — exact `gh issue create` invocations
++
++`D-0065` made one refusal dispose of itself once, in `cdp.SingleRefusal`, and deliberately stopped
++there: the guard's job is the second disposal, and there is a second defect on the same path that it
++cannot reach. One issue, reproduced on this branch on 11 Nov by driving the two single-frame drivers'
++real `main()` in a copy of the tree with the browser faked and the operator's stderr refusing one write
++(never the gated tree — #1807).
++
++Nothing here is filed by this branch: filing is one command, run from the repository root.
++
++---
++
++## 1. A report that dies in the *fixture* arm escapes as a traceback, so the run's exit code is the laundered one and the operator reads nothing
++
++```
++gh issue create --label testing,ux --title \
++  'lock.py/testlock.py: a refusal whose report raises in the fixture arm ends in a traceback, not a refusal' \
++  --body-file /tmp/issue-report-dies-fixture.md
++```
++
++**Body.** `lock.py` and `testlock.py` catch their refusal twice. The inner arms run inside
++`with cdp.Capture(...)`; the outer arm catches a fixture that refused before a browser existed.
++`D-0065` added `cdp.SingleRefusal`, so a report that raises inside the first disposal can no longer be
++re-refused by the outer arm — but only when there *is* an outer arm still to catch it. In the fixture
++arm the disposal is the outer arm, so a `print` that dies has nothing left below it and escapes
++`main()` as a traceback. Measured 11 Nov on the branch's own tree, both arms, two death points each, one
++injection per run:
++
++| arm | what dies | `main()` returned | blocks in `REFUSED.txt` | what the operator read |
++|---|---|---|---|---|
++| page | stderr dies on `REFUSED:` | `1` | none | the guard's own sentence |
++| page | stderr dies after the note | `1` | 1 | the guard's own sentence |
++| fixture | stderr dies on `REFUSED:` | `raised OSError: [Errno 9] Bad file descriptor` | none | nothing at all |
++| fixture | stderr dies after the note | `raised OSError: [Errno 9] Bad file descriptor` | 1 | up to the stale-file line |
++
++`--out` was byte-identical afterwards in all four cells, so nothing is destroyed; the loss is the
++transcript and the type of the exit. `lock.py`'s own comment on the outer arm says it plainly — "a
++traceback is not an answer; a refusal is" — and an escaping `OSError` is precisely the case that comment
++was written for but does not cover. It also launders the exit code: the process still exits 1, because
++Python exits 1 on an uncaught exception, so a caller cannot tell "the page refused" from "the reporter
++died" by status, and `pages.py`'s rule for the same class (#149) calls that laundering out by name — an
++exit code is not evidence a driver finished deciding.
++
++What closes it is not `SingleRefusal` — the flag has nothing to suppress when there is one handler. It
++is deciding the package-wide rule the docstring already claims: `report_refusal` and `capture_refused`
++"report and never raise", which `capture_refused` honours (`except (Exception, SystemExit)` → prints
++`no frame of the refused page: …` → returns `None`) and the bare `print`s in `refuse_single_shot` do
++not. Either every operator-facing `print` in the disposal path goes through one helper that swallows a
++dead stream and says so on whatever is left, or the drivers wrap the disposal itself and turn a dying
++report into `return 1` plus the one sentence that survives. Both keep the note the run already wrote;
++neither is smaller than a decision, which is why `D-0065`'s `What lost:` forfeits it rather than
++shipping a fifth variant of the same `try`.
++
++Not accepted: catching `BaseException` around `main()` and printing a traceback more politely. The
++ticket is that a diagnostic died and the run said nothing about it; a nicer traceback still says
++nothing about it.
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 4b985f0..493e3b6 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -5693,3 +5693,470 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   what a `deny` refuses -- `gh issue create` is outside the deny table, and filing a finding that is
+   not this unit's to fix is the write `SKILL.md` itself prescribes for exactly this case ("File the
+   unfinished part as its own issue", *When the ticket is already satisfied by main*, step 4).
++
++## H-0139 · The escalation path's label step was executed for the first time, and the choice it reports is still a person's
++
++- Question: `AGENTS.md:38` and `.opencode/skills/factory/SKILL.md:225` tell a unit that reaches one of
++  the four reserved classes to comment on the issue and apply `needs-human`. This repository has no such
++  label — measured at this head: `gh label list --limit 200 --json name | jq length` is 18, and
++  `select(.name=="needs-human") | length` is 0. #311 offers two repairs and names both a person's call.
++  Two things had to be measured before any of it could be answered, because the ticket explicitly left
++  them open: what a tick that reaches the step actually hits, and whether either repair ends the ticket.
++  So does a unit create the label, rewrite the instruction, or stop?
++- Options: run #311's own `gh label create needs-human …` line and treat an additive reversible write as
++  harness plumbing a tick may do | rewrite the five governing mentions to a label that exists and update
++  the leg that pins the string | execute the documented step, record its refusal where a person will read
++  it, and leave the name to the person #311 names | ship nothing and hand #311 back as `unclaimed`
++- Chose: escalated
++- Why: the step first, since a prediction about a command is not its exit status. Run verbatim as
++  `SKILL.md:225` spells it, on this ticket, with the read-back in the same breath:
++
++  ```
++  $ gh issue edit 311 --add-label needs-human
++  failed to update https://github.com/vicowa-botworks/parental-lockout/issues/311: 'needs-human' not found
++  failed to update 1 issue                                            # exit 1
++  ```
++
++  `GH_DEBUG=api` over the same call says what GitHub was actually asked for: two `POST /graphql`, whose
++  operations are `query IssueByNumber` and `query RepositoryLabelList`, and no mutation at all —
++  `addLabels` 0, `updateIssue` 0, `createLabel` 0 in the transcript. The refusal is gh's, not GitHub's:
++  2.46.0 at `/usr/bin/gh` resolves every `--add-label` name against the repository's label list and
++  aborts before it requests a write. Blast radius read back after: #311 still `bug, area:ops`, the label
++  list still 18 names, no name matching `probe` (the first run used a 67-character name so that no
++  outcome could create anything). That answers #311's first question, and it is better news than the
++  shape the ticket guessed — a misnamed label cannot half-apply, because no write is ever attempted. Its
++  second question goes the other way: `SKILL.md:222-228` reaches the label step *before* the decision-log
++  entry, so a unit that reads exit 1 as fatal loses the `Awaiting:` record. But the mechanism the ticket
++  blames does not exist. `grep -rn -- --add-label .` over the whole repository returns exactly one line,
++  `SKILL.md:225`, prose; `factory/factory.sh:725` is prose inside the instruction string and
++  `factory/selftest.sh:6216` is a scan for the literal string, so nothing in `factory/` executes a label
++  call and no `set -e` is anywhere near it. The exit lands on a model, which can carry on — this entry is
++  that carry-on. The free repair is the reorder: commit the record, then apply the label, then read the
++  label back. It names no label and picks neither option, which is why it is a recommendation on #311
++  rather than an edit on this branch.
++
++  Then the tie-breaks, in order. 1 is silent — neither option touches `go.mod`. 4 prefers creating the
++  label: zero files, against five. 5 prefers editing the instruction: it is the only one `git revert`
++  reaches, because a label is repository configuration and its undo is `gh label delete`, which is a
++  delete. 6 was reached for and refuses to answer — the name appears in five governing places
++  (`AGENTS.md:38`, `SKILL.md:225`, `SKILL.md:402`, `docs/factory.md:394`, `factory/factory.sh:725`) and
++  one leg (`factory/selftest.sh:6216`, whose `*needs-human*) return 0 ;;` arm fails with the sentence at
++  `:6218`), so "what the surrounding code already does" and "what the surrounding code says" are the same
++  sentence in five files with no precedent either side.
++
++  What settled it is #311's own last paragraph: whoever filed it wrote that either repair is a person's
++  call. Read the right way round, that is the third reserved class — "anything a user has already decided
++  in this repository's history" — speaking about this choice, not leaving it open. Creating the label was
++  the option most tempting to argue into scope, and the argument is real: it is additive, it is not a
++  dependency, not a publish, not a delete, and #856's gate is about a `require` line. It was refused on
++  the filed instruction and on the undo, which is a delete this harness cannot make and a person can, in
++  one command either way.
++
++  What lost, as the cost of stopping rather than as a tidy ending:
++
++  - An escalation cannot park its own ticket, and this one is no exception: `grep -c labels
++    factory/triage.sh factory/factory.sh` answers `0` and `0`, and `triage.sh:62-64` lists every class
++    the classifier can emit — for `kind=issue`, only `unclaimed` and `delivered`. So no label of any
++    name changes what the supervisor dispatches, and the next pass spends another `FACTORY_TICK_TIMEOUT`
++    (2700 s, `factory/common.sh:151`) re-deriving this deadlock unless a pull request names the issue —
++    `CLAIM_RE` at `triage.sh:267` is the only park this harness has. That is why this escalation ships a
++    pull request carrying *only* this record: `SKILL.md:229` forbids a pull request for half a decision,
++    and a record of an escalation is not half a decision, it is the thing that makes the escalation
++    findable. #313 is filed for the missing class itself.
++  - #311's option 1 is sold on "a queryable queue slice", and the slice does not exist for the reason
++    above. What option 1 buys is human eyes, GitHub search, and `AGENTS.md` staying literally true. Price
++    it at that and nothing more.
++  - #311's option 2 is not the two-line edit it is called. Five governing mentions plus a leg and its
++    failure message, and one of the five (`factory/factory.sh:725`) tells a tick to label a *pull
++    request*, which on this account needs the issue verb: `D-0047` measured `gh pr edit 240
++    --remove-label blocked --remove-label question` dying on the retired `projectCards` field with the
++    read-back unchanged, while `gh issue edit 240 --remove-label …` exited 0 and read back `labels: []`
++    (`DECISIONS.md:2221-2231`). Neither option as written says which verb to name, and the sentence at
++    `:725` needs it whatever the label turns out to be called. Re-measured on this branch's own pull
++    request, and it is worse than a naming problem: `gh pr edit 314 --add-label needs-human` exits 1 with
++    `GraphQL: Projects (classic) is being deprecated … (repository.pullRequest.projectCards)` — the
++    retired field kills the call *before* gh resolves the label name, so the tick `:725` is talking to
++    gets a diagnostic that says nothing about labels at all. Its two routes are dead for two different
++    reasons: the pull-request verb never reaches the name, and the issue verb reaches the name and
++    refuses it. #314's `labels` read `[]` afterwards, so neither route wrote anything, and the
++    `review_unreadable` branch that ends "label it needs-human, and stop there" has no working spelling
++    today at any label name.
++  - One thing has already happened, differently from how #311 expects. The instruction has been followed
++    to a *substituted* label before: `D-0047`'s Effect (`DECISIONS.md:2112-2114`) records "the `blocked`
++    and `question` labels on #240", and #240 reads `labels=[]` right now. That loss is not this defect —
++    it is the line quoted above: a later unit removed both labels to test the body-write route and did
++    not restore them. So the escalation marker on the pull request that motivated the rule is gone, and
++    nothing was looking for it, which is the "owed thing nobody can see" #311 ends on, already realized.
++- Awaiting: a person, to run one of two commands and say which. Option 1 is #311's own line, verbatim:
++  `gh label create needs-human --color B60205 --description "A decision only a human may make:
++  dependency, security or tamper-resistance semantics, publishing, deleting data"`. Option 2 is a branch
++  renaming the five mentions and `factory/selftest.sh:6199-6220` to a label that exists — `blocked`,
++  whose own description ("the blocking artifact is named on the issue") an escalation comment does
++  satisfy, at the cost of one label carrying two meanings. Also owed, and independent of which is chosen:
++  whether the `SKILL.md:222-228` reorder (record first, label second, read back) and a workable verb at
++  `factory/factory.sh:725` — which needs more than a name, because as measured above neither verb reaches
++  a label on a pull request today — ship with the answer or as their own unit, and #313, which is the
++  queue half nobody has taken.
++- Checkpoint: bd2d9cd70508d5125a6b49bb7e3daffa751fd3c7
++- Effect: this entry and nothing else in the tree — `git diff --stat origin/main...HEAD` on the pull
++  request from this branch is one file. On the tracker: the executed step and its transcript on #311,
++  with both answers that ticket asked for and the two costs its options do not carry; `blocked` on #311
++  as a disclosed stand-in (`gh issue edit 311 --remove-label blocked` is the undo, and it is not option
++  2, because no mention of the instruction changes here); and #313, filed for the class that does not
++  exist, on the argument that a finding living only in a comment is invisible to every queue that reads
++  issues.
++
++## H-0140 · The escalation label was spelled in five files and pinned in a sixth, so the one name this repository does not have could only ever be wrong in some of them
++
++- Question: #315 wants the escalation step to commit its record, apply the marker, read the marker
++  back, and report the verdict — while #311, still parked, owns what the marker is *called*. Where does
++  the name have to live for both to be possible?
++- Options: keep the five mentions and re-edit each of them whenever #311 is answered | a
++  `FACTORY_ESCALATION_LABEL` in `factory/common.sh`, read through `factory/escalation-label.sh`, with
++  prose naming that source and legs censusing every live file | the same constant, and
++  `gh label create needs-human` as well, so the instruction is true the moment anyone reads it |
++  escalated: naming a label this repository does not have is #311's decision, so touch nothing here
++- Chose: a `FACTORY_ESCALATION_LABEL` in `factory/common.sh`, read through `factory/escalation-label.sh`,
++  with prose naming that source and legs censusing every live file
++- Why: the name stays exactly as wrong as it was, and that is the choice rather than an oversight.
++  Tie-break 3 decided it, because this is the step that runs when everything else has already
++  failed: the reader **refuses** rather than printing nothing — it exits 1 when the constant is empty,
++  and a control deletes the assignment to prove it still refuses with no definition behind it — so an
++  escalation cannot end with `--add-label` aimed at an empty name. Tie-break 6 was in force before any
++  reasoning here: every value in `common.sh` is an environment override with a default
++  (`FACTORY_ESCALATE_AFTER`, `FACTORY_BASE`, `FACTORY_MERGED_MARK`), and the house precedent for one
++  question, one script is `next-decision-id.sh`, which #253 added for exactly this reason — prose that
++  numbers by eye drifts, and so does prose that names by eye. The first option is the status quo, and
++  the status quo is what #315 measured: five files each asserting a name, a leg in a sixth pinning one
++  of them, and `gh label list --limit 200 --json name` answering **18** names on 12 Nov with none of
++  them the instructed one. `gh issue view 311 --json labels` reads `bug, area:ops, blocked` — the very
++  issue filed to settle the question carries a label the instruction never named, which is what an
++  uncontrolled name looks like once it has been acted on. The third option was refused because it
++  answers a parked question with a write to shared configuration: #311 says in its own text that "either
++  is a person's call", its record — PR #314, read back at 01:5xZ as `OPEN` / `REVIEW_REQUIRED` /
++  `BLOCKED`, one file, `factory/DECISIONS.md` — touches none of the seven files touched here, and
++  nothing refuses `gh label create` except this entry and the sentence the next commit puts in the skill.
++  The fourth was refused because #315's defects 1 and 2 are true under either name, and an escalation
++  that still cannot report its own marker is the failure #311 was filed to prevent: a comment, no label,
++  no record, and no way for a reader to tell an escalation from a give-up. What it cost, stated plainly:
++  a reader of `AGENTS.md` or the skill can no longer copy a runnable label command out of the file — it
++  has to run `factory/escalation-label.sh`, so a unit standing somewhere without `factory/` finds an
++  indirection where it used to find a word. No unit stands there today. The census reads a list of seven
++  files, and a list is a list that goes stale (the objection `check-shell.sh` records against its own
++  hand-written one): a new file that spells the name is invisible until someone adds it. It is a list
++  and not a `git ls-files` glob because the two decision logs spell the old name on purpose — an entry is
++  a record of what was believed when it was written, and editing history to match a renamed label turns
++  every citation in it into a lie. `escalation-label.sh` sources 2,849 lines of `common.sh` to print one
++  word, and sourcing runs three `git` subprocesses: **10 ms a call**, measured here as five calls in
++  0.050 s real, which is the price of not holding the value in a second file. An environment override is
++  the house pattern, so an operator or a unit file can set `FACTORY_ESCALATION_LABEL` and move the marker
++  off the name the prose describes without any file changing — no leg sees a machine's environment,
++  because this suite is offline bash and git by design. And no leg can assert the value is a label that
++  *exists* on GitHub for the same reason: `gh label list` is a network read. What stands in for that is
++  the read-back the next commit puts in the instruction, which is a runtime check rather than a suite
++  check, and it is what makes today's wrong name a *reported* refusal instead of a silent one.
++- Checkpoint: 4b6d5c2cd200190626cd5a0dba52b68702b6abde
++- Effect: `factory/common.sh` (the constant, with the comment that declares it the only place the name
++  is written and says what it is *not* — an input to the queue); `factory/escalation-label.sh` (new,
++  executable, the single read); `AGENTS.md`, `docs/factory.md`, `.opencode/skills/factory/SKILL.md`
++  twice, and `factory/factory.sh` (the five mentions now name the source instead of the word);
++  `factory/selftest.sh` (the `address_review` arm pins the variable where it pinned the word, plus three
++  legs — `esc_one_home`, `esc_reader_agrees`, `esc_not_a_park` — and four controls, planted as a sixth
++  mention in `AGENTS.md`, a reader stubbed to print its own literal, the definition deleted, and one
++  label test inside the classifier). Measured: `bash factory/selftest.sh` **519 passed, 0 failed**, and
++  the delta is exactly the three `claim_leg` calls added here — the controls add legs to nothing, they
++  only ever add failures. `gh pr view 314 --json files` was read before editing, so this branch touches
++  no file #314's record touches.
++
++## H-0141 · The escalation step applied a marker it was never told the name of, in the middle of the step, and never looked to see whether it landed
++
++- Question: what does the escalation step in `.opencode/skills/factory/SKILL.md` do now, given the name
++  has one home (`H-0140`) and the name itself is still owed by #311?
++- Options: comment, label, then the entry, as the step is written today | comment, then the entry
++  committed, then the marker read from its home, then a read of the labels back, with a refused marker
++  reported in `NEXT:` and no name permitted from anywhere but the reader | the same order, falling back
++  to `blocked` when the marker is refused so an escalation always leaves some label | the same order,
++  with the label write retried until it succeeds
++- Chose: comment, then the entry committed, then the marker read from its home, then a read of the
++  labels back, with a refused marker reported in `NEXT:` and no name permitted from anywhere but the
++  reader
++- Why: the order is the defect, not the wording. Every script in `factory/` runs under `set -e`, so the
++  step ends where a refusal lands, and #311's own body describes the result before it was observed:
++  "the comment exists, the label does not, and the decision entry with `Awaiting:` is never committed",
++  which reads exactly like a unit that gave up. It was then observed. A probe on 12 Nov with the `gh` a
++  tick actually uses (`/usr/bin/gh`, 2.46.0) —
++  `gh issue edit 311 --add-label zzprobe-does-not-exist` — printed
++  `failed to update https://github.com/…/issues/311: 'zzprobe-does-not-exist' not found` and
++  `failed to update 1 issue` for exit 1, and `gh issue view 311 --json labels` read back
++  `bug,area:ops,blocked` before and the same after: the write is refused and leaves nothing behind, so
++  the read is the only thing that can tell *refused* from *applied* (#1180). Before that write, the type
++  read #2027 demands: `gh pr view 311 --json headRefName` answers `Could not resolve to a PullRequest
++  with the number of 311`, which is what makes it an issue and the instruction's own target. The read
++  verb exists for both artifact types, measured: `gh pr view 314 --json labels` exits 0 with an empty
++  list, so the step names the issue form and the pull-request form rather than assuming one.
++  `blocked` as a fallback was refused because its own description — "Not actionable until the work it
++  depends on lands; the blocking artifact is named on the issue", quoted in #311 — does not describe an
++  escalation, so the fallback would pin a false marker on the artifact, and substituting a label that
++  happens to exist is the one move #315 asks to forbid. Retrying was refused because this refusal is
++  *correct* until #311 answers: a loop would be a machine asking GitHub for a decision nobody has made,
++  and #1180's rule is a read-back, not a repetition. What it cost, stated plainly: every escalation
++  between now and #311 ends with a reported refusal and no marker at all — a comment, a sentence in
++  `NEXT:`, and a person still owed the answer. That is the trade: no label is recoverable, a wrong label
++  reads as a decision somebody made. A second cost is that a leg over prose is a census of words and not
++  of behaviour — nothing here can prove a tick obeys, only that the instruction says what it has to, and
++  the anchors are phrases (`Never invent a label name`, `the order is the mechanism`,
++  `the unit is parked or released`) that break on a rewording, by design. `esc_step_ordered` slices the
++  step from `Then **escalate and stop this unit**` to the next heading, so rewording that sentence
++  empties the block and reddens the leg rather than letting it read a different paragraph; the order
++  plant anchors on a line starting `gh issue edit` and one starting `git commit`, and if those are ever
++  indented the plant says "nothing tests it" instead of passing quietly. The step does not restate the
++  type-read-before-write rule, because Step 1 already carries it and a second copy is precisely the
++  defect `H-0140` was written to remove. One more measurement belongs to this entry rather than the last
++  one, because it is what landing it found: `make verify` had printed `VERIFY_EXIT=0` with
++  `factory/escalation-label.sh` present but **untracked**, since `scripts/check-shell.sh` derives its
++  list from `git ls-files` — 28 scripts, mine not among them. After `git add` the same target linted 29
++  and returned two findings the gate had never seen (`SC1091`, `SC2016`). Both are now fixed the way
++  `factory.sh` already fixes them, and the order of work on this branch became stage first, then gate.
++- Checkpoint: 86e2580dd3fa13141d7d30a97ab4009ccf2b85ce
++- Effect: `.opencode/skills/factory/SKILL.md` (the escalation step is three numbered parts in one order —
++  comment, committed entry, marker, read-back — with what to report when the read-back disagrees, the
++  prohibition on inventing or creating a name, and a matching bullet in *What is never in a tick*);
++  `docs/factory.md` (a new subsection, "What an escalation leaves on the artifact, and what it does
++  not", carrying the order, the probe, and the limit that the marker neither parks nor releases a unit);
++  `factory/selftest.sh` (`esc_step_ordered` plus four plants — the order inverted, the read-back
++  deleted, the prohibition deleted, the read-back aimed at `title` instead of `labels` — and
++  `esc_guide_agrees` plus the two-copy control from #272's shape); `factory/escalation-label.sh` (the
++  two shellcheck findings fixed with the header and the `disable=SC1091` that `factory.sh` uses).
++  Measured, in the order measured: `bash factory/selftest.sh` **521 passed, 0 failed** against the 519
++  `H-0140` recorded, the delta the two new legs, every control printing its discrimination;
++  `scripts/check-shell.sh` clean over 29 scripts with the new file staged; `make verify` OK. None of the
++  four escalate-classes: no dependency, nothing published, nothing deleted, no merge, and no GitHub
++  write beyond the one read-only probe above, which the read-back showed had changed nothing.
++
++## H-0142 · The merge order is decided by the log gate rather than by preference, and the merge disproves the sentence that said these two branches shared no file
++
++- Question: `#316` reads `CONFLICTING` / `DIRTY` against `origin/main` `5be86e5`. Read back before
++  anything was touched, as two calls: `gh pr view 316 --json headRefName` answered `issue-315` (the
++  type read #2027 requires, because `--json number` answers the same for an issue), then
++  `reviewDecision` `REVIEW_REQUIRED`, `mergeable` `CONFLICTING`, `mergeStateStatus` `DIRTY`,
++  `headRefOid` `8f349cc`, base `main`, and `git status --porcelain` empty at that head. One file
++  conflicts: `git merge origin/main` answers `CONFLICT (content): Merge conflict in
++  factory/DECISIONS.md` and `git status --short` prints exactly one `UU` row. The two parents are
++  byte-identical through `factory/DECISIONS.md:5305` (`cmp` on the two `git show` blobs: first
++  difference byte 671091, line 5306) and each appends at 5306 -- main brings `H-0139` (PR #314, #311's
++  escalation record, 111 lines), this branch brings `H-0140` and `H-0141` (126 lines). No id is used
++  twice. So: which order do the two blocks go in, is anything owed by the yield rule, and does either
++  side's record stop being true once both are in one file?
++- Options: this branch's file (`git checkout --ours`), which deletes main's entry | main's file
++  (`--theirs`), which deletes this branch's two | both, this branch's block first (git's own hunk
++  order) | both, in id order, with neither entry renumbered and this entry carrying what the merge
++  disproves | both, in id order with this branch's ids renumbered, as the yield rule
++  does when an id is taken
++- Chose: both, in id order, with neither entry renumbered and this entry carrying what the merge
++  disproves
++- Why: `H-0139` lands at 5306, `H-0140` at 5418, `H-0141` at 5480, and this entry is the text below
++  them -- the two blocks end at 5543 lines. The order is measured, not chosen. Reproduce git's own
++  both-append order (common 1..5305, this
++  branch's 5306..5431, one blank, main's 5306..5416) and the shipped gate refuses it:
++  `python3 scripts/check-decisions.py --log <naive>` exits **1** with
++  `:5433: H-0139 is out of order (H-0141 came before it); the log is a history and a history that jumps
++  around cannot be bisected`. The id-ordered cut, same lines, exits **0** (that 5543-line file, before
++  this entry was appended: `181 entries across 2 log(s)`). That separates option three from option four
++  by a gate instead of by taste. The first two
++  options are refused by what a log row is for: `--ours` would delete `H-0139`'s `Checkpoint:
++  bd2d9cd` line, which is the address a person types into `git revert` to undo #314's record, and
++  `--theirs` would delete this branch's `H-0140`/`H-0141` for the same reason in the other direction.
++  Renumbering is refused by a read, not a judgement: `factory/next-decision-id.sh
++  factory/DECISIONS.md` answers `H-0142` **on the merged tree** -- the ceiling already counts both
++  sides, nothing collides, and the yield rule at `docs/factory.md:940-968` moves an id only when two
++  branches took the same one. The cut itself follows the shipped procedure at `docs/factory.md:961`
++  and `b4584bf`: line ranges out of `git show HEAD:` and `git show origin/main:`, never out of the
++  conflicted file. Proof it moved nothing: `git diff HEAD -- factory/DECISIONS.md` removes **0** lines
++  and `git diff origin/main -- factory/DECISIONS.md` removes **0** lines -- each side's text is in the
++  result byte for byte, with one blank line between the blocks.
++
++  What the merge disproves, corrected here rather than edited in place (#1180, and the `b4584bf`
++  pattern of repairing a record in the next entry instead of silently in the old one). `H-0140`'s
++  `Effect:` closes: "`gh pr view 314 --json files` was read before editing, so this branch touches no
++  file #314's record touches", and its `Why:` calls that record "one file, `factory/DECISIONS.md`".
++  Both halves are true and the conclusion drawn from them is not: this branch's own eighth file is
++  exactly that file (`git diff --name-only 65e980b 8f349cc` lists eight paths, `factory/DECISIONS.md`
++  among them), which is the whole reason `#316` was `CONFLICTING` at all. The overlap was checked
++  across the seven prose-and-code files and not across the log -- the one file every unit on this
++  repository appends to, and the only one where two units are *certain* to meet. Blast radius is the
++  sentence: no behaviour depended on it, and the procedure already covers the case, so this is not a
++  new rule -- it is that "no shared file" has to include the two logs or it says nothing. Same entry,
++  one more measured slip: `H-0140`'s `Why:` says "The census reads a list of seven files", and the
++  array at `factory/selftest.sh:6330-6332` holds **eight** paths (`common.sh`,
++  `escalation-label.sh`, `factory.sh`, `triage.sh`, `selftest.sh`, `AGENTS.md`, `docs/factory.md`,
++  `SKILL.md`); the leg's behaviour is right and its prose count is one short.
++
++  What main's record now points at that this branch moved -- stale by this merge, true when written,
++  stated because a reader will follow the line numbers. `H-0139` says "`grep -rn -- --add-label .` over
++  the whole repository returns exactly one line, `SKILL.md:225`, prose". That sentence never described
++  a grep result: on the merge base the grep answers 2 lines (`SKILL.md:225`, plus `DECISIONS.md:2228`),
++  on `origin/main`'s own tip it answers 6, four of them inside `H-0139`'s own block. On the merged tree
++  it answers 25, and the live instruction is `SKILL.md:235` -- `gh issue edit "$ISSUE" --add-label
++  "$(factory/escalation-label.sh)"`, because `H-0141` reordered the step. Its other citations:
++  `SKILL.md:402` is now blank (the never-invent-a-name rule sits at `:434`), `docs/factory.md:394` no
++  longer spells a name but names the reader, and two still land -- `factory/factory.sh:725` is still
++  the pull-request-side label sentence with `${FACTORY_ESCALATION_LABEL}` where the word was, and
++  `factory/selftest.sh:6216` is still the `case "$arm"` line, whose arm `H-0140` repinned from
++  `*needs-human*)` to `*FACTORY_ESCALATION_LABEL*)` at `:6217` and whose failure sentence moved to
++  `:6219-6221`. Nothing legs those numbers: the legs match text, not offsets, and `esc_one_home`'s
++  census deliberately excludes both decision logs -- which is what lets main's entry spell the old name
++  on 9 lines and the suite still pass.
++
++  What the two records now agree on, since that is the part a reader can act on: `H-0139` recommends the
++  reorder -- "The free repair is the reorder: commit the record, then apply the label, then read the
++  label back. It names no label and picks neither option, which is why it is a recommendation on #311
++  rather than an edit on this branch" -- and this branch ships exactly that reorder at
++  `SKILL.md:220-240` while still naming nothing, so the line of `H-0139`'s `Awaiting:` that asks whether
++  the reorder "ship[s] with the answer or as their own unit" is answered by this pull request, as its
++  own unit. What stays owed is untouched by the merge: the name itself (#311, and `common.sh` still
++  defaults to a name this repository does not have -- re-measured on this tree, `gh label list --limit
++  200 --json name -q length` answers 18 and the same list filtered to `needs-human` answers 0), and the
++  pull-request-side verb at `factory/factory.sh:725`, which `H-0139` measured dead on both routes and
++  this branch leaves dead: it changes the word to a variable, not the verb.
++
++  Tie-breaks, in order: 1 silent, neither side touches `go.mod`. 2 n/a -- nothing here decodes config. 3
++  prefers the reading that refuses: the gate refuses git's own order (measured above), so the
++  both-blocks answer is the only one that is not a deletion. 4 one file. 5 a merge commit reverts with
++  `git revert -m 1 <sha>` and no force-push, which is the only undo this repository permits. 6 is the
++  shipped procedure at `docs/factory.md:961` -- "The conflict is *in the log*, and the resolution keeps
++  both entries" -- followed verbatim rather than re-derived.
++- Checkpoint: 9049344bad8137427f184d6e85c097dcf1f82c3e
++- Effect: this entry and the id-ordered log, inside the merge commit. No executable file moved in the
++  merge: main's entire diff against the merge base is `factory/DECISIONS.md`, one file and +112 lines,
++  so there is no silently auto-merged code file of the kind `b4584bf` had to hunt for. Measured on the
++  merged tree before the commit: `python3 scripts/check-decisions.py` -> `182 entries across 2 log(s)`,
++  exit 0; `grep -c labels factory/triage.sh factory/factory.sh` still answers `0` and `0`, so
++  `H-0139`'s claim that no queue state reads labels survives the merge unchanged. The full
++  `make verify` line and exit status on the tree this commit leaves are quoted in the pull-request
++  body, because an `Effect:` written before the gate runs is a prophecy (#1180).
++
++## H-0144 · #307's log conflict keeps both blocks with nothing renumbered, and the merge moves twenty-five fresh citations off the lines they name
++
++- Question: `#307` reads `CONFLICTING` / `DIRTY` against `origin/main` `131b180`. Read back before
++  anything was touched, as two calls: `gh pr view 307 --json headRefName` answered `issue-303` (the
++  type read #2027 requires, because `--json number` answers the same for an issue), then `state`
++  `OPEN`, base `main`, `mergeable` `CONFLICTING`, `mergeStateStatus` `DIRTY`, `reviewDecision`
++  `APPROVED`, `headRefOid` `5062b43`; a separate call answered `reviewRequests` `[]` -- the first
++  shape of that read, `--jq '[.users[].login]'`, fails `cannot iterate over: null` on an empty list,
++  so an empty reviewer list and a broken read look identical unless asked plainly -- and all five
++  checks (`verify`, `shellcheck`, `mutation sets`, `packages (amd64)`, `packages (arm64)`)
++  `SUCCESS`. So the only thing between this branch and a mergeable pull request is the conflict: the
++  merge base is `14f1826`, `HEAD` is 8 ahead and 22 behind. `git merge origin/main` names one file,
++  `CONFLICT (content): Merge conflict in factory/DECISIONS.md`, and `git status --short` prints
++  exactly one `UU` row against fifteen auto-merged ones. Do both sides' entries stay, in which order,
++  does the yield rule's renumber step apply, and what stops being true about the result once both are
++  in one file?
++- Options: this branch's file (`--ours`), which deletes main's four entries | main's file
++  (`--theirs`), which deletes this branch's four | both, this branch's block first, neither entry
++  renumbered | both, in id order with this branch's ids renumbered into a free number, as the yield
++  rule does when an id is taken | both, with main's block renumbered down into the gaps at `H-0133`
++  and `H-0138` so the merged log reads contiguously | resolve by taking the union of the conflicted
++  file's own text
++- Chose: both, this branch's block first, neither entry renumbered
++- Why: the two parents are a pure both-append, measured rather than assumed: `cmp` on the two
++  `git show` blobs puts the first difference at byte 671092, line 5306, and `head -n 5304` of each is
++  byte-identical to `14f1826`'s copy -- so the base is a strict prefix of both sides and each side
++  appended one block at 5306. This branch brings `H-0134`..`H-0137` (390 lines), main brings
++  `H-0139`..`H-0142` (340 lines), and no id is used twice: `uniq -d` over both blocks' headings
++  answers nothing. That read is what refuses option four. The yield rule, `docs/factory.md:1008`,
++  moves a number only where two branches took the same one -- its rule is the sentence "The side that
++  has not merged yields", and with no shared id there is no side to yield -- and its step 2, re-run the
++  allocator **on the merged tree** so the ceiling includes the ids that arrived with `main`, was run and
++  answers `H-0144` with a `REFRESH` marker 215s old, inside the 300s bound. Nothing collides, so
++  there is nothing to yield, and this entry takes 144 rather than 143 for a reason a reader will
++  otherwise read as sloppiness: `H-0138` and `H-0143` are both held by `refs/heads/issue-310` and
++  `refs/remotes/origin/issue-310`, an unmerged sibling the union correctly counts. Two gaps in `main`'s
++  log are a working allocator, not a broken one, and the allocator's new stderr line (this branch's
++  own `H-0134`) is what makes the window legible.
++  That marker then fired on this very commit, and the number it produced was a second failure mode worth
++  naming. The re-read taken immediately before this entry was committed said `REFRESH-BLIND` -- union
++  328s old, past the 300s bound -- so the fetch it names was run and the number re-taken, and it came
++  back `H-0145`. Nothing had been taken: the string `H-0144` appears in no `refs/heads` and no
++  `refs/remotes` ref anywhere in this clone (the same loop answers 2 hits for `H-0142` on
++  `origin/main`, so the probe works), and `factory/next-decision-id.sh:12` says the union is "the
++  working file, HEAD, refs/heads and refs/remotes" -- **the working file**. The entry was already
++  appended when the re-read ran, so the ceiling it reported was this entry's own heading. Measured both
++  ways with a `/tmp` backup and a byte-identical restore: truncate the working log to the 6036-line cut
++  and the allocator answers `H-0144` on a 31s-old union; put this text back and it answers `H-0145`. The
++  id therefore stands at 144 and the step-2 read above is the one that counts. Filed as #320, because
++  the skill schedules this re-read at the one moment when its answer is guaranteed inflated: a tick that
++  obeys it literally either yields to a phantom and leaves a gap nothing explains, or sees a stale union
++  and a moved ceiling at once and cannot tell the two apart. Recorded rather than fixed here because a
++  behaviour change to the allocator buried inside a merge resolution is unreadable in review.
++  Options 1 and 2 are deletions and are refused by what a log row is for: `--ours` would delete the
++  `Checkpoint:` line of `H-0139`, which is the address a person types into `git revert` to undo
++  #314's record, and `--theirs` would delete this branch's four `Checkpoint:` lines for the same
++  reason in the other direction. Option 5 is refused hardest: renumbering `H-0139`..`H-0142` means
++  rewriting ids that already sit in merged history on `main`, the only merge this repository offers is
++  a merge commit whose ancestors are permanent, and the undo would be a force-push -- denied to every
++  agent here by `.opencode/opencode.jsonc`. Option 6 is refused by the shipped procedure, which is what
++  `docs/factory.md:1027` asks for -- "The conflict is *in the log*, and the resolution keeps both
++  entries" -- and by the cut that `H-0142` and `b4584bf` established for getting there: line ranges come
++  out of `git show HEAD:` and `git show origin/main:`, never out of the conflicted file, because a
++  conflict hunk is git's guess about alignment and this file is the one place two units are certain to
++  meet.
++  The order is measured, not preferred, and differs from `H-0142` in a way worth naming: this branch's
++  ids are the *lower* ones, so id order and git's own hunk order coincide and the log gate has nothing
++  to refuse -- `python3 scripts/check-decisions.py` on the resolved file exits **0** at `186 entries
++  across 2 log(s)`. `H-0142` had the opposite geometry and its gate exited 1 on git's order, so its
++  tie-break was a gate and this one is an arithmetic fact about which side appended lower numbers.
++  Reverting is `git revert -m 1 <this merge>` with no force-push, the only undo this repository
++  permits.
++  What the merge does to the record, stated because a reader will follow these line numbers. This
++  entry does not repair them (#1180: a silently corrected record is indistinguishable from one that
++  was always right), and editing either block would break the proof below. An instrument in `/tmp` --
++  throwaway, because #318 is the open issue that owns a shipped one -- re-read every `path:NNN`
++  citation inside all eight fresh entries against the parent tree the citing entry was written on,
++  then looked for the same text in the merged file: **25 citations no longer land on the line they
++  name, 21 of them are uniquely re-pointable, 4 point at text that occurs 8 or 460 times and so cannot
++  be re-pointed by text at all, and none lost their target text.** Attribution is clean because each
++  citation was measured against its own parent, so all 25 are this merge's doing and none was already
++  stale: 4 belong to this branch's entries (`H-0136` ×3, `H-0137` ×1 -- main's insertions earlier in
++  `factory/factory.sh` and `factory/common.sh` shifted them, e.g. `factory/common.sh:923` now at 941),
++  21 belong to main's (`H-0139` ×11, `H-0142` ×10 -- this branch's +12 lines in `SKILL.md`, +71 in
++  `docs/factory.md` and +480 in `factory/selftest.sh` shifted them, e.g. `SKILL.md:225` now at 237,
++  `docs/factory.md:961` now at 1027, `factory/selftest.sh:6330` now at 6485). Same instrument, whole
++  tree: the merged tree carries 329 citations, 286 on this branch's parent and 320 on main's, and
++  **none on any of the three points past the end of the file it names** -- the merge moves lines, it
++  does not delete targets. That is the extent of what a mechanical check can say; whether a moved line
++  still holds the quoted sentence is prose, and #318's measurement (2 broken today, 1 broken for
++  months, nothing in `make verify` able to see either) is the open work.
++- Effect: this entry and the both-blocks log, inside the merge commit, cut as `head -n 5305` of
++  `git show HEAD:` + that file's 5306..5695 + one blank + `git show origin/main:`'s 5645-line tail from
++  5306 -- 6036 lines before this entry. Proof it moved nothing: `git diff HEAD -- factory/DECISIONS.md`
++  removes **0** lines and `git diff origin/main -- factory/DECISIONS.md` removes **0** lines, so each
++  side's text is in the result byte for byte. Unlike `H-0142`, fifteen other files came through
++  git silently and git's silence is not a verdict -- `SKILL.md`, `AGENTS.md`, `DECISIONS.md`,
++  `docs/factory.md`, `docs/issues-from-d-0065.md`, `factory/common.sh`, `factory/escalation-label.sh`,
++  `factory/factory.sh`, `factory/selftest.sh`, `scripts/attack-capture-self-test.py` and five under
++  `testing/capture/` -- so both intents were read for, not assumed: the merged `SKILL.md:247` is
++  still `gh issue edit "$ISSUE" --add-label "$(factory/escalation-label.sh)"` and `AGENTS.md:37-38`
++  names the script rather than a name (main's #311 fix survives). The literal `needs-human` survives in
++  exactly two places outside the two decision logs, both of them the single home #311 built for it --
++  the default at `factory/common.sh:235` and the comment at `:224` -- and `gh label list` on the remote
++  still returns no such name, so the choice #311 escalated is open after this merge exactly as it was
++  before it. `grep -c labels` answers `0` and `0` on `factory/triage.sh` and `factory/factory.sh`,
++  which is `H-0142`'s probe re-run and still says no queue state reads labels, and
++  `factory/factory.sh:1183` still carries this branch's ascending-age sentinel
++  comment (the #307 queue fix survives). `docs/factory.md` has no duplicated heading. No `path:NNN`
++  citation resolves past EOF. One shadow was hunted and found pre-existing rather than caused:
++  `factory/selftest.sh` defines a top-level `emit()` twice, at `:3061` and `:4559`, and the count is
++  2 on the merge base, 2 on this branch, 2 on main and 2 merged -- so this merge neither created it nor
++  hid it, and it is not this unit's to chase. Neither side touched a `.go` file
++  (`git diff --name-only 14f1826 <side> | grep -c '\.go$'` answers 0 for both), so no `scripts/mutations`
++  anchor could have been retired by this merge (#1048) and `make check-mutations` was not run. Measured
++  on the merged tree before the commit: `python3 scripts/check-decisions.py` -> `186 entries across 2
++  log(s)`, exit 0, and 187 with this entry in it; its `Checkpoint:` arm resolves all eight fresh
++  entries' shas, which is the gate's own confirmation that both sides' rollback targets survive the
++  merge. The full `make verify` line and exit status on the tree this commit leaves are quoted in the
++  pull-request body, because an `Effect:` written before the gate runs is a prophecy (#1180). Nothing
++  here is an escalation class: no dependency, no change to what a `deny` refuses, nothing published,
++  nothing deleted, and no pull request merged -- the denied verb is `gh pr merge`, and `git merge
++  origin/main` into a unit branch is the operation `docs/factory.md:1027` tells a unit to perform; the
++  supervisor's merge of #307 is still ahead of this commit and untouched by it.
++- Checkpoint: 9a33f6da91b178da2ce8f021e8dd3c7438720df8
+diff --git a/factory/common.sh b/factory/common.sh
+index 7796839..8151493 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -216,6 +216,24 @@ FACTORY_REVIEW_POKES=${FACTORY_REVIEW_POKES:-1800}
+ # a notice, not a park: the unit stays in the queue and keeps being retried.
+ FACTORY_ESCALATE_AFTER=${FACTORY_ESCALATE_AFTER:-86400}
+ 
++# The label that marks an artifact as owing a human a decision. THIS LINE IS THE ONLY PLACE THIS
++# REPOSITORY SPELS ITS NAME. Five places used to write it out in full -- `AGENTS.md`, `SKILL.md` twice,
++# `docs/factory.md`, and the tick instruction in `factory/factory.sh` -- and a sixth, a leg in
++# `factory/selftest.sh`, pinned one of the five. A name in five files is a name that goes stale in one
++# and stays green in the other four (#315), and what the name should *be* is a parked human decision:
++# #311 asks whether to create `needs-human` or name a label this repository actually has, and it has
++# eighteen, none of them this one. So the answer there is a one-line edit here.
++#
++# Read it with `factory/escalation-label.sh` -- one command, rather than sourcing the 2,850 lines of
++# configuration in `common.sh` in the middle of a step that is already failing. Two legs guard the line. One runs that
++# command and requires its answer to equal the text of the assignment below, and requires no other live
++# file to spell a label name at all. The other guards what this is NOT: an input to the queue.
++# `factory/triage.sh` classes on `unclaimed` and `delivered` and reads no label (measured 12 Nov,
++# `grep -c label factory/triage.sh` answers 0), so applying this marker tells a person something and
++# never parks or releases a unit -- and a label the supervisor obeyed would move the queue's decisions
++# into configuration nothing gates. That is the drift the second leg refuses.
++FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}
++
+ # A halt is more urgent than a wait: a wait costs one unit its turn, a halt costs every unit the
+ # queue. So the halt speaks on its own clock, an hour rather than a day, and it speaks on the issue
+ # or pull request the halted unit names rather than a bulletin nobody subscribes to (issue #248:
+diff --git a/factory/escalation-label.sh b/factory/escalation-label.sh
+new file mode 100755
+index 0000000..2ad740d
+--- /dev/null
++++ b/factory/escalation-label.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# escalation-label.sh -- print the name of the label that marks an artifact as owing a human a decision.
++#
++# Issue #315. The name used to be written out in full in five files -- `AGENTS.md`, the skill twice,
++# `docs/factory.md`, and the tick instruction in `factory/factory.sh` -- with a leg in `selftest.sh`
++# pinning one of them. Each place was a chance to drift, and #311 (what the name even is) is still an
++# open human decision, so the name now lives on one line of `common.sh` and this script is how anything
++# reads it: a tick in the middle of an escalation is not going to source 2,850 lines of configuration,
++# and a tick that does not read the name is a tick that pastes a stale one into a write against GitHub.
++#
++# It prints the value and nothing else, so `--add-label "$(factory/escalation-label.sh)"` is the whole
++# command. It is a read: it never touches GitHub, and it refuses rather than printing nothing. An empty
++# label is worse than a missing script -- `gh --add-label ""` is a call aimed at no name at all, and the
++# step it belongs to is the one whose whole job is to leave a visible marker.
++#
++# shellcheck shell=bash disable=SC2016
++set -euo pipefail
++
++_here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
++# shellcheck source=./common.sh
++# shellcheck disable=SC1091
++. "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
++
++if [ -z "${FACTORY_ESCALATION_LABEL:-}" ]; then
++	printf 'escalation-label.sh: FACTORY_ESCALATION_LABEL is empty in %s/common.sh -- refusing to print a name that would hand `gh` a bare --add-label\n' "$_here" >&2
++	exit 1
++fi
++
++printf '%s\n' "$FACTORY_ESCALATION_LABEL"
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 5e746d6..21551d8 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -722,8 +722,9 @@ non-empty body. Read it yourself before you touch anything:
+ 
+ If that body is empty, or is a file reference rather than a review, DO NOT infer what was wanted and
+ do not write a fix aimed at a guess. Say on the pull request that the change request arrived with no
+-ask, label it needs-human, and stop there with the pull request you already have. Inventing the ask
+-is the failure this repository has written up more often than any other (#1180, D-0046)."
++ask, label it ${FACTORY_ESCALATION_LABEL}, and stop there with the pull request you already have.
++Inventing the ask is the failure this repository has written up more often than any other
++(#1180, D-0046)."
+ 		fi
+ 		;;
+ 	*)
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index ee08c95..8d6f6bf 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -6343,7 +6343,8 @@ claim_leg 'the ask crosses the dispatcher into the tick' ask_dry_carries
+ # origin to open a worktree from -- so this is a scan of the shipped arm, in the shape this file
+ # already uses for the `delivered` arm, with a control outside the tree. It says something narrower
+ # than the legs above and is labelled for it: the arm interpolates the ask, between markers that name
+-# it as quoted material, and the branch for a missing ask ends in `needs-human` instead of a guess.
++# it as quoted material, and the branch for a missing ask ends in the escalation label and a stop
++# rather than a guess.
+ ask_prompt_assembles_it() { # ask_prompt_assembles_it [factory.sh to read]
+ 	local arm src=${1:-$HERE/factory.sh}
+ 	arm=$(awk '/^\taddress_review\)/,/^\t\t;;/' "$src")
+@@ -6368,10 +6369,11 @@ ask_prompt_assembles_it() { # ask_prompt_assembles_it [factory.sh to read]
+ 		return 1 ;;
+ 	esac
+ 	case "$arm" in
+-	*needs-human*) return 0 ;;
++	*FACTORY_ESCALATION_LABEL*) return 0 ;;
+ 	esac
+-	printf '            the empty-ask branch does not end in needs-human and a stop, so the one\n' >&2
+-	printf '            move that invents an ask is still open to it\n' >&2
++	printf '            the empty-ask branch ends without the escalation label (the name comes\n' >&2
++	printf '            from `common.sh`, never spelled out) and a stop, so the one move that\n' >&2
++	printf '            invents an ask is still open to it\n' >&2
+ 	return 1
+ }
+ claim_leg 'the tick assembles the ask into its instruction' ask_prompt_assembles_it
+@@ -6433,6 +6435,510 @@ ask_dispatch >/dev/null
+ claim_leg 'a review_unreadable row starts no tick and is still reported' ask_dry_starts_nothing
+ claim_reset
+ 
++# =============== the escalation label: one name, one home, and no vote in the queue (#315)
++#
++# `AGENTS.md` tells a stopped unit to label the artifact and stop. Which label, the repository cannot
++# say: `gh label list` answers eighteen names and the one every file used to spell out is not among
++# them (measured 12 Nov). #311 owns that question -- create the name, or point the instruction at a
++# label that exists -- and it is parked, so it is not this unit's to answer. What is true whichever way
++# it is answered is the shape pinned here, and it is the half that could land while #311 waits:
++#
++#   * the name lives in ONE file. Five used to spell it out in full -- `AGENTS.md`, `SKILL.md` twice,
++#     `docs/factory.md`, and the tick instruction in `factory/factory.sh` -- with a sixth, a leg in
++#     this file, pinning one of the five. A name in five files is a name that goes stale in one of them
++#     and stays green in the other four, which is how an instruction came to order a write GitHub
++#     refuses (a probe on 12 Nov, `gh issue edit 311 --add-label zzprobe-does-not-exist`, printed
++#     `'zzprobe-does-not-exist' not found` and exited 1, and the labels read back unchanged);
++#   * there is ONE way to read it -- `factory/escalation-label.sh` -- and what it prints is the bytes
++#     the assignment in `common.sh` holds, not a second copy of them;
++#   * the marker has NO say in what the supervisor starts. Measured 12 Nov, `grep -c label
++#     factory/triage.sh` answers 0 and the classifier's two issue classes are `unclaimed` and
++#     `delivered`. A label the queue obeyed would move the queue's decisions into configuration that
++#     no gate reads, and #315 asked by name that this fix not become that.
++#
++# Every leg below READS the name from the reader instead of typing it. A leg that spelled it would be
++# the sixth copy of the string this unit exists to delete, and it would keep passing after a rename.
++esc_live() { # the files whose mentions are instructions, one path per line
++	printf '%s\n' factory/common.sh factory/escalation-label.sh factory/factory.sh \
++		factory/triage.sh factory/selftest.sh AGENTS.md docs/factory.md \
++		.opencode/skills/factory/SKILL.md
++}
++# The two decision logs are NOT in that list, and that is deliberate rather than an oversight: an
++# entry records what was believed when it was written, so re-editing history to match a renamed label
++# turns every citation in it into a lie. A name in a log is a fossil. A name in one of the seven files
++# above is an instruction some later tick carries into a write against GitHub.
++
++esc_ctrl_copy() { # esc_ctrl_copy <dest-root> -- the live files, outside the repository
++	local dest=$1 f
++	mkdir -p "$dest" || return 1
++	while IFS= read -r f; do
++		mkdir -p "$dest/$(dirname -- "$f")" || return 1
++		cp "$HERE/../$f" "$dest/$f" || return 1
++	done <<LIST
++$(esc_live)
++LIST
++	return 0
++}
++
++esc_one_home() { # esc_one_home [root] -- the name is spelled once, and that once is common.sh
++	local root=$HERE/.. name f hit bad=0
++	local -a files=(factory/common.sh factory/escalation-label.sh factory/factory.sh
++		factory/triage.sh factory/selftest.sh AGENTS.md docs/factory.md
++		.opencode/skills/factory/SKILL.md)
++	[ -z "${1:-}" ] || root=$1
++	if ! name=$(bash "$root/factory/escalation-label.sh" 2>&1); then
++		printf '            factory/escalation-label.sh refuses: %s\n' "$name" >&2
++		printf '            Nothing can then be compared, and a unit that stops cannot even name\n' >&2
++		printf '            the label it is about to write.\n' >&2
++		return 1
++	fi
++	[ -n "$name" ] || {
++		printf '            the reader prints an empty name: `--add-label \"\"` is a marker aimed\n' >&2
++		printf '            at nothing, and it is the write that would look like an escalation\n' >&2
++		return 1
++	}
++	if [ "$(grep -c '^FACTORY_ESCALATION_LABEL=' "$root/factory/common.sh")" -ne 1 ]; then
++		printf '            common.sh does not hold exactly one `FACTORY_ESCALATION_LABEL=` line,\n' >&2
++		printf '            so there is no one place a rename lands\n' >&2
++		return 1
++	fi
++	for f in "${files[@]}"; do
++		[ -f "$root/$f" ] || continue
++		hit=$(grep -cF -- "$name" "$root/$f" 2>/dev/null || true)
++		if [ "$f" = factory/common.sh ]; then
++			[ "${hit:-0}" -ge 1 ] || {
++				printf '            common.sh, the one home, does not contain the name at all\n' >&2
++				bad=1
++			}
++		elif [ "${hit:-0}" -ne 0 ]; then
++			printf '            %s spells the name out (%s line%s) -- a place to go stale while\n' \
++				"$f" "$hit" "$([ "$hit" -eq 1 ] || printf s)" >&2
++			printf '            the home moves and this leg passes on the other six\n' >&2
++			grep -nF -- "$name" "$root/$f" | sed 's/^/              /' >&2
++			bad=1
++		fi
++	done
++	[ "$bad" -eq 0 ]
++}
++claim_leg 'the escalation label is spelled once' esc_one_home
++
++esc_reader_agrees() { # esc_reader_agrees [root] -- what it prints IS the assignment's text
++	local root=$HERE/.. out def lines
++	[ -z "${1:-}" ] || root=$1
++	if [ ! -x "$root/factory/escalation-label.sh" ]; then
++		printf '            factory/escalation-label.sh is not executable, and the command every\n' >&2
++		printf '            document tells a stopped unit to run is `$(factory/escalation-label.sh)`\n' >&2
++		return 1
++	fi
++	if ! out=$(cd / && "$root/factory/escalation-label.sh" 2>&1); then
++		printf '            it refuses from an unrelated directory: %s\n' "$out" >&2
++		return 1
++	fi
++	lines=$(printf '%s\n' "$out" | wc -l)
++	[ "$lines" -eq 1 ] || {
++		printf '            it printed %s lines: the whole output is pasted into --add-label, so\n' "$lines" >&2
++		printf '            a banner or a warning here is a label name with a sentence attached\n' >&2
++		return 1
++	}
++	# Read the literal out of the assignment line rather than sourcing the file: comparing the reader
++	# against a second sourcing of the same line proves nothing, while this proves the line's own text
++	# is what a tick writes to GitHub.
++	def=$(awk -F':-|}' '/^FACTORY_ESCALATION_LABEL=/{print $2}' "$root/factory/common.sh")
++	[ -n "$def" ] || {
++		printf '            the assignment in common.sh is no longer the `:-…}` shape the leg\n' >&2
++		printf '            reads, so the comparison below has stopped comparing anything\n' >&2
++		return 1
++	}
++	[ "$out" = "$def" ] || {
++		printf '            the command prints `%s` and common.sh defines `%s`. One of the two is a\n' \
++			"$out" "$def" >&2
++		printf '            copy, and the copy is what ends up on the artifact\n' >&2
++		return 1
++	}
++	return 0
++}
++claim_leg 'the reader prints the definition' esc_reader_agrees
++
++esc_not_a_park() { # esc_not_a_park [triage.sh to read] -- the marker decides nothing about a unit
++	local src=${1:-$HERE/triage.sh} hits
++	# Comment lines may mention the word freely -- this is about what the classifier DOES, and a leg
++	# that reddened on a sentence of prose would be widened away inside a month.
++	hits=$(grep -nF -- 'label' "$src" 2>/dev/null |
++		grep -v '^[0-9]*:[[:space:]]*#' || true)
++	if [ -n "$hits" ]; then
++		printf '            the classifier reads or writes a label, so a marker now decides what\n' >&2
++		printf '            the supervisor starts -- and no gate reads label configuration:\n' >&2
++		printf '%s\n' "$hits" | sed 's/^/              /' >&2
++		return 1
++	fi
++	return 0
++}
++claim_leg 'the label has no vote in the queue' esc_not_a_park
++
++esc_controls() {
++	# Three plants, outside the repository, one per leg above. Each is checked to have landed before
++	# it is asserted, because a plant that did not land and a leg that is blind are the same green.
++	local ctrl=$claim_work/esc-label name
++	name=$(bash "$HERE/escalation-label.sh" 2>/dev/null) || name=''
++	[ -n "$name" ] || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the reader gave the controls nothing to plant\n' \
++			'control: the escalation label'
++		return 0
++	}
++	if ! mkdir -p "$ctrl/drift" "$ctrl/stub" "$ctrl/nodef" "$ctrl/park"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the control trees could not be written\n' \
++			'control: the escalation label'
++		return 0
++	fi
++	# 1. A sixth mention, planted in prose the way it would arrive in real life: someone writing the
++	#    command out because it is shorter than reading it.
++	esc_ctrl_copy "$ctrl/drift" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the drift copy could not be written\n' 'control: the escalation label'
++		return 0
++	}
++	printf '\ngh issue edit 7 --add-label %s\n' "$name" >>"$ctrl/drift/AGENTS.md" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the mention could not be planted\n' 'control: the escalation label'
++		return 0
++	}
++	if ! grep -qF -- "$name" "$ctrl/drift/AGENTS.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant is not in the copy, so the leg above was never aimed\n' \
++			'control: the escalation label'
++		printf '          at a sixth mention\n'
++		return 0
++	fi
++	if esc_one_home "$ctrl/drift" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a copy with the name spelled out in AGENTS.md still passes, so the\n' \
++			'control: one home'
++		printf '          ok above counts nothing but the file it happens to read first\n'
++	else
++		printf '        control: a copy with a sixth mention planted in AGENTS.md is refused, so the\n'
++		printf '        ok above is a census of every live file and not of one.\n'
++	fi
++	# 2. A reader that no longer reads: the stub prints its own literal, and the definition is
++	#    untouched. This is the plant that says the leg compares two things rather than one.
++	esc_ctrl_copy "$ctrl/stub" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the stub copy could not be written\n' 'control: the escalation label'
++		return 0
++	}
++	if ! { printf '%s\n' "#!/usr/bin/env bash" "printf 'not-the-definition\\n'" \
++		>"$ctrl/stub/factory/escalation-label.sh" &&
++		chmod +x "$ctrl/stub/factory/escalation-label.sh"; }; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the stub reader could not be planted\n' 'control: the escalation label'
++		return 0
++	fi
++	if ! grep -qF 'not-the-definition' "$ctrl/stub/factory/escalation-label.sh"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the stub is not in the copy, so the leg above was never aimed\n' \
++			'control: the reader'
++		printf '          at a reader that stopped reading\n'
++		return 0
++	fi
++	if esc_reader_agrees "$ctrl/stub" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a reader that prints its own literal still passes, so the leg is\n' \
++			'control: the reader'
++		printf '          reading one side and calling it an agreement\n'
++	else
++		printf '        control: a reader stubbed to print its own literal is refused, so the ok above\n'
++		printf '        really is the two spellings being compared.\n'
++	fi
++	# 3. The home deleted. The reader must refuse rather than answer empty, and both legs must go red
++	#    on the refusal -- an escalation that prints nothing is a `--add-label` aimed at no name.
++	esc_ctrl_copy "$ctrl/nodef" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the no-definition copy could not be written\n' \
++			'control: the escalation label'
++		return 0
++	}
++	grep -v '^FACTORY_ESCALATION_LABEL=' "$HERE/common.sh" >"$ctrl/nodef/factory/common.sh" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the definition could not be removed\n' 'control: the escalation label'
++		return 0
++	}
++	if bash "$ctrl/nodef/factory/escalation-label.sh" >/dev/null 2>&1; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the reader printed a name with no definition behind it, so a tick\n' \
++			'control: no definition'
++		printf '          would take an invented label to GitHub and believe the marker landed\n'
++	elif esc_one_home "$ctrl/nodef" 2>/dev/null || esc_reader_agrees "$ctrl/nodef" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a tree with no definition still passes a leg above\n' \
++			'control: no definition'
++	else
++		printf '        control: with the assignment deleted the reader refuses and both legs above go\n'
++		printf '        red, so neither one is reading a string it carried with it.\n'
++	fi
++	# 4. The park this unit must not become: one label test planted in the classifier.
++	esc_ctrl_copy "$ctrl/park" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the park copy could not be written\n' 'control: the escalation label'
++		return 0
++	}
++	printf '\tcase $labels in\n\t*"$name"*) class=delivered ;;\n\tesac\n' \
++		>>"$ctrl/park/factory/triage.sh" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the label test could not be planted\n' 'control: the escalation label'
++		return 0
++	}
++	if esc_not_a_park "$ctrl/park/factory/triage.sh" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a classifier that classes on a label still passes, so the ok above\n' \
++			'control: the park'
++		printf '          is not guarding the two classes it names\n'
++	else
++		printf '        control: a classifier planted with one label test is refused, so the ok above\n'
++		printf '        is the reason this repair marks an artifact and leaves the queue alone.\n'
++	fi
++}
++esc_controls
++
++# ---- the step: record committed, marker read from its home, verdict read back (#315's defects 1 and 2)
++#
++# A leg on the DOCUMENT is the only test there is for an instruction, and #272's finding is the reason
++# this repository writes them anyway: the fix shipped in the script, the guide kept prescribing the old
++# shape, and the suite was green. What is pinned here is the ORDER -- the thing whose absence let a
++# refused write take the record with it -- plus the read-back that decides what a tick is allowed to
++# claim, and the sentence that refuses an invented name.
++
++esc_block() { # esc_block [skill] -- the escalation step, up to the next heading
++	awk '/^Then \*\*escalate and stop this unit/{f=1; next}
++		f && /^#{2,} /{exit}
++		f' "${1:-$HERE/../.opencode/skills/factory/SKILL.md}"
++}
++esc_step_ordered() { # esc_step_ordered [skill] -- entry, then marker, then the read of the marker
++	local skill=${1:-$HERE/../.opencode/skills/factory/SKILL.md} block commit_at label_at read_at line
++	if [ ! -f "$skill" ]; then
++		printf '            %s is not there, so there is no step to read\n' "$skill" >&2
++		return 1
++	fi
++	block=$(esc_block "$skill")
++	if [ -z "$block" ]; then
++		printf '            the escalation step could not be found in the skill -- the sentence\n' >&2
++		printf '            `Then **escalate and stop this unit` is what the step starts with, and\n' >&2
++		printf '            a tick that cannot find it will improvise one\n' >&2
++		return 1
++	fi
++	commit_at=$(printf '%s\n' "$block" | grep -n '^git commit' | head -1 | cut -d: -f1)
++	label_at=$(printf '%s\n' "$block" | grep -n -- '--add-label' | head -1 | cut -d: -f1)
++	read_at=$(printf '%s\n' "$block" | grep -n -- '--json labels' | head -1 | cut -d: -f1)
++	if [ -z "$commit_at" ]; then
++		printf '            the step never commits the escalated entry: the record lives only in a\n' >&2
++		printf '            session that may be reaped before it finishes\n' >&2
++		return 1
++	fi
++	if [ -z "$label_at" ]; then
++		printf '            the step applies no marker at all, so an escalation is invisible to\n' >&2
++		printf '            whoever reads the queue looking for the four escalate-classes\n' >&2
++		return 1
++	fi
++	if [ "$commit_at" -ge "$label_at" ]; then
++		printf '            the marker is applied on line %s and the record committed on line %s.\n' \
++			"$label_at" "$commit_at" >&2
++		printf '            Under `set -e` a refused label kills the step where it stands, and with\n' >&2
++		printf '            the write first that takes `Awaiting:` down with it (#311, #315)\n' >&2
++		return 1
++	fi
++	if [ -z "$read_at" ]; then
++		printf '            the marker is written and never read back. An exit status is not the\n' >&2
++		printf '            label landing (#1180), and here the name is one GitHub is known to refuse\n' >&2
++		return 1
++	fi
++	line=$(printf '%s\n' "$block" | sed -n "${label_at}p")
++	case "$line" in
++	*escalation-label.sh*) ;;
++	*)
++		printf '            the marker line is `%s` -- it does not read the name from its home,\n' "$line" >&2
++		printf '            so whatever is typed there is a copy that can go stale\n' >&2
++		return 1 ;;
++	esac
++	case "$block" in
++	*'NEXT:'*) ;;
++	*)
++		printf '            a refused marker has nowhere to be reported: `NEXT:` is the line the\n' >&2
++		printf '            supervisor log keeps for the next pass\n' >&2
++		return 1 ;;
++	esac
++	case "$block" in
++	*'Never invent a label name'*) ;;
++	*)
++		printf '            the step does not refuse an invented name. A label that exists is not a\n' >&2
++		printf '            decision that was made, and #311 is still open\n' >&2
++		return 1 ;;
++	esac
++	case "$block" in
++	*'gh label create'*) ;;
++	*)
++		printf '            the step does not name `gh label create` as refused, which is the one\n' >&2
++		printf '            move that answers #311 by writing configuration nobody approved\n' >&2
++		return 1 ;;
++	esac
++	return 0
++}
++claim_leg 'the escalation step commits its record before its marker' esc_step_ordered
++
++esc_step_control() {
++	# Four plants, each in its own copy: the order the file had before this commit, and three shapes it
++	# drifts back to. Every plant is checked to have landed before it is asserted.
++	local ctrl=$claim_work/esc-step skill
++	mkdir -p "$ctrl" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the control directory could not be written\n' \
++			'control: the escalation step'
++		return 0
++	}
++	# a. the marker before the commit: the order, inverted.
++	skill=$ctrl/order.md
++	cp "$HERE/../.opencode/skills/factory/SKILL.md" "$skill" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the skill could not be copied\n' 'control: the escalation step'
++		return 0
++	}
++	# The `--add-label` line lifted above the `git commit` line, inside the escalation step only --
++	# elsewhere in the skill both strings appear for other reasons, and a plant that edited those would
++	# be testing a different document. Nothing else moves, so the only thing this copy differs in is the
++	# one thing the leg claims to read.
++	if ! python3 - "$skill" <<'PY'
++import re
++import sys
++p = sys.argv[1]
++lines = open(p, encoding='utf-8').read().split('\n')
++start = next((i for i, l in enumerate(lines)
++              if l.startswith('Then **escalate and stop this unit')), None)
++if start is None:
++    sys.exit(1)
++end = next((i for i in range(start + 1, len(lines)) if re.match(r'^#{2,3} ', lines[i])), len(lines))
++seg = lines[start:end]
++lab = [i for i, l in enumerate(seg) if l.startswith('gh issue edit') and '--add-label' in l]
++com = [i for i, l in enumerate(seg) if l.startswith('git commit')]
++if len(lab) != 1 or len(com) != 1 or lab[0] < com[0]:
++    sys.exit(1)   # already inverted, or the anchors are not the two lines this plant is about
++row = seg.pop(lab[0])
++com = [i for i, l in enumerate(seg) if l.startswith('git commit')]
++seg.insert(com[0], row)
++lines[start:end] = seg
++open(p, 'w', encoding='utf-8').write('\n'.join(lines))
++PY
++	then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the order could not be inverted, so nothing tests it\n' \
++			'control: the order'
++	else
++		if esc_step_ordered "$skill" 2>/dev/null; then
++			fail=$((fail + 1))
++			printf '  FAIL  %-40s a step that commits the record after the marker still passes,\n' \
++				'control: the order'
++			printf '          so the ok above is not reading the order, only the presence\n'
++		else
++			printf '        control: with the commit moved below the label the leg goes red, so the ok\n'
++			printf '        above is the order and not the three commands happening to be there.\n'
++		fi
++	fi
++	# b. the read-back deleted.
++	awk '!/--json labels/{print}' "$HERE/../.opencode/skills/factory/SKILL.md" >"$ctrl/noread.md"
++	if ! grep -qF -- '--add-label' "$ctrl/noread.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the read-back plant deleted the write too\n' 'control: the read-back'
++	elif esc_step_ordered "$ctrl/noread.md" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a step with no read-back still passes, so the tick is free to\n' \
++			'control: the read-back'
++		printf '          report a marker that was never applied\n'
++	else
++		printf '        control: with `--json labels` deleted the leg goes red, so the read-back is\n'
++		printf '        load-bearing in the ok above rather than incidental.\n'
++	fi
++	# c. the prohibition deleted.
++	grep -vF 'Never invent a label name' "$HERE/../.opencode/skills/factory/SKILL.md" >"$ctrl/nostop.md"
++	if ! grep -qF -- '--add-label' "$ctrl/nostop.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the prohibition plant deleted the write too\n' 'control: the prohibition'
++	elif esc_step_ordered "$ctrl/nostop.md" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a step that never refuses an invented name still passes\n' \
++			'control: the prohibition'
++	else
++		printf '        control: with the refusal sentence deleted the leg goes red, so the ok above\n'
++		printf '        needs the prohibition and not merely the example command.\n'
++	fi
++	# d. the read-back that reads the wrong thing: same position, different field -- the plant that
++	#    says the leg asks for the LABELS read and not for any old `gh` call.
++	sed 's/--json labels/--json title/' "$HERE/../.opencode/skills/factory/SKILL.md" >"$ctrl/wrongread.md"
++	if grep -qF -- '--json labels' "$ctrl/wrongread.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the field swap did not land\n' 'control: the wrong read'
++	elif esc_step_ordered "$ctrl/wrongread.md" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a step that reads the title back instead of the labels passes, so\n' \
++			'control: the wrong read'
++		printf '          the leg is counting `gh` lines and not reading what they read\n'
++	else
++		printf '        control: a read-back aimed at `title` rather than `labels` is refused, so the\n'
++		printf '        ok above is the right read, not merely a read.\n'
++	fi
++}
++esc_step_control
++
++esc_guide_agrees() { # esc_guide_agrees [root] -- the guide carries the order and the limit
++	local root=$HERE/.. g
++	[ -z "${1:-}" ] || root=$1
++	g=$root/docs/factory.md
++	[ -f "$g" ] || return 2
++	# Two clauses, each whole: the order and what it buys, and the limit on what a marker means.
++	# Whole phrases, because `grep -qF 'escalation'` over a 1,000-line guide is satisfied by any
++	# sentence containing the word and the leg would print ok about a different paragraph.
++	grep -qF 'the order is the mechanism' "$g" &&
++		grep -qF 'the unit is parked or released' "$g"
++}
++claim_leg '…and the guide says the order and the limit too' esc_guide_agrees
++
++esc_guide_control() {
++	local ctrl=$claim_work/esc-guide
++	if ! mkdir -p "$ctrl/order/docs" "$ctrl/limit/docs"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the control trees could not be written\n' 'control: the guide'
++		return 0
++	fi
++	if ! grep -vF 'the order is the mechanism' "$HERE/../docs/factory.md" \
++			>"$ctrl/order/docs/factory.md" ||
++		! grep -vF 'the unit is parked or released' "$HERE/../docs/factory.md" \
++			>"$ctrl/limit/docs/factory.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the control copies could not be written\n' 'control: the guide'
++		return 0
++	fi
++	if grep -qF 'the order is the mechanism' "$ctrl/order/docs/factory.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the order plant left the clause in place, so the leg above was\n' \
++			'control: the guide'
++		printf '          never aimed at it\n'
++		return 0
++	fi
++	if grep -qF 'the unit is parked or released' "$ctrl/limit/docs/factory.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the limit plant left the clause in place\n' 'control: the guide'
++		return 0
++	fi
++	if esc_guide_agrees "$ctrl/order" 2>/dev/null || esc_guide_agrees "$ctrl/limit" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it accepted a guide with one of the two clauses deleted, so the ok\n' \
++			'control: the guide'
++		printf '          above is one phrase match and not the pair it names\n'
++	else
++		printf '        control: a guide with either clause deleted is refused. This is the #272 shape:\n'
++		printf '        the instruction and the guide are read by different readers, and a fix that\n'
++		printf '        lands in one of them is a fix that leaves the other prescribing the old thing.\n'
++	fi
++}
++esc_guide_control
++
+ # ================================= the verdict a push voided, and the ask that never fired (#272)
+ #
+ # The classifier used to count review ROWS to decide whether a pull request needed a reviewer. A push
+diff --git a/scripts/attack-capture-self-test.py b/scripts/attack-capture-self-test.py
+index 6595d2b..35c7f93 100644
+--- a/scripts/attack-capture-self-test.py
++++ b/scripts/attack-capture-self-test.py
+@@ -4,7 +4,7 @@
+ ``--self-test`` is the only gate that can see ``testing/capture/*.py`` at all. The mutants target
+ ``.go`` and ``.tmpl``, nothing imports ``pages.py``, and shellcheck does not read Python -- which is
+ how a refusal helper that raised from inside its own caller's ``except`` handler shipped past every
+-check this repository has, stopping the capture loop after 1 page of 5 while still exiting 1. So 76
++check this repository has, stopping the capture loop after 1 page of 5 while still exiting 1. So 78
+ rules stand between the capture drivers and that history, and every one of those rules is itself
+ code that can be hollowed. #297 is the claim that nothing had tried: measured 11 Nov on
+ ``origin/main`` at ``66c9162``, nine attacks were run by hand against the refusal contract and
+@@ -25,7 +25,7 @@ appears and when a listed hole stops being one.
+ What a sandbox has to hold, measured rather than guessed. ``testing/capture/*.py`` alone is not a
+ baseline: the census rule reads ``cdp.HERE/../../internal/web/templates``, so a box holding only the
+ capture tree fails one rule on ``No such file or directory: '<box>/internal/web/templates'`` and the
+-suite would then be measuring 76 rules against a baseline the guard could never meet -- every row a
++suite would then be measuring 78 rules against a baseline the guard could never meet -- every row a
+ false catch. So the box is ``testing/capture/*.py`` **plus** ``internal/web/templates/*.tmpl`` (72 KB,
+ no git, no browser, no fixture), and the baseline is re-run before every row would be trusted.
+ 
+@@ -33,10 +33,14 @@ The child is run with ``-B``. Not for speed: bytecode written next to the copied
+ picked up by the box-cleanliness check below, which is the assertion that the summary line's promise
+ -- "nothing written outside a temp box" -- means what it says.
+ 
+-What is NOT attacked, and why that is a boundary rather than an oversight: ``cdp.discard_stage`` and
+-the other two drivers (``lock.py``, ``testlock.py``) have no self-test, so a row against them would
+-be a row about code this guard cannot see -- that is the separate issue ``D-0057`` filed, and
+-``manifest.py --self-test`` (44 rules) has the same hole #297 describes and gets its own row set.
++What is NOT attacked, and why that is a boundary rather than an oversight: ``cdp.discard_stage``, which
++no rule reads any more (#220 made a refusal keep what it measured, and the rules read the drawer back).
++The two single-frame drivers have no self-test of their own, but they have been *driven* by ``pages.py
++--self-test`` since #296 -- ``single_shot`` and its two siblings call the driver's real ``main()`` with
++the browser faked and the keep machinery real -- so a row that patches ``lock.py`` or ``testlock.py``
++is now a row about code this guard can see, and #304 adds five. The version of this paragraph written
++on 11 Nov said the opposite, and pre-dates those rules. ``manifest.py --self-test`` (44 rules) has the
++same hole #297 describes and gets its own row set.
+ 
+ Cost: about four seconds, against 0.08 s for the self-test it attacks and ~3m9s for ``make verify``,
+ which runs this beside the thing it guards. A suite that starts no compiler and no browser has no
+@@ -59,7 +63,7 @@ TEMPLATES = op.join(ROOT, "internal", "web", "templates")
+ PYTHON = sys.executable or "python3"
+ 
+ # The two sentences `self_test_verdict` ends with, and the third it ends with when a `return`
+-# truncated the run. `green` is the only one that means "the guard believes 76 rules hold"; a run
++# truncated the run. `green` is the only one that means "the guard believes 78 rules hold"; a run
+ # that exits 0 without printing it has reported nothing, which is its own state (`silent`) and not a
+ # variant of green -- the whole content of #118.
+ GREEN_SUMMARY = re.compile(r"^capture self-test: \d+ refusal rules hold\b")
+@@ -83,14 +87,14 @@ CAUGHT, HOLE, GREEN = "caught", "hole", "green"
+ #      The canary pair proves `rule()` is not hollow; nothing proves a *rule* is not.
+ #   2. A check cannot police its own deletion -- the same floor `attack-self-test.py` documents for
+ #      `mutate.py`'s `if bad:`. It shows up twice here, at the verdict and at the canary.
+-#   3-5. What the 76 rules do not look at: a crash that never happens, and the bytes of the frame
++#   3-5. What the 78 rules do not look at: a crash that never happens, and the bytes of the frame
+ #      a refusal keeps.
+ # ---------------------------------------------------------------------------------------------
+ DOCUMENTED_HOLES = {
+     "a hollowed rule is invisible to the count":
+         "Every rule is registered by name and counted by the pin, so replacing a rule body with "
+-        "`return` leaves the count at 76 and the transcript green. Measured here, not assumed: all "
+-        "three refusal rules this suite empties came back unseen, so no rule's *content* is covered "
++        "`return` leaves the count at 78 and the transcript green. Measured here, not assumed: all "
++        "four refusal rules this suite empties came back unseen, so no rule's *content* is covered "
+         "by a sibling of another -- the count pins how many rules ran and says nothing about what "
+         "any of them checked. That is #297's title read literally. What closes it is the Go "
+         "battery's design applied to Python: one probe per rule that breaks the thing that rule "
+@@ -116,7 +120,9 @@ DOCUMENTED_HOLES = {
+         "crash driven through both versions of the arm (`cdp.refused_dir` raising "
+         "`RuntimeError('boom')`): arm intact, `capture self-test: 17 of 76 rules failed`, exit 1, "
+         "each crashed rule named; arm emptied, the same crash prints `76 refusal rules hold`, exit 0, "
+-        "and `boom` appears in the transcript zero times. What closes it is a third canary: one "
++        "and `boom` appears in the transcript zero times. Those transcripts quote the count the suite "
++        "had when the row was written -- the number is the suite's own, it moves with every rule any "
++        "branch adds, and it reads 78 today. What closes it is a third canary: one "
+         "registered like the other two, deliberately raising, asserting its own "
+         "`f\"{why}: {type(exc).__name__}\"` sentence arrives. Not done here, because that is a change "
+         "to the guard and #297 asked for the runner; filed as its own issue.",
+@@ -137,6 +143,8 @@ HOLE_CLASS = {
+         "a hollowed rule is invisible to the count",
+     "one refusal rule's body is emptied -- the moved-out-of-the-queue claim":
+         "a hollowed rule is invisible to the count",
++    "one refusal rule's body is emptied -- one disposal per refusal":
++        "a hollowed rule is invisible to the count",
+     "the verdict's problem list is switched off":
+         "the verdict's final decision is unguarded",
+     "the reach check is switched off":
+@@ -172,9 +180,9 @@ ROWS = [
+     # `cdp.refusal_note` and the call rewrapped, and the run answered `INVALID … 0 anchor matches` with
+     # exit 1 -- this suite refuses a retired anchor instead of counting it (unlike the mutation battery,
+     # where a 0-match mutant is reported NOT APPLIED and the battery stays green, #1048). It is re-pointed
+-    # onto a one-line statement rather than back onto the wrapped call, for the reason `35f2a41` gives for
+-    # W214: a statement's text does not move when a field is added or a literal realigns, an aligned
+-    # continuation line's does. `pages.py` keeps the note on its own statement to keep that true.
++    # onto a one-line statement so reformatting the note cannot reach the anchor -- the reason `35f2a41`
++    # gives for W214, and what retired the wrapped form on #296. It is not immunity to an edit of the
++    # anchored line: a kwarg on `keep_refused` or a rename of `note` retires it too, loudly (#305).
+     (CAUGHT, "pages.py", "the refusal branch goes back to `discard_stage()`",
+      '            kept = cdp.keep_refused(keep, note=note, out=out)',
+      '            cdp.discard_stage()\n            kept = None'),
+@@ -247,7 +255,33 @@ ROWS = [
+     (CAUGHT, "pages.py", "the success path stops publishing",
+      "    cap.session.publish()", "    pass  # publish is skipped"),
+ 
+-    # ---- the plumbing that makes 76 rules mean 76 rules ----
++    # ---- #304: one disposal per refusal, whichever handler reaches it, on both single-frame drivers.
++    #      These are the first rows in this file that patch a driver rather than `cdp.py`/`pages.py`,
++    #      which is possible because #296 put the drivers under `--self-test`'s nose; the rule they
++    #      lean on is the one #304 adds, and each of the three is caught by THAT rule alone ----
++    (CAUGHT, "cdp.py", "the one-disposal flag is never set, so a report that dies re-refuses the page",
++     "        self.disposed = True", "        self.disposed = False"),
++    # The second half of the guard, and the half the ticket did not ask for: the suppression sentence
++    # has to say what is on disk. Forcing the note-exists branch makes the driver announce a
++    # `REFUSED.txt` it never wrote -- the invention #304 is about, pointed the other way -- and only
++    # the rule's `pre` cell can see it. Verified by attribution on 11 Nov: this row makes exactly one
++    # rule fail, `capture self-test: 1 of 78 rules failed`, naming that rule and no other.
++    (CAUGHT, "cdp.py", "the suppression sentence claims a note without looking for one",
++     "            if op.isfile(note):", "            if True:"),
++    # The other sentence the flag cannot tell you: an empty drawer. `capture_refused` reports a failed
++    # photograph and returns None, so a refusal can leave no frame with the browser up, and the sentence
++    # for that used to name the fixture either way -- measured 11 Nov, over a live browser. Forcing the
++    # fixture branch on every empty drawer is the claim that retires.
++    (CAUGHT, "cdp.py", "every empty drawer is explained as the fixture, browser or not",
++     "                    if cap is None else", "                    if True else"),
++    (CAUGHT, "lock.py", "the outer handler refuses directly instead of through the guard -- lock",
++     "        disposal.refuse(None, cdp.refusal_reason(exc))",
++     "        cdp.refuse_single_shot(None, FIXTURE, out, name, frame, cdp.refusal_reason(exc))"),
++    (CAUGHT, "testlock.py", "the outer handler refuses directly instead of through the guard -- testlock",
++     "        disposal.refuse(None, cdp.refusal_reason(exc))",
++     "        cdp.refuse_single_shot(None, FIXTURE, out, name, frame, cdp.refusal_reason(exc))"),
++
++    # ---- the plumbing that makes 78 rules mean 78 rules ----
+     (CAUGHT, "pages.py", "the rule helper records zero problems for every rule",
+      "        (ran_to if ran_to is not None else ran).append((why, len(problems)))",
+      "        (ran_to if ran_to is not None else ran).append((why, 0))"),
+@@ -275,7 +309,7 @@ ROWS = [
+      '              "(a `return` inside self_test() skips every rule below it)", file=sys.stderr)\n'
+      "        return 0"),
+ 
+-    # ---- the class #297's title is about: a hollowed rule keeps the count at 76 ----
++    # ---- the class #297's title is about: a hollowed rule keeps the count at 78 ----
+     (HOLE, "pages.py", "one refusal rule's body is emptied -- where its frames are",
+      "    def a_refused_run_says_where_its_frames_are(problems):",
+      "    def a_refused_run_says_where_its_frames_are(problems):\n        return"),
+@@ -285,6 +319,13 @@ ROWS = [
+     (HOLE, "pages.py", "one refusal rule's body is emptied -- the moved-out-of-the-queue claim",
+      "    def a_kept_frame_is_moved_out_of_the_publish_queue(problems):",
+      "    def a_kept_frame_is_moved_out_of_the_publish_queue(problems):\n        return"),
++    # The rule #304 adds gets the same row as its siblings, because it inherits their floor: the count
++    # went 77 -> 78 and a body emptied to `return` keeps it at 78. Listing it is the honest price of
++    # adding a rule -- the class text claims every rule this suite empties came back unseen, and an
++    # unlisted hollowing would make that sentence false in the one direction nothing else checks.
++    (HOLE, "pages.py", "one refusal rule's body is emptied -- one disposal per refusal",
++     "    def a_refusal_whose_report_raises_is_disposed_of_once(problems):",
++     "    def a_refusal_whose_report_raises_is_disposed_of_once(problems):\n        return"),
+ 
+     # ---- the bytes ----
+     (HOLE, "cdp.py", "the kept frame is written as an empty file",
+@@ -317,7 +358,7 @@ ROWS = [
+ # The suite's own count pin, on the pattern of `mutate.py`'s three and `attack-self-test.py`'s one.
+ # A row deleted from ROWS makes the tally smaller and every remaining row still reports its expected
+ # verdict, so the run prints a confident "40 attacks, 0 problems" over a guard that lost a test.
+-EXPECTED_ROWS = 41
++EXPECTED_ROWS = 47
+ 
+ 
+ def shape_problems():
+@@ -511,7 +552,7 @@ def wiring_problems():
+     recipe = verify_recipe(text)
+     problems = []
+     if not re.search(r"python3 scripts/attack-capture-self-test\.py\b", recipe):
+-        problems.append("`make verify` no longer runs this suite. Forty-one attacks nobody invokes "
++        problems.append("`make verify` no longer runs this suite. Forty-seven attacks nobody invokes "
+                         "are a list of intentions, not a gate; if the step was deleted because this "
+                         "file's verdict became inconvenient, the finding is in the verdict")
+     if not re.search(r"for runner in [^\n]*attack-capture-self-test\.py", recipe):
+diff --git a/testing/capture/README.md b/testing/capture/README.md
+index 8428502..167167c 100644
+--- a/testing/capture/README.md
++++ b/testing/capture/README.md
+@@ -230,9 +230,48 @@ guard refusing while the browser is up, and a fixture refusing before one exists
+ result off the disk rather than from a stub: the drawer holds exactly `lock@360.png`, `REFUSED.txt`
+ carries the refusal and names the fixture, the announced count agrees with the directory, the
+ disposal ran exactly once (#149's dead-statement class, which is how these two turned out to have
+-been discarding *nothing* at all), and nothing was destroyed. Of fifteen attacks on that contract,
+-applied one at a time to copies of the tree, thirteen die; the two honest edits -- a reworded
+-comment, a renamed local -- stay green.
++been discarding *nothing* at all), and nothing was destroyed.
++
++**One refusal, one disposal, even when the refusal's own report raises** (#304). Both drivers catch
++the refusal twice — inside the `with`, and again outside it for a fixture that refused before a
++browser existed — so anything that raises *inside* the first disposal is caught by the outer handler
++and read as a second refusal. Measured 11 Nov on `origin/main` at `1e31cac`, with the operator's
++stderr refusing one write (the first sentence printed after `REFUSED.txt` exists on disk): the note was
++written twice — two `refusals (1):` blocks, the second one ending `refused: OSError: [Errno 9] Bad file
++descriptor`, the diagnostic's words last — while the drawer held the one frame it had always held.
++`cdp.SingleRefusal` decides that now, and it sets its flag *before* the call, so a disposal that dies
++mid-report is still the run's only disposal; the outer arm reports what raised and writes nothing.
++
++What it reports is chosen from the disk, not from the flag, because the flag can be true when nothing
++was written. Kill `report_refusal`'s headline instead of the sentence after the note and the disposal
++dies having produced no note and no frame: `rc 1`, no `REFUSED.txt`, `--out` untouched — and the first
++version of this fix printed "that file holds the one note this run wrote" straight over that.
++
++Three failures inside one disposal are attacked, in one rule — `pages.py --self-test`'s "a refusal whose
++own report raises is disposed of once", one of its 78 — because each leaves something different on disk
++to be honest about. `note` (stderr dying on the first sentence taken after `REFUSED.txt` exists) is
++#304's double write, and wants one header, one block, and a note ending on the page's own words.
++`headline` (stderr dying on `REFUSED:` itself) wants the transcript to say nothing was written and never
++to claim a note. `shot` (the browser refusing the photograph once) wants the empty drawer blamed on the
++browser — and that one is #304's own named repro, which measuring falsified: `capture_refused` catches,
++prints `no frame of the refused page: …` and returns None, so a failing photograph cannot re-refuse
++anything (`keeps 1`, one block). The double write needs a raise from a step nothing wraps, and the
++summary `print` after the note is one. The cell stayed anyway, because the empty drawer it produces was
++being explained by a sentence that blamed the fixture whatever the cause was; `cap is None` now chooses
++the reason, and the fixture arm's wording is unchanged byte for byte.
++
++`python3 scripts/attack-capture-self-test.py` — 47 attacks, 31 caught, 6 honest edits still green, 10
++holes — patches each of the five places that could undo any of that (the flag, the branch that reads the
++disk, the branch that reads `cap`, and the outer arm of either driver) into a copy of the tree and
++requires a red verdict. Each of the five makes exactly one rule fail, `capture self-test: 1 of 78 rules
++failed`, and across the five runs not one of the 44 problem lines names any other rule.
++
++One boundary is left open, deliberately: the *fixture* arm has a single handler, so a report that dies
++there is not mistaken for a second refusal — it simply escapes, and `main()` never returns. Measured on
++the same matrix: `rc=RAISED OSError: [Errno 9] Bad file descriptor`, one block, `--out` intact. Stopping
++that means deciding what every diagnostic in this package does when stderr has gone, which is a wider
++question than one disposal, so it is written up in `docs/issues-from-d-0065.md` with the four-cell
++matrix above and the one command that files it, rather than folded in here.
+ 
+ ## The negative control, and why a refusal nobody watched fire proves nothing
+ 
+diff --git a/testing/capture/cdp.py b/testing/capture/cdp.py
+index 61c2408..648c962 100755
+--- a/testing/capture/cdp.py
++++ b/testing/capture/cdp.py
+@@ -280,6 +280,13 @@ def refuse_single_shot(cap, mode, out, name, frame, why):
+     stale file it did not write, the frame it did take, the count of what is in the directory.
+     `report_refusal` and `capture_refused` both report and never raise, because this runs from inside
+     a refusal handler and a diagnostic that dies replaces the real cause with the diagnostic's own.
++
++    That rule is a wish about a `print`, and a `print` can die: a closed stderr, an `EPIPE` from
++    `| head`, and the sentence after the note is on disk raises `OSError`. So the rule is not left to
++    good behaviour -- `SingleRefusal` below is what makes a disposal that raises unable to be refused
++    a second time, and `pages.py --self-test`'s rule "a refusal whose own report raises is disposed
++    of once" is what keeps it true (#304 measures the broken version: two `refusals (1):` blocks in
++    one `REFUSED.txt`, the second one quoting the diagnostic instead of the page).
+     """
+     keep = refused_dir(mode)
+     report_refusal(name, why)
+@@ -300,13 +307,104 @@ def refuse_single_shot(cap, mode, out, name, frame, why):
+     else:
+         # The refusal came from the fixture, before there was a page to photograph. "0 frame(s)" would
+         # be a true sentence that answers the wrong question -- the operator is looking for a picture
+-        # and is owed the reason there is none, not a zero.
+-        print(f"  no frame could be taken, so {keep} holds none: this run was refused before it had "
+-              f"a page in a browser to photograph. {REFUSED_NOTE} is there with the refusal and the "
+-              f"conditions; nothing was written to {out}", file=sys.stderr)
++        # and is owed the reason there is none, not a zero. The reason has TWO cases though, and the
++        # sentence used to name only one of them: `capture_refused` reports a failed photograph and
++        # returns None instead of raising, so an empty drawer also means the page WAS up and the
++        # browser is what failed. Measured 11 Nov with the fake session refusing one screenshot: the
++        # transcript told an operator whose browser had just answered a page that it "was refused
++        # before it had a page in a browser to photograph", which sends them to `lock-setup.sh` for a
++        # websocket problem. `cap is None` is the fixture, and nothing else -- which is true of these
++        # two drivers only because `SingleRefusal` suppresses the retry: the outer arm also disposes
++        # with `cap=None`, and before #304 that second call reached this same sentence for a run that
++        # had a live browser in its first attempt.
++        why_none = ("this run was refused before it had a page in a browser to photograph"
++                    if cap is None else
++                    "the page was up and the photograph of it is what failed -- the line above this "
++                    "one is what the browser answered")
++        print(f"  no frame could be taken, so {keep} holds none: {why_none}. {REFUSED_NOTE} is there "
++              f"with the refusal and the conditions; nothing was written to {out}", file=sys.stderr)
+     return kept
+ 
+ 
++def refusal_reason(exc):
++    """The one sentence a refusal is stated in, from either exception shape a driver catches.
++
++    `SystemExit` already carries the operator's sentence, so it is printed as written; anything else
++    has to name its type, because a bare `the connection was reset` in `REFUSED.txt` is a `RuntimeError`
++    or an `OSError` and the difference is the diagnosis. Both single-frame drivers catch the two shapes
++    in two nested handlers and now a third time in the outer one, so six call sites used to spell this
++    expression out -- and a note whose sentence depends on which handler happened to catch the page is
++    the same drift `refusal_note` was moved here to stop.
++    """
++    return str(exc) if isinstance(exc, SystemExit) else f"{type(exc).__name__}: {exc}"
++
++
++class SingleRefusal:
++    """One disposal per refusal for a driver that photographs one page, decided in one place.
++
++    `lock.py` and `testlock.py` catch their refusal twice, and they have to: the inner arms sit
++    inside the `with` because `capture_refused` needs the browser this run opened, and the outer arm
++    catches `Exception` as well because a fixture that refuses before a browser exists still owes the
++    operator the note and the stale-file sentence. Nested handlers mean one more thing, though --
++    anything that raises *inside* the first disposal is caught by the outer arm and read as a second
++    refusal. Measured 11 Nov on `origin/main` at `1e31cac`, driving the real `lock.py` `main()` with a
++    faked browser and a stderr that dies once (the pointer sentence `capture_refused` prints after the
++    note has already landed): `REFUSED.txt` came back with two `# What this run refused` headers and
++    two `refusals (1):` blocks, the second block's sentence was `OSError: [Errno 9] Bad file
++    descriptor` rather than the page's, `keep_refused` had run twice against a drawer holding one
++    frame, and the last thing the operator read was a refusal of the diagnostic. #304.
++
++    So this object holds the flag the outer arm checks, and it lives here rather than in each driver
++    for the reason #296 moved the note into `refusal_note`: the two drivers are one shape, and a rule
++    written twice is a rule one of them can stop meaning.
++
++    The flag is set BEFORE the call, never after. A disposal that died is still a disposal -- it
++    wrote the note and moved the stage, and what killed it was its last sentence -- so the retry is
++    the thing being refused, not something to be earned by a clean exit. A driver that wants to know
++    whether it was refused reads `disposed`; nothing else in the package does.
++    """
++
++    def __init__(self, mode, out, name, frame):
++        self.mode = mode
++        self.out = out
++        self.name = name
++        self.frame = frame
++        self.disposed = False
++
++    def refuse(self, cap, why):
++        """Dispose of this run once, however many handlers its refusal passes through.
++
++        Returns what `refuse_single_shot` returned on the one call this makes, and None on every call
++        after it. On those, `why` is no longer a refusal -- it is a diagnostic about the report -- so
++        it is reported as one, and the sentence is chosen from what is actually on disk rather than
++        from the flag: a disposal that died in its FIRST print never wrote the note, and telling the
++        operator that a note exists which does not is the same invention in the opposite direction.
++        Measured 11 Nov on the page arm with the sink dying on `report_refusal`'s headline: `rc 1`, no
++        `REFUSED.txt`, the drawer never created, `--out` untouched.
++
++        The failed disposal is not retried when it wrote nothing either. A stderr that refused one
++        write refuses the retry's first print as well, and that second death lands in the outer
++        handler with nothing left to catch it -- a traceback over a run that had already decided to
++        return 1. Saying what is missing costs nothing and cannot fail twice.
++        """
++        if self.disposed:
++            note = op.join(refused_dir(self.mode), REFUSED_NOTE)
++            if op.isfile(note):
++                print(f"  this refusal was already disposed of: the report about it raised ({why}), "
++                      f"and a second disposal would append a second block to {note} for one "
++                      f"refusal. {note} holds the one note this run wrote, and nothing was "
++                      f"appended to it.", file=sys.stderr)
++            else:
++                print(f"  this run's refusal was disposed of once already, and that disposal wrote "
++                      f"nothing: the report about it raised ({why}) before {REFUSED_NOTE} existed. "
++                      f"There is no {REFUSED_NOTE} for this refusal and it will not be retried on a "
++                      f"stderr that has already refused one write; anything this run staged is still "
++                      f"in the stage, and nothing was written to {self.out}.", file=sys.stderr)
++            return None
++        self.disposed = True
++        return refuse_single_shot(cap, self.mode, self.out, self.name, self.frame, why)
++
++
+ def fixture(name):
+     """The run directory for one capture, and the fixture's own answers."""
+     d = op.join(RUNS, name)
+diff --git a/testing/capture/lock.py b/testing/capture/lock.py
+index 4873084..8f1a78b 100755
+--- a/testing/capture/lock.py
++++ b/testing/capture/lock.py
+@@ -242,26 +242,32 @@ def main():
+     # never after the artifact itself: `lock.png` is the file an operator quotes, and a refused frame
+     # wearing that name is the ambiguity this folder refuses hardest (#222).
+     frame = f"{ARTIFACT}@{cdp.WIDTH}.png"
++    # One disposal per refusal, decided in one place. The two handlers below are nested, so anything
++    # that raises INSIDE the first disposal -- the pointer sentence `capture_refused` prints after the
++    # note has already landed, on a stderr that has stopped taking writes -- reaches the outer handler
++    # as though the page had refused a second time, and the second disposal appends a second
++    # `refusals (1):` block whose sentence is the diagnostic's. #304 measured it; `cdp.SingleRefusal`
++    # is the fix shape that ticket names, held in cdp so the two single-frame drivers cannot mean two
++    # different things by "once".
++    disposal = cdp.SingleRefusal(FIXTURE, out, name, frame)
+     try:
+         with cdp.Capture(FIXTURE) as cap:
+             try:
+                 return capture(cap, name)
+-            except SystemExit as exc:
++            except (Exception, SystemExit) as exc:  # a traceback is not an answer; a refusal is
+                 # The handler is inside the `with` for one reason: `capture_refused` needs the browser
+                 # this run opened, and `__exit__` closes it. A refusal is the only thing this driver
+                 # ever says about the page, so the picture it is a sentence about has to be taken
+-                # while the page is still up (#296).
+-                cdp.refuse_single_shot(cap, FIXTURE, out, name, frame, str(exc))
+-            except Exception as exc:  # a traceback is not an answer; a refusal is
+-                cdp.refuse_single_shot(cap, FIXTURE, out, name, frame,
+-                                       f"{type(exc).__name__}: {exc}")
++                # while the page is still up (#296). Both exception shapes go to the same sentence
++                # because `refusal_reason` is the one place that decides how a shape is stated -- the
++                # disposal must not depend on which handler happened to catch the page.
++                disposal.refuse(cap, cdp.refusal_reason(exc))
+     except (Exception, SystemExit) as exc:
+         # The fixture refused before there was a browser to photograph: no `lock-setup.sh` has run,
+         # no daemon binary, a port somebody else is holding. The refusal and the stale-file sentence
+-        # are still owed to the operator, and so is the note; there is simply no page to look at.
+-        cdp.refuse_single_shot(None, FIXTURE, out, name, frame,
+-                               str(exc) if isinstance(exc, SystemExit)
+-                               else f"{type(exc).__name__}: {exc}")
++        # are still owed to the operator, and so is the note; there is simply no page to look at. And
++        # when the inner disposal is what raised, this is the arm that sees it -- and writes nothing.
++        disposal.refuse(None, cdp.refusal_reason(exc))
+     # Every refusal lands here and the exit code is decided once, on the outside. It used to come
+     # from the refusal helper raising, which also made the disposal on the line after every call to
+     # it dead code -- and a disposal that never ran is how a refused run came to destroy the only
+diff --git a/testing/capture/pages.py b/testing/capture/pages.py
+index deb6820..eace23d 100755
+--- a/testing/capture/pages.py
++++ b/testing/capture/pages.py
+@@ -1011,11 +1011,11 @@ def main(shoot_fn=None, record_fn=None):
+             # nobody could look at. What is NOT here is a partial publish -- `out` still gets
+             # nothing, and the nine committed frames still come from one fixture in one state or
+             # they come from nowhere (#222 is the report on what a half-replaced set does).
+-            # The note is built on its own statement rather than inside the call below, and that is a
+-            # gate's requirement, not a taste: `scripts/attack-capture-self-test.py` attacks this
+-            # disposal by anchoring on the keep call, and an aligned continuation line retires the
+-            # moment a field is added or a name is renamed -- which is exactly how the row went stale
+-            # on 11 Nov (#1048; `35f2a41` repaired the same accident in the mutation battery). D-0062.
++            # The note is built on its own statement, not inside the call below, because the attack
++            # suite anchors on the keep call (`scripts/attack-capture-self-test.py`), and the wrapped
++            # form this replaced retired on a rewrap on 11 Nov (#1048; `35f2a41`; D-0062). A rewrap
++            # is all the hoist buys off: the anchor is this call's own text, so renaming `note` or
++            # giving `keep_refused` a kwarg retires it too -- loudly (INVALID, exit 1), not silently.
+             note = cdp.refusal_note(mode, out, fixture_envs(selected), notes)
+             kept = cdp.keep_refused(keep, note=note, out=out)
+             for width, pages, untested in refused:
+@@ -1127,15 +1127,30 @@ def main(shoot_fn=None, record_fn=None):
+ # that #220 had made the wrong verb: it now counts one keep per refusal on both refusal arms and reads
+ # the kept frame off the disk, and the rule beside it reads the refusal's own sentences back so the
+ # fresh frame cannot be confused with the previous run's file at --out.
++# Plus one from #304 on the same two drivers, for the failure the rule above cannot reach: both of them
++# catch the refusal twice, so a disposal that raises on its own report is caught again and refuses the
++# page a second time -- two `refusals (1):` blocks, one frame, and the note ending on the diagnostic.
++# That rule drives the same two drivers with the operator's stderr dying once, after the note has
++# landed, and reads back the count, the note's shape and the sentence the operator is still owed.
+ # The two canaries are registered like every other rule and deliberately not counted: they exist to
+ # prove the helper is not hollow.
+-EXPECTED_RULES = 77
++EXPECTED_RULES = 78
+ 
+ 
+ class _FakeSession:
+-    def __init__(self, log):
++    """A CDP session that answers, and can be made to fail its photograph exactly once.
++
++    `die_once` is #304's second trigger: the ticket's own repro is "a failure inside `refused_frame`
++    after the note write -- a `Capture` call that raises once", which is the disposal raising between
++    the note landing and the frame landing. That is a different shape from a dying `print`, because the
++    note survives and the picture does not, so it gets its own cell in the rule rather than being
++    folded into the sink's two arming points.
++    """
++
++    def __init__(self, log, die_once=False):
+         self.log = log
+         self.closed = False
++        self.die_once = die_once
+ 
+     def publish(self):
+         self.log.append("publish")
+@@ -1151,9 +1166,16 @@ class _FakeSession:
+         closed with the browser. #296 moved a driver's keeping inside the `with` for this fact alone,
+         and a fake that kept answering after teardown would let the disposal move back out and still
+         hand the rules a frame.
++
++        The once-only refusal is logged as `shot-refused` rather than only raised, so the rule can tell
++        "the injection fired" from "the injection was never reached" -- a cell that grades a run where
++        nothing was attacked is the green-that-measured-nothing #1048 refuses to accept in a mutant.
+         """
+         if self.closed:
+             raise RuntimeError("the browser this run opened has been torn down")
++        if self.die_once:
++            self.log.append("shot-refused")
++            raise RuntimeError("the photograph died")
+         self.log.append("screenshot")
+         return b"selftest frame, not a PNG on purpose"
+ 
+@@ -1167,9 +1189,9 @@ class _FakeCap:
+     apart from it, and the rule built on that pair pinned a state production cannot reach.
+     """
+ 
+-    def __init__(self, log, fixture_name="pages"):
++    def __init__(self, log, fixture_name="pages", die_once=False):
+         self.log = log
+-        self.session = _FakeSession(log)
++        self.session = _FakeSession(log, die_once=die_once)
+         self.base = "http://127.0.0.1:0"
+         self.name = fixture_name
+ 
+@@ -1600,7 +1622,47 @@ def _run_shoot(got, width, log=None, where=None, spec=None, fixture_untested=Fal
+ _PLANTED_FRAME = b"a committed frame planted by --self-test, not a PNG"
+ 
+ 
+-def _run_single_shot(mod, exc, at="page", out_is_keep=False):
++class _StderrThatDiesOnce(io.StringIO):
++    """A stderr that refuses exactly one write, at one of two moments, and then works again.
++
++    `when="note"` fires on the first write taken while `REFUSED_NOTE` exists on disk -- the shape #304
++    is written about. The note is the line a disposal has to cross before a second block becomes
++    possible: `keep_refused` appends it, and only then does `capture_refused` photograph the refused
++    page. Stating the trigger as a fact about the disk rather than as a piece of prose to match is what
++    stops a reworded pointer sentence from silently un-arming the sink.
++
++    `when="headline"` fires on the first write of `report_refusal`'s own headline, which lands before
++    anything at all has been written. That disposal dies having produced no note and no frame, and then
++    the guard's sentence about it is the only thing the operator reads -- so it must not claim a note
++    exists. Measured 11 Nov on the page arm: `rc 1`, no `REFUSED.txt`, no drawer, `--out` untouched --
++    and the first version of this fix printed "that file holds the one note this run wrote" straight
++    over that, which is the invention the second cell exists to keep impossible.
++
++    One death either way. A stderr that failed every write would take the retry's own report down at
++    its first print too, and the run would end in a traceback for a reason the driver had already
++    handled; one death isolates "this report died" from "stderr is gone". And `refused` counts what the
++    sink actually refused, because a rule that asserts about an injection that never fired is a green
++    rule that measured nothing -- the objection #1048 raises against a mutant whose pattern matched
++    zero times.
++    """
++
++    def __init__(self, note_path, when="note"):
++        super().__init__()
++        self.note_path = note_path
++        self.when = when
++        self.refused = 0
++
++    def _now(self, s):
++        return s.startswith("REFUSED:") if self.when == "headline" else op.isfile(self.note_path)
++
++    def write(self, s):
++        if self.refused == 0 and self._now(s):
++            self.refused += 1
++            raise OSError(9, "the report's own print died")
++        return super().write(s)
++
++
++def _run_single_shot(mod, exc, at="page", out_is_keep=False, dies_at=None):
+     """Drive one single-frame driver's `main()` with its capture stubbed to refuse, and read the box back.
+ 
+     `at` picks which arm refuses. **"page"** raises from inside the live browser, where every guard
+@@ -1616,12 +1678,20 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False):
+ 
+     Returns a dict. `frames` is the refused directory's PNG listing, or None when the directory was
+     never created; `note` is REFUSED.txt or None; `planted` is the bytes still at `--out`; `keeps`
+-    counts the disposal statement and `discards` the destroying one. The frames and the note come off
+-    the disk from the real `cdp.keep_refused`/`capture_refused`, because a rule that watched a fake
+-    being handed the bytes passes with the fake doing nothing -- #220's reasoning, applied to these
+-    two drivers by #296. The disposal is still counted, through a wrapper that calls the real thing,
+-    because the property the #149-era rule paid for is that the statement is live *and* runs exactly
+-    once; the disk reading is what stops that count from being satisfiable by a hollow keep.
++    counts the disposal statement and `discards` the destroying one. `dies_at` arms one of three
++    one-shot failures inside the disposal -- `"headline"`, the operator's stderr dying on
++    `report_refusal`'s first line, before anything is written; `"note"`, the same sink dying on the
++    first sentence taken after `REFUSED.txt` exists; `"shot"`, the browser refusing the photograph
++    between the note landing and the frame landing, which is the trigger #304 itself names. Each is the
++    one failure that lets a disposal both write and raise, and each leaves a different thing on disk to
++    be honest about. `report_died` and `shot_refused` say whether the armed injection actually fired, so
++    a rule can refuse to grade a run where nothing was attacked. The frames and the note come off
++    the disk from the real
++    `cdp.keep_refused`/`capture_refused`, because a rule that watched a fake being handed the bytes
++    passes with the fake doing nothing -- #220's reasoning, applied to these two drivers by #296. The
++    disposal is still counted, through a wrapper that calls the real thing, because the property the
++    #149-era rule paid for is that the statement is live *and* runs exactly once; the disk reading is
++    what stops that count from being satisfiable by a hollow keep.
+     """
+     log, keeps = [], []
+     with _refusal_box(mod.FIXTURE) as (box, out_dir):
+@@ -1648,9 +1718,13 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False):
+         cdp.keep_refused = lambda *a, **k: (keeps.append("keep"), real_keep(*a, **k))[1]
+         if at == "fixture":
+             cdp.Capture = _raiser(SystemExit(f"{mod.FIXTURE}-setup.sh has never run"))
++        elif dies_at == "shot":
++            cdp.Capture = lambda name="pages", *a, **k: _FakeCap(log, name, die_once=True)
+         else:
+             cdp.Capture = lambda name="pages", *a, **k: _FakeCap(log, name)
+-        err = io.StringIO()
++        err = (_StderrThatDiesOnce(op.join(keep, cdp.REFUSED_NOTE),
++                                   when="headline" if dies_at == "headline" else "note")
++               if dies_at in ("headline", "note") else io.StringIO())
+         rc = "raised"
+         try:
+             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+@@ -1669,7 +1743,8 @@ def _run_single_shot(mod, exc, at="page", out_is_keep=False):
+             with open(op.join(keep, cdp.REFUSED_NOTE), encoding="utf-8") as fh:
+                 note = fh.read()
+         got = {"rc": rc, "keeps": len(keeps), "discards": log.count("discard"),
+-               "err": err.getvalue(), "frames": frames, "note": note, "keep": keep, "out": out}
++               "err": err.getvalue(), "frames": frames, "note": note, "keep": keep, "out": out,
++               "report_died": getattr(err, "refused", 0), "shot_refused": log.count("shot-refused")}
+         got["planted"] = open(planted_at, "rb").read() if op.exists(planted_at) else None
+     return got
+ 
+@@ -2157,6 +2232,162 @@ def self_test():
+                 problems.append(f"{mod_name}: a run aimed straight at --out changed the committed "
+                                 "frame it was refusing to overwrite")
+ 
++    def a_refusal_whose_report_raises_is_disposed_of_once(problems):
++        """#304: a disposal that dies on its own report must not get a second refusal.
++
++        Both single-frame handlers are nested inside an outer one that catches `Exception` too, so a
++        raise from *inside* the first disposal arrives at the outer arm looking like the page refusing
++        again. Then the driver refuses twice: `keep_refused` appends a second `refusals (1):` block,
++        `keeps` counts two against a drawer holding one frame, and the sentence the operator reads last
++        is the diagnostic's. Measured 11 Nov on `origin/main` at `1e31cac` with a stderr that dies once,
++        after the note has landed -- two note headers, one frame, and the second block reading
++        `refused: OSError: [Errno 9] Bad file descriptor`.
++
++        Two moments are attacked, because they owe the operator different sentences and only one of
++        them is this ticket's symptom. `note` is the double write. `headline` kills `report_refusal`'s
++        headline instead, so the disposal dies having written nothing at all -- no note, no drawer --
++        and the guard's sentence is the only thing left to read: it must say the disposal wrote
++        nothing. The first version of the fix printed "that file holds the one note this run wrote"
++        over exactly that state, and the flag that suppressed the second refusal is what made that
++        sentence sound earned. Nothing in the `note` cell can see that lie, so it has its own cell.
++        `shot` is the trigger the ticket itself names -- "a failure inside `refused_frame` *after* the
++        note write, a `Capture` call that raises once". Measured 11 Nov, that route cannot re-refuse
++        anything on this tree: `capture_refused` catches, prints `no frame of the refused page: ...`
++        and returns None, so the disposal finishes with one block and an empty drawer and the outer arm
++        never runs. The double write needs a raise from a step nothing wraps, and the summary `print`
++        after the note is exactly such a step -- which is why `note` is the sink and not the screenshot.
++        What the cell keeps anyway is the sentence over an empty drawer: it used to assert the run "was
++        refused before it had a page in a browser to photograph", printed over a browser that had just
++        answered a page and failed only the picture.
++
++        Three arms have to hold at once, which is why this is a rule and not a line in the other one:
++        the count of disposals, the shape of what is on disk, and what the operator is still told. A fix
++        that silences the second write by swallowing the diagnostic entirely satisfies the first two and
++        leaves the operator hunting for a frame whose pointer sentence died, so the report of the
++        failure is asserted beside the absence of a second refusal. The page arm is the one attacked:
++        the fixture arm has a single handler, so nothing downstream can mistake a dying report for a
++        second refusal there, and a rule that graded it would be grading the absence of a hazard.
++        """
++        exc = SystemExit("the page is 999 px wide at a 360 px viewport")
++        markers = {"note": "the report's own print died",
++                   "headline": "the report's own print died",
++                   "shot": "the photograph died"}
++        for mod_name in ("lock", "testlock"):
++            mod = importlib.import_module(mod_name)
++            frame = f"{mod.ARTIFACT}@{cdp.WIDTH}.png"
++            for when in ("note", "headline", "shot"):
++                where = f"{mod_name}/report-dies-{when}"
++                got = _run_single_shot(mod, exc, dies_at=when)
++                err = got["err"]
++                note = got["note"]
++                attacked = got["shot_refused"] if when == "shot" else got["report_died"]
++                if not attacked:
++                    problems.append(f"{where}: the report never raised, so nothing was attacked -- "
++                                    "this rule is its own injection and the injection did not fire")
++                    continue
++                # Shared by all three cells: one refusal, one disposal, exit 1, --out untouched, and
++                # the operator told both that a disposal had happened and what died inside it.
++                if got["keeps"] > 1:
++                    problems.append(f"{where}: one refusal ran the keep {got['keeps']} times, want at "
++                                    "most 1 -- the outer handler caught the diagnostic and re-refused "
++                                    "a page that had already been refused (#304)")
++                if got["rc"] != 1:
++                    problems.append(f"{where}: main() returned {got['rc']!r}, want 1 -- an escaping "
++                                    "diagnostic exits 1 as well, so only the return proves the driver "
++                                    "finished deciding instead of dying in its own report")
++                if got["planted"] != _PLANTED_FRAME:
++                    problems.append(f"{where}: the refusal altered {mod.ARTIFACT}.png at --out while "
++                                    "its own report was failing (#222: that file is the committed "
++                                    "evidence)")
++                if when != "shot" and "disposed of" not in err:
++                    problems.append(f"{where}: nothing says a disposal had already happened, so the "
++                                    f"operator has a dead sentence and a directory to guess about: "
++                                    f"{err.strip()[-160:]!r}")
++                if markers[when] not in err:
++                    problems.append(f"{where}: the report of the failed report does not name what "
++                                    f"raised ({markers[when]!r}), which is the only part of it that is "
++                                    "a diagnosis")
++                if when == "headline":
++                    # Nothing was written, so the only acceptable transcript owns that. The note's
++                    # absence is the assertion and not an oversight: retrying a disposal that wrote
++                    # nothing puts a second death in the outer handler with nothing left to catch it,
++                    # on a stderr that has already refused a write for exactly this reason.
++                    if note is not None:
++                        problems.append(f"{where}: the report died before {cdp.REFUSED_NOTE} existed "
++                                        f"and a note was written anyway "
++                                        f"({note.count('refusals (')} block(s) from a disposal that "
++                                        "never finished) -- the retry is a second chance to die on "
++                                        "the same sink, this time with no handler left")
++                    elif "wrote nothing" not in err:
++                        problems.append(f"{where}: nothing was written and the transcript does not say "
++                                        f"so -- the operator has {err.strip()[-160:]!r} and a drawer "
++                                        f"with no {cdp.REFUSED_NOTE} in it")
++                    elif "holds the one note" in err:
++                        problems.append(f"{where}: the transcript claims a note this run never wrote, "
++                                        "which is the invention #304 is about in the other direction")
++                    continue
++                # The other two cells both got the note written, so the note is the artifact to judge.
++                if got["keeps"] != 1:
++                    problems.append(f"{where}: the disposal ran {got['keeps']} times after writing "
++                                    "the note, want 1")
++                if note is None:
++                    problems.append(f"{where}: a report that raised after writing "
++                                    f"{cdp.REFUSED_NOTE} left no {cdp.REFUSED_NOTE}, so the sentence "
++                                    "about the kept frame has no file to be in (#211)")
++                    continue
++                heads = note.count("# What this run refused")
++                blocks = note.count("refusals (")
++                if (heads, blocks) != (1, 1):
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE} carries {heads} note header(s) and "
++                                    f"{blocks} `refusals` block(s) for one refusal, want 1 and 1 -- a "
++                                    "file that states the refusal twice answers \"which of these is "
++                                    "the frame?\" with whichever was written last")
++                if markers[when] in note:
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE} records the diagnostic as a refusal, "
++                                    "so the operator is told the report broke in the same breath that "
++                                    "it claims the page refused a second time")
++                tail = [ln for ln in note.splitlines() if ln.strip()][-1]
++                if tail != f"  refused: {exc}":
++                    problems.append(f"{where}: {cdp.REFUSED_NOTE}'s last line is {tail!r}, not the "
++                                    f"page's own refusal ({f'  refused: {exc}'!r}) -- #304's title "
++                                    "symptom: the last words of the note are the diagnostic's")
++                if err.count("REFUSED: ") != 1:
++                    problems.append(f"{where}: printed {err.count('REFUSED: ')} `REFUSED:` lines for "
++                                    "one refusal, want the one the page earned -- two of them is the "
++                                    "double write with the note removed")
++                if when == "note":
++                    if "already disposed of" not in err:
++                        problems.append(f"{where}: the note was written and a second disposal was "
++                                        "suppressed, and no line says so")
++                    if got["frames"] != [frame]:
++                        problems.append(f"{where}: a refusal whose report raised kept "
++                                        f"{got['frames']}, want [{frame!r}] -- the frame was written "
++                                        "before the sentence died, so losing the pointer must not "
++                                        "lose the picture")
++                elif got["frames"]:
++                    problems.append(f"{where}: the photograph is what raised and the drawer still "
++                                    f"holds {got['frames']} -- a frame the run never took is worse "
++                                    "than no frame at all")
++                else:
++                    # The ticket's own trigger, and the reason it is a cell: `capture_refused` reports
++                    # a failed photograph and returns None rather than raising, so nothing re-refuses
++                    # here and the whole duty is that the empty drawer is explained by the truth.
++                    # Measured 11 Nov, that sentence used to say the run "was refused before it had a
++                    # page in a browser to photograph" over a live browser -- and the sentence above it
++                    # already names what the browser answered.
++                    if "no frame of the refused page" not in err:
++                        problems.append(f"{where}: the photograph died and its own failure is not in "
++                                        f"the transcript, so the empty drawer has no cause: "
++                                        f"{err.strip()[-160:]!r}")
++                    elif "the page was up and the photograph of it is what failed" not in err:
++                        problems.append(f"{where}: the empty drawer is explained without saying the "
++                                        "page was up, which is what the operator needs to know "
++                                        "because it decides whether to look at the fixture or at the "
++                                        "browser")
++                    elif "before it had a page in a browser" in err:
++                        problems.append(f"{where}: the transcript sends the operator to the fixture "
++                                        "for a refusal that had a browser and lost only the picture")
++
+     def desktop_only_refusal(problems):
+         # The trap #149 exists for: a page that fits at 360 px and is a 1471 px document at
+         # 1024 px -- which is exactly what `overflow-wrap: break-word` alone produces. A driver
+@@ -3883,6 +4114,8 @@ def self_test():
+     rule("lock.py and testlock.py keep what a refusal measured and return 1", single_shot)
+     rule("a kept POST frame cannot be read as the committed evidence",
+          a_single_frame_keep_cannot_be_read_as_evidence)
++    rule("a refusal whose own report raises is disposed of once",
++         a_refusal_whose_report_raises_is_disposed_of_once)
+     rule("a desktop-only refusal fails the run", desktop_only_refusal)
+     rule("every page is measured at every viewport", every_viewport_measured)
+     rule("each summary line names its viewport", summary_names_each_viewport)
+diff --git a/testing/capture/testlock.py b/testing/capture/testlock.py
+index 3f42625..3fe395d 100755
+--- a/testing/capture/testlock.py
++++ b/testing/capture/testlock.py
+@@ -217,22 +217,24 @@ def main():
+     # viewport and never after the artifact. See `cdp.refuse_single_shot` for what a refusal leaves
+     # where, and #222 for why the file standing at `--out` is named instead of deleted.
+     frame = f"{ARTIFACT}@{cdp.WIDTH}.png"
++    # Same shape as lock.py, same reason: one disposal per refusal, decided by `cdp.SingleRefusal`
++    # because the two handlers below are nested and a raise from inside the first disposal otherwise
++    # reaches the outer one as a second refusal -- which is #304, measured on both drivers.
++    disposal = cdp.SingleRefusal(FIXTURE, out, name, frame)
+     try:
+         with cdp.Capture(FIXTURE) as cap:
+             try:
+                 return capture(cap, name)
+-            except SystemExit as exc:
++            except (Exception, SystemExit) as exc:  # a traceback is not an answer; a refusal is
+                 # Inside the `with`, because only the browser this run opened can show what the page
+-                # actually rendered while the run was refusing it.
+-                cdp.refuse_single_shot(cap, FIXTURE, out, name, frame, str(exc))
+-            except Exception as exc:  # a traceback is not an answer; a refusal is
+-                cdp.refuse_single_shot(cap, FIXTURE, out, name, frame,
+-                                       f"{type(exc).__name__}: {exc}")
++                # actually rendered while the run was refusing it. One arm for both shapes because
++                # `refusal_reason` is what states a shape, not the handler that caught it.
++                disposal.refuse(cap, cdp.refusal_reason(exc))
+     except (Exception, SystemExit) as exc:
+         # The probe fixture refused before a browser existed -- no `testlock-setup.sh`, no binary.
+-        cdp.refuse_single_shot(None, FIXTURE, out, name, frame,
+-                               str(exc) if isinstance(exc, SystemExit)
+-                               else f"{type(exc).__name__}: {exc}")
++        # And the arm that sees a disposal raise on its own report, which it must not answer with a
++        # second refusal.
++        disposal.refuse(None, cdp.refusal_reason(exc))
+     # One explicit 1, outside both handlers, exactly as in lock.py: reaching the end of this function
+     # means a refusal happened, and the keeping has already run beside the live browser.
+     return 1

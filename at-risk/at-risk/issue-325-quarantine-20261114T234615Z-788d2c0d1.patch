@@ -1,0 +1,105 @@
+diff --git a/scripts/attack-capture-self-test.py b/scripts/attack-capture-self-test.py
+index 899bf85..8d18844 100644
+--- a/scripts/attack-capture-self-test.py
++++ b/scripts/attack-capture-self-test.py
+@@ -92,12 +92,14 @@ PYTHON = sys.executable or "python3"
+ # The two sentences `self_test_verdict` ends with, and the third it ends with when a `return`
+ # truncated the run. `green` is the only one that means "the guard believes 81 rules hold"; a run
+ # that exits 0 without printing it has reported nothing, which is its own state (`silent`) and not a
+-# variant of green -- the whole content of #118. The optional tail on the failure line is the canary
+-# count `D-0080` adds, so that a run whose only problem is a tripped probe cannot read as "0 of 81
+-# rules failed"; it is optional because a run with quiet canaries keeps the shape it has had since
+-# #297, and this pattern is a pin on the shape, not on the arithmetic.
++# variant of green -- the whole content of #118. The optional tail on the failure line is the
++# self-check count `D-0080` added for the canaries and `D-0081` extended to the probe harness, so
++# that a run whose only problem is a tripped check cannot read as "0 of 81 rules failed"; it is
++# optional because a run with every check quiet keeps the shape it has had since #297, and this
++# pattern is a pin on the shape, not on the arithmetic.
+ GREEN_SUMMARY = re.compile(r"^capture self-test: \d+ refusal rules hold\b")
+-FAILED_SUMMARY = re.compile(r"^capture self-test: \d+ of \d+ rules failed(, \d+ canary trip\(s\))?$")
++FAILED_SUMMARY = re.compile(r"^capture self-test: \d+ of \d+ rules failed"
++                            r"(, \d+ self-check trip\(s\))?$")
+ RAN_SUMMARY = re.compile(r"^capture self-test: \d+ rules ran, want \d+")
+ 
+ CAUGHT, HOLE, GREEN = "caught", "hole", "green"
+@@ -135,13 +137,18 @@ DOCUMENTED_HOLES = {
+         "from `self_test()`; switch off `if probed != len(registry)`, `if not reported`, `if arms != 4`, "
+         "`if shapes != 4`, `if not applied`, `if not restored`, or arm 4's table-coverage witness; or satisfy a "
+         "witness with a constant instead of driving the function it claims to drive. Same floor as "
+-        "the verdict's `if bad:` and the canary pair, and the same answer: listed. What would close "
+-        "the first of them -- the only one that costs the whole guard -- is a probe tally the verdict "
+-        "is HANDED as a third argument rather than a list `self_test()` chooses whether to fill; "
+-        "nothing smaller does, because every channel out of `self_test()` is a value it decides to "
+-        "put there. The mutations the arms DO catch are rows above: hollowing `_apply_probe`, making "
+-        "an undo not undo, dropping a verdict shape, and stopping `rule()` registering its rules all "
+-        "come back CAUGHT.",
++        "the verdict's `if bad:` and the canary pair, and the same answer: listed. The remedy this "
++        "class named when it was written -- "
++        "\"a probe tally the verdict is HANDED as a third argument rather than a list `self_test()` "
++        "chooses whether to fill\" -- exists now (`D-0080` handed the verdict a third argument, "
++        "`D-0081` counted `PROBE:` findings into it), and it is not a remedy: measured on the merged "
++        "tree, the patch that replaces the `_rule_probes_are_live(registry, ran, bad)` call with "
++        "`pass` still prints `capture self-test: 81 refusal rules hold` at exit 0, because the tally "
++        "is 0 precisely where the thing that would have filled it used to be. Nothing inside "
++        "`self_test()` closes this, for the reason already given: every channel out of it is a value "
++        "it decides to put there. The mutations the arms DO catch are rows above: hollowing "
++        "`_apply_probe`, making an undo not undo, dropping a verdict shape, and stopping `rule()` "
++        "registering its rules all come back CAUGHT.",
+     "the canary pair's own comparison is unguarded":
+         "`if counts != want_counts or len(probe_bad) != want_problems:` is the only sentence proving "
+         "`rule()` is not hollow, and it sits one level above the pair it reads: switched off, the "
+diff --git a/testing/capture/pages.py b/testing/capture/pages.py
+index 315e268..d898a8f 100755
+--- a/testing/capture/pages.py
++++ b/testing/capture/pages.py
+@@ -5418,10 +5418,19 @@ def self_test():
+     # table would need the table to be broken first.
+     _rule_probes_are_live(registry, ran, bad)
+ 
+-    return ran, bad, canaries
+-
+-
+-def self_test_verdict(ran, bad, canaries):
++    # Every check in this run that is about the machinery rather than a driver is counted here,
++    # because none of it is in `ran` and `EXPECTED_RULES` does not contain it: the canaries count
++    # themselves where they trip, and a harness finding carries the `PROBE:` tag the arm that raises
++    # it writes -- a label at the site, which is what makes this a count rather than the subtraction
++    # D-0080 refused. Deleting the call above is still silent, and no tally inside this function can
++    # close it: the number is 0 precisely because the thing that would have filled it is gone. That
++    # is the floor `a probe-harness arm's own comparison is unguarded` lists, and D-0081 measured it
++    # rather than assuming the tally fixed it.
++    self_checks = canaries + sum(1 for p in bad if p.startswith(f"{PROBE}:"))
++    return ran, bad, self_checks
++
++
++def self_test_verdict(ran, bad, self_checks):
+     """Turn what self_test() returned into an exit code, outside the code whose reach it measures.
+ 
+     The count check lives here rather than at the tail of self_test() for the reason mutate.py
+@@ -5429,10 +5438,13 @@ def self_test_verdict(ran, bad, canaries):
+     both lists are already complete by then, so a reach check placed after them cannot see the
+     block that never ran.
+ 
+-    `canaries` comes back as a number of its own rather than being folded into `len(bad) - failed`,
+-    because that arithmetic is wrong twice over: a rule may append more than one problem, so the
+-    difference is not a count of canaries, and the two probes are not claims about a driver, so
+-    counting them as rules would make the denominator lie in the other direction. D-0080.
++    `self_checks` is how many checks ran that are NOT claims about a driver -- the two canaries and
++    every finding the probe harness raises -- and none of them is in `ran`, so none of them appears
++    in the first number of the failing line. It comes back as a number of its own rather than being
++    folded into `len(bad) - failed`, because that arithmetic is wrong twice over: a rule may append
++    more than one problem, so the difference is not a count of anything, and counting these as rules
++    would make the denominator lie in the other direction. D-0080 for the canaries, D-0081 for the
++    harness findings the merge with D-0076 added.
+     """
+     if len(ran) != EXPECTED_RULES:
+         print(f"capture self-test: {len(ran)} rules ran, want {EXPECTED_RULES} "
+@@ -5441,7 +5453,7 @@ def self_test_verdict(ran, bad, canaries):
+     if bad:
+         for p in bad:
+             print(f"  capture self-test: {p}", file=sys.stderr)
+-        tail = f", {canaries} canary trip(s)" if canaries else ""
++        tail = f", {self_checks} self-check trip(s)" if self_checks else ""
+         print(f"capture self-test: {len([n for n, k in ran if k])} of {EXPECTED_RULES} "
+               f"rules failed{tail}", file=sys.stderr)
+         return 1

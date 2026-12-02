@@ -1,0 +1,6 @@
+M  .opencode/skills/factory/SKILL.md
+M  docs/factory.md
+UU factory/DECISIONS.md
+M  factory/factory.sh
+M  factory/next-decision-id.sh
+M  factory/selftest.sh

@@ -1,0 +1,2 @@
+ M testing/capture/manifest.py
+ M testing/capture/pages.py

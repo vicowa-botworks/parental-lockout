@@ -1,0 +1,16 @@
+M  .opencode/skills/factory/SKILL.md
+M  AGENTS.md
+M  DECISIONS.md
+M  docs/factory.md
+A  docs/issues-from-d-0065.md
+UU factory/DECISIONS.md
+M  factory/common.sh
+A  factory/escalation-label.sh
+M  factory/factory.sh
+M  factory/selftest.sh
+M  scripts/attack-capture-self-test.py
+M  testing/capture/README.md
+M  testing/capture/cdp.py
+M  testing/capture/lock.py
+M  testing/capture/pages.py
+M  testing/capture/testlock.py

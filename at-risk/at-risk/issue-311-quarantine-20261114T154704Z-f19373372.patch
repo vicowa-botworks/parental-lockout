@@ -1,0 +1,614 @@
+diff --git a/.opencode/skills/factory/SKILL.md b/.opencode/skills/factory/SKILL.md
+index 98a32ba..df90a6b 100644
+--- a/.opencode/skills/factory/SKILL.md
++++ b/.opencode/skills/factory/SKILL.md
+@@ -198,9 +198,12 @@ When you reach a decision point, do this instead, in this order:
+    commit is the only thing left between you and a duplicate id.
+    Read the stderr line the allocator prints beside the id, not only the id. It says `REFRESH` with the
+    age of the union behind the answer, or `REFRESH-BLIND` with the reason a sibling cut from another
+-   clone is not in that union at all -- a refspec that fetches one branch, or refs older than
+-   `FACTORY_ID_MAX_AGE` (300s). `REFRESH-BLIND` means fetch and re-read before you write the entry: run
+-   the `git fetch --prune origin` the line names, then take the number that comes back. That is the
++   clone is not in that union at all -- a refspec that cannot fetch a branch (the test is the source side
++   of the colon, so `+refs/pull/*/head:refs/remotes/origin/pr/*` counts as blind even though it carries a
++   star), or refs older than `FACTORY_ID_MAX_AGE` (300s). `REFRESH-BLIND` means fetch and re-read before
++   you write the entry: run the `git fetch --prune origin` the line names, and when that line names a
++   `git config remote.origin.fetch` write instead, make that write first -- a fetch cannot widen a
++   refspec, only a config write can -- then take the number that comes back. That is the
+    window #303 measured: two units were handed `D-0058` 2260s apart -- `06b7c29` wrote its entry at
+    11:32:24-0500 and the second unit took its `pre-D-0058` checkpoint `4537b9d` at 12:10:04-0500, the
+    moment its allocator ran -- because that allocator had a true answer about refs it could not see and
+diff --git a/docs/factory.md b/docs/factory.md
+index 1ad4c40..c8e4768 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -1477,8 +1477,22 @@ Two things the fetch cannot do. It does not make the id *reserved*: two ticks th
+ same second still agree, and only the re-read immediately before the entry commit narrows that. And it
+ is bounded, so on an origin that accepts the connection and never answers the activation proceeds on
+ stale refs and says so -- `REFRESH-TIMEOUT`, with how old `origin/<trunk>` is -- rather than holding
+-`factory/run/lock` while the queue freezes behind a read. A clone whose refspec names one branch
+-cannot learn a sibling's branch at all, and the activation says that too, as `REFRESH-BLIND`.
++`factory/run/lock` while the queue freezes behind a read. A clone whose refspec cannot fetch
++`refs/heads/*` cannot learn a sibling's branch at all, and the activation says that too, as
++`REFRESH-BLIND`. #309 is the half of that sentence the test missed: the test was a literal `*` anywhere in
++the line, and `+refs/pull/*/head:refs/remotes/origin/pr/*` -- what someone adds to get pull-request heads
++locally -- carries its star on the *destination* side while fetching nothing that ever fills
++`refs/remotes`. Measured against the shipped allocator on a clone cut before its sibling pushed:
++`D-0002` on stdout and `REFRESH … 0s old` on stderr, with `D-0002` sitting on `refs/heads/issue-sib`. So
++the rule is one prefix per line, on the source side of the colon, and it is one rule for both components:
++`blind_coverage` in the allocator is the read, and `factory_refresh_origin` journals from it -- through
++`--get-all`, not `--get`, because `--get` answers with the LAST value of a multi-valued key (measured, git
++2.53.0) and would call a healthy clone blind depending on the order two refspec lines were appended. Any
++learning line satisfies it, so the `pr/*` line added *beside* the wildcard stays clean; calling that blind
++costs a fetch on every entry commit and buys no wrong id. `+refs/*:refs/*` is called blind, which is the
++true verdict for every tree this command reaches, because a bare mirror is refused as "not a readable git
++checkout" before these arms run and a working clone carrying it cannot fill `refs/remotes` even when it
++fetches -- git refuses the write, `fatal: refusing to fetch into branch …`.
+ 
+ That activation is one fetch at one moment, and the unit's own re-read can be an hour later. `D-0058`
+ was written twice on 11 Nov for exactly that reason, on three timestamps worth having straight:
+@@ -1505,11 +1519,28 @@ branch, so it is true of every allocation this harness has ever made.
+ What the marker buys is a procedure, and `factory/selftest.sh` pins the procedure rather than the
+ promise. One sentence, in the skill and here: `REFRESH-BLIND` means fetch and re-read before the entry is
+ committed -- run the `git fetch --prune origin` the line names, then write the entry with the number that
+-comes back. Five counted legs and four controls cover it: the two arms -- a refspec that names one
+-branch, and refs older than the bound -- each on a fixture that trips that arm alone and each with a
+-control deleting just that arm from the arm list; a clean read pinned to stay quiet, with the control
+-that makes the verdict unconditional so the same tree is called blind too; the bound moved instead of
+-the tree; and a checkout with no origin at all. The limit is pinned too, on #303's own shape: a clone
++comes back; where the line names a `config remote.origin.fetch` write instead, that write comes first,
++because a fetch cannot widen a refspec. Nine counted legs and four controls cover it -- re-derive them
++from the run rather than from this sentence, which was a row short of its own list until #309:
++
++```bash
++bash factory/selftest.sh 2>&1 | sed -n '/a current read says so/,/no origin is refused/p'
++```
++
++The two arms -- a refspec that cannot fetch a branch, and refs older than the bound -- each on a fixture
++that trips that arm alone and each with a control deleting just that arm from the arm list; a clean read
++pinned to stay quiet, with the control that makes the verdict unconditional so the same tree is called
++blind too; the bound moved instead of the tree; a checkout with no origin at all; and the four shapes
++#309 added at the coverage arm -- a `pr/*` refspec refused, the `pr/*` line merely added beside the
++wildcard still clean, an absent key still not blind, a mirror's `+refs/*:refs/*` refused.
++
++The activation's copy of the rule is pinned beside these, and had no pin at all before: a leg runs the
++shipped `factory_refresh_origin` over a primary checkout planted with the `pr/*` refspec and refuses the
++journal until it says `REFRESH-BLIND` *and* the allocator refuses the unit tree beside it -- one refspec,
++one verdict, two components -- with a control deleting that arm's guard, which must send the journal quiet
++while the allocator keeps refusing. Before #309 nothing in the file had ever run that function over a
++narrowed refspec (measured: its only two call sites used the healthy wildcard), so deleting the whole arm
++moved no leg while the comment beside it announced a control that did not exist. The limit is pinned too, on #303's own shape: a clone
+ seconds old whose sibling pushed a second ago reads *clean* and answers `D-0002` while `origin` already
+ holds `D-0007`. No offline read can see that push, so `FACTORY_ID_MAX_AGE` (300s) is how wide a window
+ the command refuses to be silent about -- a risk window chosen from the time a sibling needs to write an
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 236189a..51788f8 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -7844,12 +7844,12 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   on this branch before the merge and 17 that arrived with `origin/main` in `faf4590`, 10 of them one bare
+   `README.md` because `main` grew a fifth file with that name. That is also why the constant moved from 378
+   to 517 in this commit instead of falling. The rule is written into the three documents that govern an
+-  entry: `docs/factory.md:1940` "carries its own anchor" is the section, `AGENTS.md:52` "naming what is owed, and stop"
++  entry: `docs/factory.md:1971` "carries its own anchor" is the section, `AGENTS.md:52` "naming what is owed, and stop"
+    sits in the bullet that now shows the form, and the last hazard in the factory skill is
+   this one. Each placement was decided before the edit by `--citations <path>` -- the highest cited line
+   was 50 in `AGENTS.md`, 1083 in `docs/factory.md` and 434 in the skill, so every insertion went below it
+   -- and `faf4590` then moved two of those three, which is the rule's thesis stated about its own entry.
+-  The `Chose:` here is the third option, and the second is refused by `docs/factory.md:1992` "the exact class of failure the issue was filed about". This entry is the log's first with anchored citations -- 11,
++  The `Chose:` here is the third option, and the second is refused by `docs/factory.md:2023` "the exact class of failure the issue was filed about". This entry is the log's first with anchored citations -- 11,
+   six checked against the tree and five naming the revision they were read at -- and the gate refused it
+   three times on the way in, which is the only proof here that the rule bites: an anchor split by a line
+   wrap is no anchor, a bare `5be86e5`-style coordinate is what a revision-qualified citation says instead
+@@ -8264,7 +8264,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Refers: H-0142, H-0143, H-0144, H-0155, H-0159, H-0161
+ 
+-- Why: Option 3 is not a move a unit has and not one this repository survives: force-push is denied to a tick by `.opencode/opencode.jsonc`, and `AGENTS.md` records that `allow_squash_merge` and `allow_rebase_merge` are both false here, so the only merge available is a merge commit whose history is permanent. A conflict therefore has to be resolved forward, and the whole question is what the resolution is and how it is proved. Option 1 is refused on the standing ground -- a conflict hunk is git's guess about alignment (`H-0142`'s cut, kept by `H-0145`, `H-0152`, `H-0161`) -- and the guess was measured here rather than quoted: git put this branch's whole 18-line `H-0155` block on one side of `main`'s five-entry block (`H-0154`, `H-0157`, `H-0158`, `H-0159`, `H-0161`, 422 lines) in ONE hunk at line 7281, which offers exactly two orders and calls neither of them a verdict. The order is the gate's: `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" refuses an entry whose number sits below its predecessor's, so `H-0155` fits in one place only, between `H-0154` (`main`'s heading 7281) and `H-0157` (7331). Both orders were run, not asserted: the splice below answers `155 entries across 1 log(s)` and exit 0, while the same bytes with this branch's block appended after `main`'s last heading answer `:7736: H-0155 is out of order (H-0161 came before it); the log is a history and a history that jumps around cannot be bisected` and exit 1. Option 4 is refused by tie-break 3 -- a refusal to proceed on input that is missing beats a quieter file -- applied to a merge, where the missing input is somebody else's sentence. It is also wrong on its own facts: the paragraph is where `triage.sh --help` explains the `detail` column, `main`'s sentence explains the two marks that do NOT change the class and this branch's explains the one class whose detail names the label it read, they qualify different values of the same column, and the paragraph carries both. Option 5 is refused because `H-0143` and `H-0144` measured it twice already: rewriting coordinates in place deletes lines the other side wrote, which poisons the zero-deletion census that is the only evidence a splice kept both intents, and it re-dates a measurement in place -- a coordinate is a measurement at a head. What option 5 would have cost here, measured with the throwaway instrument in `/tmp/opencode/cite-instrument.py` (precedent `H-0145`, `H-0152`, `H-0161`; #318 still owns the shipped checker): of this branch's citations, 163 rows over 101 unique probes aim at a file this merge changes and 62 of those probes now land on different text; of `main`'s, 151 rows over 95 probes with 73 moved; **none of the 135 lost its target text**, and 11 and 16 of them respectively name text that occurs more than once and so cannot be re-pointed by text at all -- exactly what `H-0145` found. Tie-breaks, in order. 1 silent: nothing here touches `go.mod`. 2 (`*bool` ambiguity) does not apply to harness prose. 3 decides option 4, above. 4 (fewest files): the splice touches the two files that collided; option 5 touches both logs and 135 probes. 5 (reversible by `git revert`) separates nothing -- every option here is one merge commit. 6 (convention) is the blob cut the last five conflicts used. What it cost, stated plainly. **(a)** This is the first collision on this hazard where a line diff cannot be the evidence, because both sides wrote into the same paragraph: the merged text keeps `main`'s words in order with only its last line extended by this branch's sentence, and keeps this branch's sentence verbatim re-wrapped across two lines, so `diff` reports one modified line where two pure additions would read better to a reviewer. The replacement evidence is the word walk quoted in the `Effect:`. **(b)** Fresh coordinates: every one of the 24 rows / 18 unique probes written on a line added since the base belongs to `main` -- this branch's added lines carry no qualified `path:line` at all, so nothing this unit wrote can be moved by this merge. Of `main`'s 18, 3 unchanged, 13 moved with their text still in the file, 1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree, and 1 (the `README.md` row naming line 588) pointed past the end of its file where it was written -- the known `README.md` family. Whole-tree, the four logs carry 425 tokens / 8 past EOF on the base and on this branch and 449 / 11 on `main`; the merged tree reads 449 / 11 with this entry not yet written and 452 / 11 with it -- the merge itself adds neither a token nor a broken pointer, the three tokens this entry mints all resolve against the tree that ships them, and `main`'s three broken ones arrived with `main`. **(c)** A leg of `factory/selftest.sh` cannot pass while a conflict is unresolved, and its message contradicts itself when it fires: `index_exec_problems` (`factory/selftest.sh:13786-13793` "the names git does not hold at 100755") reads the mode with `git ls-files -s -- factory/$f | awk '{print $1}'`, an unmerged path has three stage entries and no stage 0, so `$mode` is the three-line string `100755\n100755\n100755`, the `[ "$mode" = "100755" ]` test fails, and the leg prints `not 100755 in the index: triage.sh(100755`. Measured on the two runs of one identical tree (`/tmp/selftest-merged.log`, whose `FAIL` row runs 817-819 because the mode string breaks its own `%-40s` column and glues the explanation to the third row, summary at 861): `630 passed, 1 failed` with the conflict still in the index, `631 passed, 0 failed` after `git add` (`/tmp/selftest-merged2.log`), the file's mode never having been anything but 0755. Reproduced independently of that tree, in a throwaway clone at `aac8218` with a synthetic one-line conflict in `factory/triage.sh` and the predicate sourced straight out of the file (there the function sits at line 13254): `RESULT[triage.sh(100755$ 100755$ 100755)]` under `cat -A`. So the first thing a conflict-resolution tick meets is a red line it did not cause, worded as a claim about a mode that is correct. This is the THIRD recorded sighting of it and the first to be filed: `H-0090` left it as "a trap for whoever next merges into a conflicted tree… the gate has to be run after `git add`", and `H-0111` recorded `407 passed, 1 failed` on the same leg for the same reason; both treated it as procedure, neither as a defect, which is why a leg that is red when the tree is clean has now cost three conflict ticks. Filed as #368 -- read back `OPEN` with this title and a 4814-byte body one trailing newline from the source -- rather than repaired inside a conflict commit; the repair is one stage-0 read plus an `unmerged` verdict word. **(d)** Nothing was re-pointed, so the record both sides wrote is now internally wrong in the way (b) measures, by decision and not by oversight.
++- Why: Option 3 is not a move a unit has and not one this repository survives: force-push is denied to a tick by `.opencode/opencode.jsonc`, and `AGENTS.md` records that `allow_squash_merge` and `allow_rebase_merge` are both false here, so the only merge available is a merge commit whose history is permanent. A conflict therefore has to be resolved forward, and the whole question is what the resolution is and how it is proved. Option 1 is refused on the standing ground -- a conflict hunk is git's guess about alignment (`H-0142`'s cut, kept by `H-0145`, `H-0152`, `H-0161`) -- and the guess was measured here rather than quoted: git put this branch's whole 18-line `H-0155` block on one side of `main`'s five-entry block (`H-0154`, `H-0157`, `H-0158`, `H-0159`, `H-0161`, 422 lines) in ONE hunk at line 7281, which offers exactly two orders and calls neither of them a verdict. The order is the gate's: `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" refuses an entry whose number sits below its predecessor's, so `H-0155` fits in one place only, between `H-0154` (`main`'s heading 7281) and `H-0157` (7331). Both orders were run, not asserted: the splice below answers `155 entries across 1 log(s)` and exit 0, while the same bytes with this branch's block appended after `main`'s last heading answer `:7736: H-0155 is out of order (H-0161 came before it); the log is a history and a history that jumps around cannot be bisected` and exit 1. Option 4 is refused by tie-break 3 -- a refusal to proceed on input that is missing beats a quieter file -- applied to a merge, where the missing input is somebody else's sentence. It is also wrong on its own facts: the paragraph is where `triage.sh --help` explains the `detail` column, `main`'s sentence explains the two marks that do NOT change the class and this branch's explains the one class whose detail names the label it read, they qualify different values of the same column, and the paragraph carries both. Option 5 is refused because `H-0143` and `H-0144` measured it twice already: rewriting coordinates in place deletes lines the other side wrote, which poisons the zero-deletion census that is the only evidence a splice kept both intents, and it re-dates a measurement in place -- a coordinate is a measurement at a head. What option 5 would have cost here, measured with the throwaway instrument in `/tmp/opencode/cite-instrument.py` (precedent `H-0145`, `H-0152`, `H-0161`; #318 still owns the shipped checker): of this branch's citations, 163 rows over 101 unique probes aim at a file this merge changes and 62 of those probes now land on different text; of `main`'s, 151 rows over 95 probes with 73 moved; **none of the 135 lost its target text**, and 11 and 16 of them respectively name text that occurs more than once and so cannot be re-pointed by text at all -- exactly what `H-0145` found. Tie-breaks, in order. 1 silent: nothing here touches `go.mod`. 2 (`*bool` ambiguity) does not apply to harness prose. 3 decides option 4, above. 4 (fewest files): the splice touches the two files that collided; option 5 touches both logs and 135 probes. 5 (reversible by `git revert`) separates nothing -- every option here is one merge commit. 6 (convention) is the blob cut the last five conflicts used. What it cost, stated plainly. **(a)** This is the first collision on this hazard where a line diff cannot be the evidence, because both sides wrote into the same paragraph: the merged text keeps `main`'s words in order with only its last line extended by this branch's sentence, and keeps this branch's sentence verbatim re-wrapped across two lines, so `diff` reports one modified line where two pure additions would read better to a reviewer. The replacement evidence is the word walk quoted in the `Effect:`. **(b)** Fresh coordinates: every one of the 24 rows / 18 unique probes written on a line added since the base belongs to `main` -- this branch's added lines carry no qualified `path:line` at all, so nothing this unit wrote can be moved by this merge. Of `main`'s 18, 3 unchanged, 13 moved with their text still in the file, 1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree, and 1 (the `README.md` row naming line 588) pointed past the end of its file where it was written -- the known `README.md` family. Whole-tree, the four logs carry 425 tokens / 8 past EOF on the base and on this branch and 449 / 11 on `main`; the merged tree reads 449 / 11 with this entry not yet written and 452 / 11 with it -- the merge itself adds neither a token nor a broken pointer, the three tokens this entry mints all resolve against the tree that ships them, and `main`'s three broken ones arrived with `main`. **(c)** A leg of `factory/selftest.sh` cannot pass while a conflict is unresolved, and its message contradicts itself when it fires: `index_exec_problems` (`factory/selftest.sh:13968-13975` "the names git does not hold at 100755") reads the mode with `git ls-files -s -- factory/$f | awk '{print $1}'`, an unmerged path has three stage entries and no stage 0, so `$mode` is the three-line string `100755\n100755\n100755`, the `[ "$mode" = "100755" ]` test fails, and the leg prints `not 100755 in the index: triage.sh(100755`. Measured on the two runs of one identical tree (`/tmp/selftest-merged.log`, whose `FAIL` row runs 817-819 because the mode string breaks its own `%-40s` column and glues the explanation to the third row, summary at 861): `630 passed, 1 failed` with the conflict still in the index, `631 passed, 0 failed` after `git add` (`/tmp/selftest-merged2.log`), the file's mode never having been anything but 0755. Reproduced independently of that tree, in a throwaway clone at `aac8218` with a synthetic one-line conflict in `factory/triage.sh` and the predicate sourced straight out of the file (there the function sits at line 13254): `RESULT[triage.sh(100755$ 100755$ 100755)]` under `cat -A`. So the first thing a conflict-resolution tick meets is a red line it did not cause, worded as a claim about a mode that is correct. This is the THIRD recorded sighting of it and the first to be filed: `H-0090` left it as "a trap for whoever next merges into a conflicted tree… the gate has to be run after `git add`", and `H-0111` recorded `407 passed, 1 failed` on the same leg for the same reason; both treated it as procedure, neither as a defect, which is why a leg that is red when the tree is clean has now cost three conflict ticks. Filed as #368 -- read back `OPEN` with this title and a 4814-byte body one trailing newline from the source -- rather than repaired inside a conflict commit; the repair is one stage-0 read plus an `unmerged` verdict word. **(d)** Nothing was re-pointed, so the record both sides wrote is now internally wrong in the way (b) measures, by decision and not by oversight.
+ 
+ - Checkpoint: 0b1e5e931a7aeeedba4392a8cfdd8a04b1f8ef18
+ 
+@@ -8547,7 +8547,74 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Checkpoint: ec366a074b6ca48de414a16c63f7bbdd7413f9b7
+ 
+-- Effect: `factory/DECISIONS.md` alone; nothing else in this merge needed a hand. Splice geometry, run before any edit, from the two parent blobs and never the conflicted file (`git show origin/main:factory/DECISIONS.md` = 8460 lines, `git show HEAD:factory/DECISIONS.md` = 8185): merged 8532 = git's own auto-merged prefix of 8288 lines, which conflicted nowhere, then `main`'s 8252..8460 (H-0170, H-0171, H-0172, 209 lines), then this branch's 8151..8185 (H-0174, H-0175, 35 lines). Both blocks proved byte-identical to their parent afterwards -- `diff` of `main`'s range against merged 8289..8497 is 2 changed lines, the two factory/selftest.sh:11823 to 12100 coordinates at merged 8325 and 8397, and `diff` of this branch's range against merged 8498..8532 is 1 changed line, the esc_one_home anchor at merged 8528 -- so the two repairs are the whole difference. Neither side lost a line: by line multiset every line of `main`'s blob is in the merged log (0 absent), 35 lines of this branch's blob are absent and every one of them is a line `main` itself rewrote in #367's bare-name repair -- SKILL.md:93 became .opencode/skills/factory/SKILL.md:93, README.md:588 became ./README.md:588 -- each paired to `main`'s replacement at difflib ratio 0.885 or better, and none of them base-and-HEAD-and-dropped-by-the-merge; 0 lines in the merged log are in neither parent; the H sequence ascends 166, 168, 169, 170, 171, 172, 174, 175 and the three conflict markers count 0. Then the ten coordinate edits, each asserted to hit its own line exactly once, digits and an anchor only, no re-wrap, file length 8532 to 8532: 7798, 7800, 7847, 7852 in `H-0162`, 8267 three times in `H-0168`, 8325 and 8397 in `H-0170` and `H-0171`, 8528 in `H-0175`. Gate on those bytes with this entry not yet written: `python3 scripts/check-decisions.py` answers 229 entries across 2 log(s) and 569 path:line citations read, 539 owing an anchor and 0 pointing somewhere a reader cannot open, exit 0 -- before the repairs the same command answered exit 1 with 6 anchored citations pointing at text that is not there and a count of 543, and on that run the ratchet is deliberately not judged, which is why POINTER_DEBT was never edited. The review measured 568 citations read where this tree reads 569, and the one row is the docs/factory.md:1027 coordinate: its recipe writes it out of the citation grammar, this entry stamps it instead, so it stays read and stays exempt. Leg census over `factory/selftest.sh`, same instrument as `H-0168`'s: 451 on the base, 478 on this branch, 451 on `main`, 478 merged = 451 + 27 + 0, so no leg was lost and #367 brought none. This entry mints five anchored citations and two revision-qualified ones and moves the debt by nothing. `index_exec_problems` (`factory/selftest.sh:13786-13793` "the names git does not hold at 100755") is #368 and still reddens the exec-bit leg while any path is unmerged, so `git add` runs before the suite and not after: `make verify`, which runs `bash factory/selftest.sh` and `python3 scripts/check-decisions.py` inside it, was run on the resolved tree with this entry in it and before this commit, and the tally and the last line it printed are quoted in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy). Refs #313 for the ticket this branch was cut to deliver; the merge is the work, and merging stays the supervisor's action.
++- Effect: `factory/DECISIONS.md` alone; nothing else in this merge needed a hand. Splice geometry, run before any edit, from the two parent blobs and never the conflicted file (`git show origin/main:factory/DECISIONS.md` = 8460 lines, `git show HEAD:factory/DECISIONS.md` = 8185): merged 8532 = git's own auto-merged prefix of 8288 lines, which conflicted nowhere, then `main`'s 8252..8460 (H-0170, H-0171, H-0172, 209 lines), then this branch's 8151..8185 (H-0174, H-0175, 35 lines). Both blocks proved byte-identical to their parent afterwards -- `diff` of `main`'s range against merged 8289..8497 is 2 changed lines, the two factory/selftest.sh:11823 to 12100 coordinates at merged 8325 and 8397, and `diff` of this branch's range against merged 8498..8532 is 1 changed line, the esc_one_home anchor at merged 8528 -- so the two repairs are the whole difference. Neither side lost a line: by line multiset every line of `main`'s blob is in the merged log (0 absent), 35 lines of this branch's blob are absent and every one of them is a line `main` itself rewrote in #367's bare-name repair -- SKILL.md:93 became .opencode/skills/factory/SKILL.md:93, README.md:588 became ./README.md:588 -- each paired to `main`'s replacement at difflib ratio 0.885 or better, and none of them base-and-HEAD-and-dropped-by-the-merge; 0 lines in the merged log are in neither parent; the H sequence ascends 166, 168, 169, 170, 171, 172, 174, 175 and the three conflict markers count 0. Then the ten coordinate edits, each asserted to hit its own line exactly once, digits and an anchor only, no re-wrap, file length 8532 to 8532: 7798, 7800, 7847, 7852 in `H-0162`, 8267 three times in `H-0168`, 8325 and 8397 in `H-0170` and `H-0171`, 8528 in `H-0175`. Gate on those bytes with this entry not yet written: `python3 scripts/check-decisions.py` answers 229 entries across 2 log(s) and 569 path:line citations read, 539 owing an anchor and 0 pointing somewhere a reader cannot open, exit 0 -- before the repairs the same command answered exit 1 with 6 anchored citations pointing at text that is not there and a count of 543, and on that run the ratchet is deliberately not judged, which is why POINTER_DEBT was never edited. The review measured 568 citations read where this tree reads 569, and the one row is the docs/factory.md:1027 coordinate: its recipe writes it out of the citation grammar, this entry stamps it instead, so it stays read and stays exempt. Leg census over `factory/selftest.sh`, same instrument as `H-0168`'s: 451 on the base, 478 on this branch, 451 on `main`, 478 merged = 451 + 27 + 0, so no leg was lost and #367 brought none. This entry mints five anchored citations and two revision-qualified ones and moves the debt by nothing. `index_exec_problems` (`factory/selftest.sh:13968-13975` "the names git does not hold at 100755") is #368 and still reddens the exec-bit leg while any path is unmerged, so `git add` runs before the suite and not after: `make verify`, which runs `bash factory/selftest.sh` and `python3 scripts/check-decisions.py` inside it, was run on the resolved tree with this entry in it and before this commit, and the tally and the last line it printed are quoted in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy). Refs #313 for the ticket this branch was cut to deliver; the merge is the work, and merging stays the supervisor's action.
++## H-0178 · The coverage arm asked whether the fetch refspec contained a star, so a destination-side wildcard read clean beside a taken id -- and the fetch that verdict tells a session to run cannot widen the clone
++
++- Question: #309, reproduced against the shipped script at the checkpoint. A clone whose only
++  `remote.origin.fetch` line is `+refs/pull/*/head:refs/remotes/origin/pr/*` answers `D-0002`, with
++  `REFRESH … 0s old` beside it, while `origin` already carries `D-0002` on `refs/heads/issue-sib`. The
++  arm asks whether the refspec contains a `*`, and this line does -- on the destination side of the
++  colon, the half that says where a ref lands and nothing about what is fetched, so the clone fetches
++  every pull-request head and no branch, which is exactly where a sibling's entry lives. The ticket's
++  second half is the verdict's own instruction: the footer tells the session to run
++  `git fetch --prune origin`, a fetch obeys the refspec it is given, and running it there left the clone
++  holding `origin/HEAD` and `origin/main` with the answer unmoved. So: what does "can this clone learn a
++  sibling's branch" test, where does the repair belong when a fetch cannot perform it, and is a mirror's
++  `+refs/*:refs/*` clean or blind?
++- Options: keep the star-anywhere test and fix only the sentence printed beside the verdict | require the
++  refspec to equal the canonical wildcard line, compared whole | read each line's source side for
++  `refs/heads/*`, any one line satisfying it | widen only the copy in `factory_refresh_origin`, which is
++  the one the activation journals | call `+refs/*:refs/*` clean, because a mirror really does fetch every
++  branch
++- Chose: read each line's source side for `refs/heads/*`, any one line satisfying it
++- Why: the sentence alone loses, because no wording makes a `refs/pull/*` fetch learn a branch and the
++  first symptom is a wrong id, not a missing apology. Compared-whole loses to a measurement:
++  `git config --get` answers with the LAST value of a multi-valued key (git 2.53.0), and `--add` is how
++  the `pr/*` line gets written beside a healthy wildcard, so a whole-value comparison calls a clone that
++  fetches every branch blind depending on the order two lines were appended -- the false blind,
++  manufactured inside the repair, and there is a new leg on exactly that clone so the choice is measured
++  rather than argued. Widening only the activation loses on its own control: with the allocator's
++  coverage arm deleted the journal and the allocator read one tree two ways, and it is the allocator that
++  answers in the unit's tree and hands a tick its number, so the copy with no teeth at the id cannot be
++  the copy that fixes the id -- which is how the two drifted apart here in the first place. The shipped
++  comment beside the activation's sentence announced that "the control for this leg plants" the narrow
++  shape, and nothing in `factory/selftest.sh` planted it: the refresh harness had exactly two call sites
++  and both used the healthy wildcard, so deleting that whole arm moved no leg. The leg added here runs the
++  shipped function over a primary checkout planted with the `pr/*` refspec and refuses until the journal
++  says `REFRESH-BLIND` *and* the allocator refuses the unit tree beside it, and its control turns the
++  guard false so the journal goes quiet while the allocator keeps refusing at `D-0002` -- two components,
++  one refspec, one verdict, watched. `+refs/*:refs/*` clean loses to reachability, and that reverses what
++  `H-0137` expected here -- on its measurement, not by inheritance, since `H-0137` is the entry that filed
++  #309 and its reasoning is the reason the arm still read a star. `H-0137` calls a blind mirror verdict a
++  false blind "although its local `refs/heads` union is complete": true of a *bare* mirror, and a bare
++  mirror never arrives at this arm, because it is refused as "not a readable git checkout" at exit 2
++  (measured at both heads). The tree that does arrive is a working clone carrying the line, and its union is
++  not complete -- `git fetch` there is `fatal: refusing to fetch into branch 'refs/heads/main' checked out
++  at …`, rc 128 (measured), so no branch ever lands; and on exactly that clone the star-anywhere test
++  answered `D-0002` over the sibling's `D-0002` with a clean line. So the shape that reads clean today is the
++  false clean read in a new costume, while calling it blind costs one fetch and no wrong id. Unchanged on purpose: stdout stays the id alone at exit 0, and an absent
++  `remote.origin.fetch` key stays not-blind (H-0134) -- the arms that refuse name a shape they found, and
++  a missing key is not one. The instruction is the other half of the fix, so it changed too: the widen
++  line now says the config write comes first and why ("a fetch cannot widen a refspec"), in the footer,
++  in `factory_refresh_origin`'s journal line, in the usage text, in this guide and in the skill.
++- Checkpoint: c7d6ccf6beae8aecf31166549b75c63c98acda23
++- Effect: factory/next-decision-id.sh, factory/factory.sh, factory/selftest.sh, docs/factory.md,
++  .opencode/skills/factory/SKILL.md
++- Reproduction: clone a repository whose sibling has pushed a branch but not the trunk, then
++  `git config remote.origin.fetch '+refs/pull/*/head:refs/remotes/origin/pr/*' && git fetch --prune origin`
++  and run `bash factory/next-decision-id.sh --repo <clone> DECISIONS.md`. At the checkpoint: `D-0002` on
++  stdout, `REFRESH … 0s old` on stderr. At this commit: `D-0002` on stdout (still the right answer -- the
++  id is the best read available, not a refusal) and `REFRESH-BLIND … widen it first, because a fetch
++  cannot widen a refspec: git -C <clone> config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`
++  on stderr; make that write, re-fetch, and the answer becomes `D-0003`.
++- Confirmed by: the suite, and the four mutations around it -- baseline 647 passed before the change and
++  652 after with 0 failed. Re-introducing the star-anywhere test reddens exactly the two new coverage
++  legs plus the agreement leg (4 failed); turning the activation's guard false reddens exactly the
++  agreement leg and its control (2); `--get-all` back to `--get` reddens exactly the "added beside the
++  wildcard stays clear" half (1); deleting the allocator's arm from the arm list reddens 9, including the
++  controls whose plant pattern names it. Four new counted legs sit at the coverage arm: the `pr/*` refspec
++  refused and asked for the config write, the `pr/*` line merely added beside the wildcard still clean, an
++  absent key still not blind, and a mirror's `+refs/*:refs/*` refused.
+ 
+ ## H-0179 · #311 asks for a name and PR #354 turned the answer into the queue's own brake, so the ticket that cannot be labelled is re-dispatched by the class it exists to arm
+ 
+@@ -8557,7 +8624,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `2026-11-14T13:41:48Z`, so at this head the label the ticket withholds is read by the classifier
+   (`factory/triage.sh:230` "park_json=$(printf '%s'" reads it into the queue read, and
+   `is_parked` asks the same map at the row emit) and honoured by the dispatcher
+-  (`factory/factory.sh:1492` "a stop that no later pass can read is not a stop": the `parked` arm logs
++  (`factory/factory.sh:1501` "a stop that no later pass can read is not a stop": the `parked` arm logs
+   `PARKED` and starts no tick). Does a unit create the label, rename
+   the one home at `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}",
+   or stop?
+@@ -8597,9 +8664,9 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   (`plock-awaiting-a-human`, invented for the probe) is **674 passed, 0 failed**, rc 0, 37s, so
+   `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}" really is the one line `common.sh` claims it is; `blocked` is **673 passed, 1
+   failed**, rc 1, 36s, sole failure `esc_one_home`, because that leg greps the name as a bare substring
+-  across eight live files and finds three spellings outside the home — `factory/selftest.sh:15073` "the pass blocked instead of refusing",
+-  `.opencode/skills/factory/SKILL.md:277` "has not yet said what the name" and
+-  `.opencode/skills/factory/SKILL.md:293` "exited 0 and read back". The first is not a
++  across eight live files and finds three spellings outside the home — `factory/selftest.sh:15255` "the pass blocked instead of refusing",
++  `.opencode/skills/factory/SKILL.md:280` "has not yet said what the name" and
++  `.opencode/skills/factory/SKILL.md:296` "exited 0 and read back". The first is not a
+   label at all: it is the English word in an unrelated leg's message ("the pass blocked instead of
+   refusing"). So a name that is ordinary prose cannot be chosen without rewording text that has nothing
+   to do with labels, and `blocked` — the option `H-0139` weighed on its description alone — is the
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 0f20d0b..17b25be 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -1279,7 +1279,7 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ # factory_refresh_origin <tree> -- every branch, once per activation, before anything is dispatched.
+ # Prints one journal line either way. Returns 0 whatever the fetch did.
+ factory_refresh_origin() {
+-	local tree=${1:-$FACTORY_ROOT} rc=0 started elapsed before changed age refspec why
++	local tree=${1:-$FACTORY_ROOT} rc=0 started elapsed before changed age refspec why line learns
+ 	# The log directory is created before the fetch is aimed at it. `log_event` calls `factory_paths`
+ 	# on every line, so the pass has always made it by the time anything is logged -- but this function
+ 	# writes its own file first, and a redirect to a directory that is not there yet fails as status 1
+@@ -1330,19 +1330,28 @@ factory_refresh_origin() {
+ 		fi
+ 	fi
+ 	# The one shape where a successful fetch still cannot see a sibling, said out loud instead of
+-	# leaving `REFRESH … 0 moved` to be read as "nothing new anywhere". A single-branch clone's refspec
+-	# names one branch, so `refs/remotes` here can never learn the branch another machine pushed --
+-	# the exact window H-0071 measured, and it is widened by an operator, not by this script. The test
+-	# is a literal `*` anywhere in the refspec: the whole line is matched, so a pattern that merely
+-	# *starts* with a star would call the wildcard form blind, which is the bug the control for this
+-	# leg plants.
+-	refspec=$(git -C "$tree" config --get remote.origin.fetch 2>/dev/null) || refspec=''
+-	case "$refspec" in
+-	'' | *\**) : ;;
+-	*)
+-		log_event "REFRESH-BLIND $tree fetches only '$refspec', so refs/remotes here cannot learn a branch another clone pushed; widen it with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071)"
+-		;;
+-	esac
++	# leaving `REFRESH … 0 moved` to be read as "nothing new anywhere". The rule is the allocator's --
++	# `blind_coverage` in `factory/next-decision-id.sh` -- and it has to stay the same rule, because
++	# with two rules the activation journals a clean refresh for exactly the clone the command inside
++	# the unit refuses, which is #309 said out loud. So: a prefix on the SOURCE side of the colon, one
++	# line at a time, and only `refs/heads/*` satisfies it. `--get-all`, not `--get`, and that is a
++	# measurement rather than tidiness -- `--get` answers with the LAST value of a multi-valued key
++	# (git 2.53.0: with the wildcard written first and `+refs/pull/*/head:…` appended, it returned the
++	# `pr/*` line), so a prefix test read through `--get` would call a healthy clone blind depending on
++	# the order two lines happened to be written in. A single-branch clone's refspec names one branch,
++	# so `refs/remotes` here can never learn the branch another machine pushed -- the exact window
++	# H-0071 measured -- and widening it is an operator's act, not this script's.
++	refspec=$(git -C "$tree" config --get-all remote.origin.fetch 2>/dev/null) || refspec=''
++	learns=0
++	while IFS= read -r line; do
++		[ -n "$line" ] || continue
++		case ${line#+} in
++		'refs/heads/*:'*) learns=1 ;;
++		esac
++	done <<<"${refspec:-}"
++	if [ -n "$refspec" ] && [ "$learns" -ne 1 ]; then
++		log_event "REFRESH-BLIND $tree fetches only '${refspec//$'\n'/ }', so refs/remotes here cannot learn a branch another clone pushed; widen it first -- a fetch cannot widen a refspec -- with \`git -C $tree config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'\` (H-0071, #309)"
++	fi
+ 	return 0
+ }
+ 
+diff --git a/factory/next-decision-id.sh b/factory/next-decision-id.sh
+index af44b37..799ba08 100755
+--- a/factory/next-decision-id.sh
++++ b/factory/next-decision-id.sh
+@@ -61,10 +61,14 @@
+ # and the id is still the best answer available, merely an unreserved one. Two offline verdicts are
+ # made, below the union read:
+ #
+-#   coverage  can `refs/remotes` here learn that a sibling exists at all? A fetch refspec that names
+-#             one branch updates the trunk and nothing else, and a sibling's ids are on the branch it
+-#             pushed. `factory/factory.sh` journals exactly this as `REFRESH-BLIND` once per activation;
+-#             this command, the one that answers in the unit's own tree, said nothing.
++#   coverage  can `refs/remotes` here learn that a sibling exists at all? The test is per line, on the
++#             SOURCE side of the colon: only a line that fetches `refs/heads/*` can put another machine's
++#             branch in the union. A refspec naming one branch updates the trunk and nothing else, and a
++#             sibling's ids are on the branch it pushed; a star on the destination side
++#             (`+refs/pull/*/head:refs/remotes/origin/pr/*`) fetches no branches either, which #309
++#             measured as a clean read. `factory/factory.sh` journals exactly this as `REFRESH-BLIND`
++#             once per activation, reading the same rule; this command, the one that answers in the
++#             unit's own tree, said nothing.
+ #   clock     when did this repository last hear from origin? Newest of three clocks -- this worktree's
+ #             FETCH_HEAD, the common dir's FETCH_HEAD, and the newest reflog under `logs/refs/remotes`.
+ #             No one of the three is always there: `git clone` writes no FETCH_HEAD at all (measured on
+@@ -93,10 +97,12 @@ named log, and refs git cannot read, are ignored. The result is the first free i
+ gaps below the ceiling stay closed. No fetch is performed.
+ 
+ stderr carries how far that union can see: REFRESH with the age of the read, or REFRESH-BLIND with
+-the reason a sibling could be invisible here and the refresh that would close it. stdout stays the id
+-alone, and the exit status stays 0 either way -- a blind read is still the best read available, and a
+-refusal is what sends a session back to numbering by eye. FACTORY_ID_MAX_AGE (default 300 seconds) is
+-how stale the read may get before the clock arm calls it blind.
++the reason a sibling could be invisible here and the repair that would close it -- a fetch when the
++read is stale, a git config remote.origin.fetch write when a refspec cannot fetch a branch, because
++a fetch cannot widen a refspec. stdout stays the id alone, and the exit status stays 0
++either way -- a blind read is still the best read available, and a refusal is what sends a session
++back to numbering by eye. FACTORY_ID_MAX_AGE (default 300 seconds) is how stale the read may get
++before the clock arm calls it blind.
+ stderr attributes the ceiling when the working file alone raised it: a PENDING line names the heading
+ sitting in that file and on no ref this clone can see -- the entry you are writing -- and the highest id
+ the refs really do carry. It is a note, not a refusal: the exit status stays 0 and stdout stays the id
+@@ -363,29 +369,57 @@ blind_why=''
+ blind_age=''
+ blind_now=$(date -u +%s)
+ 
+-# Can `refs/remotes` here learn that a sibling exists at all? A single-branch clone's refspec names one
+-# branch, so every fetch this repository makes -- however recent -- updates the trunk and nothing else,
+-# and a sibling's ids are on the branch it pushed (H-0071, measured: `git fetch --prune origin main`
+-# leaves the allocator on its stale answer and still prints a line with `->` in it). The `*` test reads
+-# the whole refspec, not its prefix, matching `factory_refresh_origin`: the wildcard form
+-# `+refs/heads/*:refs/remotes/origin/*` starts with a star, and a test that asked only about the front
+-# of the line would call the healthy shape blind. An absent or unreadable refspec is not called blind
+-# here either, for the same reason -- the arms that report a real shape (no origin, no remote refs, a
+-# stale clock) name what they found, and this one would only be guessing.
++# Can `refs/remotes` here learn that a sibling exists at all? The question is what the clone fetches
++# FROM, so the test is a prefix on the SOURCE side of the colon, one per line: only a line that fetches
++# `refs/heads/*` can put another machine's branch into the union. A single-branch clone's refspec names
++# one branch, so every fetch this repository makes -- however recent -- updates the trunk and nothing
++# else, and a sibling's ids are on the branch it pushed (H-0071, measured: `git fetch --prune origin
++# main` leaves the allocator on its stale answer and still prints a line with `->` in it).
++#
++# A wildcard on the DESTINATION side is the other shape, and the star-anywhere test this replaces read
++# it as a clean read: `+refs/pull/*/head:refs/remotes/origin/pr/*` -- what a person adds when they want
++# pull-request heads locally -- fetches everything except the branches, it carries a star, and it left
++# the allocator printing `D-0002` beside `REFRESH … 0s old` while `origin` already held `D-0002` on
++# `refs/heads/issue-sib` (#309, measured 14 Nov on the shipped script). The same line is why the
++# instruction that travels with a blind verdict has to name a config write: `git fetch` obeys the
++# refspec it is given, so the unrefspec'd fetch the footer names cannot widen this clone (measured: the
++# clone still held only `refs/remotes/origin/HEAD` and `…/main` after running it, same answer).
++#
++# It is read per line, and any learning line satisfies it, because the healthy wildcard and an added
++# `pr/*` line coexist (`git config --add` is how that line gets there): measured on such a clone the
++# union is complete (`refs/remotes/origin/issue-sib` is present, the answer is `D-0003`) and calling it
++# blind would be the false blind, costing a fetch on every entry commit for no wrong id.
++#
++# An absent or unreadable refspec is still not called blind, for the reason it has always been -- the
++# arms that report a real shape (no origin, no remote refs, a stale clock) name what they found, and
++# this one would only be guessing (measured: origin, `refs/remotes/origin/*` present, and no
++# `remote.origin.fetch` key at all answers `REFRESH`, clean).
++#
++# `+refs/*:refs/*`, a mirror's refspec, is called blind, and that is the true verdict for every shape
++# this command can actually be aimed at: a bare mirror never reaches these arms -- it is refused as "not
++# a readable git checkout" at exit 2 -- and a working clone carrying it cannot fill `refs/remotes` even
++# when it fetches, because git refuses the write (`fatal: refusing to fetch into branch
++# 'refs/heads/main' checked out at …`); measured on such a clone, the star-anywhere test answered
++# `D-0002` over the sibling's `D-0002` with a clean `REFRESH` line beside it (H-0178).
+ blind_coverage() {
+-	local rs n
++	local rs line learns=0 n
+ 	if ! git -C "$root" remote get-url origin >/dev/null 2>&1; then
+ 		blind='this checkout has no origin remote, so refs/remotes here holds nothing any other machine has ever pushed'
+ 		return 1
+ 	fi
+ 	rs=$(git -C "$root" config --get-all remote.origin.fetch 2>/dev/null) || rs=''
+-	case $rs in
+-	'' | *\**) : ;;
+-	*)
+-		blind="this clone fetches only '$rs', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
++	while IFS= read -r line; do
++		[ -n "$line" ] || continue
++		# `+` is the force flag and says nothing about what arrives; past the colon is the
++		# destination, which is the half a `pr/*` refspec puts a star in.
++		case ${line#+} in
++		'refs/heads/*:'*) learns=1 ;;
++		esac
++	done <<<"${rs:-}"
++	if [ -n "$rs" ] && [ "$learns" -ne 1 ]; then
++		blind="this clone fetches only '${rs//$'\n'/ }', so refs/remotes here can never learn a branch another clone pushed -- widen it first, because a fetch cannot widen a refspec: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+ 		return 1
+-		;;
+-	esac
++	fi
+ 	n=$(git -C "$root" for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null |
+ 		grep -c . || true)
+ 	if [ "${n:-0}" -eq 0 ]; then
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 4bcae56..8143776 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -12304,10 +12304,12 @@ alloc_run_one() { # <script> <repo> <path> <prefix> <max-age|-> -> the id; stder
+ }
+ 
+ # One blind shape. The marker has to be there, name the reason this leg is about, and not name the other
+-# arm's reason -- a leg that fires for either reason pins neither.
++# arm's reason -- a leg that fires for either reason pins neither. The optional last argument asks for a
++# second phrase in the same sentence, for the arm whose repair is not a fetch.
+ # shellcheck disable=SC2317  # reached from the legs below
+-alloc_blind_leg() { # <label> <repo> <path> <prefix> <id> <says> <not-says> <max-age|-> <fact>
++alloc_blind_leg() { # <label> <repo> <path> <prefix> <id> <says> <not-says> <max-age|-> <fact> [also-says]
+ 	local label=$1 repo=$2 path=$3 prefix=$4 want=$5 says=$6 nosay=$7 maxage=$8 fact=$9
++	local also=${10:-}
+ 	local got='' rc=0
+ 	if ! got=$(alloc_run_one "$alloc_script" "$repo" "$path" "$prefix" "$maxage"); then
+ 		fail=$((fail + 1))
+@@ -12344,6 +12346,15 @@ alloc_blind_leg() { # <label> <repo> <path> <prefix> <id> <says> <not-says> <max
+ 		printf '          %s must not be in the verdict this leg is about.\n' "$nosay"
+ 		return 0
+ 	fi
++	if [ -n "$also" ] && ! grep -qF -- "$also" "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it went blind without naming "%s":\n' "$label" "$also"
++		sed 's/^/          /' "$alloc_err"
++		printf '          A refspec is not a staleness: `git fetch` obeys the refspec it is given, so\n'
++		printf '          the fetch the footer names cannot widen this clone (#309). The write that can\n'
++		printf '          has to be in the sentence.\n'
++		return 0
++	fi
+ 	pass=$((pass + 1))
+ 	printf '  ok    %-40s %s\n' "$label" "$fact"
+ 	return 0
+@@ -12433,7 +12444,7 @@ alloc_verdict_control() { # <label> <dir> <sed> <repo> <path> <prefix> <id> <sil
+ 
+ decision_ids() {
+ 	local base current multi repo wt bad alloc_empty alloc_nolog alloc_nopfx alloc_bleed
+-	local alloc_notlog alloc_dirlog alloc_headonly alloc_open alloc_committed
++	local alloc_notlog alloc_dirlog alloc_headonly alloc_open alloc_committed rs_lines
+ 
+ 	if [ ! -f "$alloc_script" ]; then
+ 		printf '  SKIP  %-40s next-decision-id.sh is not in this tree\n' \
+@@ -12915,6 +12926,67 @@ decision_ids() {
+ 	git -C "$blind_root/main" config remote.origin.fetch \
+ 		'+refs/heads/*:refs/remotes/origin/*' || return 0
+ 
++	# The second coverage shape (#309): the wildcard on the DESTINATION side of the colon. It carries a
++	# star, so the star-anywhere test called it a clean read while the id it printed was already taken on
++	# a branch ref -- measured against `origin/main` on this fixture's own shape (a clone cut before the
++	# sibling pushed): `D-0002` on stdout beside `REFRESH … 0s old`, with `D-0002` sitting on
++	# `refs/heads/issue-sib`. The instruction that travels with the verdict is part of the finding: the
++	# marker tells a session to run `git fetch --prune origin`, which obeys the refspec it is given, so
++	# it cannot widen this clone -- measured: the clone held `origin/HEAD` and `origin/main` after
++	# running it, unchanged. So the sentence has to name the config write, and the leg asks for it.
++	git -C "$blind_root/main" config remote.origin.fetch \
++		'+refs/pull/*/head:refs/remotes/origin/pr/*' || return 0
++	alloc_blind_leg 'a destination-side wildcard is refused as blind' "$blind_root/unit" \
++		DECISIONS.md D D-0002 'fetches only' 'last refreshed' - \
++		'the pr/* line is quoted, the config write is printed beside it, and the id is still D-0002' \
++		'config remote.origin.fetch'
++	alloc_verdict_control 'a destination-side wildcard is refused as blind' \
++		"$alloc_work/ctrl-no-coverage-arm-pr" \
++		's|for arm in coverage clock|for arm in clock|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 silent \
++		'drop the coverage arm and this same pr/* tree reads clear, so the leg above is the arm'
++	# The two shapes the tightened rule must NOT call blind, measured rather than assumed. The first is
++	# how the line above actually arrives: `git config --add` beside the healthy wildcard, which is a
++	# clone that can learn a branch and has to read clear. A rule keyed on the whole config value would
++	# call it blind on the order two lines were written in -- `git config --get` answers with the LAST
++	# value, measured on git 2.53.0, and the `pr/*` line is the one appended last.
++	if git -C "$blind_root/main" config remote.origin.fetch \
++		'+refs/heads/*:refs/remotes/origin/*' &&
++		git -C "$blind_root/main" config --add remote.origin.fetch \
++			'+refs/pull/*/head:refs/remotes/origin/pr/*'; then
++		rs_lines=$(git -C "$blind_root/main" config --get-all remote.origin.fetch | grep -c . || true)
++	else
++		rs_lines=0
++	fi
++	if [ "${rs_lines:-0}" -ne 2 ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant left %s refspec line(s), not the\n' \
++			'a wildcard with the line added beside it' "${rs_lines:-0}"
++		printf '          two this leg is about, so the verdict below would read one clone or three.\n'
++	else
++		alloc_clear_leg 'a wildcard with the line added beside it' "$blind_root/unit" \
++			DECISIONS.md D D-0002 - \
++			'one of the two lines fetches refs/heads/*, so per-line any-match keeps that clone clean'
++	fi
++	# The absent key, still not blind (H-0134's rule, unchanged): the arms that report a shape name what
++	# they found, and a missing refspec is not a shape. `--unset-all`, because the leg above left two.
++	git -C "$blind_root/main" config --unset-all remote.origin.fetch || return 0
++	alloc_clear_leg 'an absent refspec is still not called blind' "$blind_root/unit" \
++		DECISIONS.md D D-0002 - \
++		'origin plus refs/remotes and no remote.origin.fetch key answers clean, as it did before'
++	# And the shape the ticket asked to be chosen rather than stumbled on: a mirror's
++	# `+refs/*:refs/*`. Called blind, which is the true verdict for every tree this command reaches -- a
++	# bare mirror never gets here (it is refused as "not a readable git checkout", exit 2, measured), and
++	# a working clone carrying it cannot fill `refs/remotes` at all, because git refuses the fetch
++	# (`fatal: refusing to fetch into branch 'refs/heads/trunk' checked out at …`); measured on the
++	# shipped allocator such a clone answered `D-0002` over the sibling's `D-0002` with a clean line.
++	git -C "$blind_root/main" config remote.origin.fetch '+refs/*:refs/*' || return 0
++	alloc_blind_leg 'a mirror refspec is refused as blind' "$blind_root/unit" \
++		DECISIONS.md D D-0002 'fetches only' 'last refreshed' - \
++		'the only tree this answers correctly is a bare mirror, refused before these arms run'
++	git -C "$blind_root/main" config remote.origin.fetch \
++		'+refs/heads/*:refs/remotes/origin/*' || return 0
++
+ 	# The clock: nothing wrong with the clone, the refs are just old. This is the shape #303 was -- a
+ 	# sibling wrote and pushed an entry in a window nobody in this tree had looked at since.
+ 	find "$blind_root/main/.git/logs/refs/remotes" -type f -exec touch -d '2 hours ago' {} + || return 0
+@@ -13121,6 +13193,112 @@ pass_refresh_trunk_only_control() {
+ 	return 0
+ }
+ 
++# #309: the two components that read one clone's fetch refspec have to read it one way. The activation's
++# sentence used a star-anywhere test, so it journalled `REFRESH … 0 moved` about a clone whose allocator
++# was about to hand a tick a taken id -- and the comment beside that sentence claimed "the control for
++# this leg" planted the shape, which nothing in this file did: `refsh_run` had exactly two call sites
++# (measured), both on a clone with the healthy wildcard, so deleting the whole arm moved no leg. This is
++# the leg that claim was missing, and it reads the allocator on the same tree so the two cannot drift
++# apart again without someone watching.
++pass_refresh_blind_refspec() { # -> 0 when the journal calls a destination-side refspec blind too
++	local fx=$refsh_work/blind-refspec fn out id
++	refsh_repo "$fx" || { pos_say "the fixture could not be built in $fx"; return 1; }
++	fn=$(refsh_fn "$fx/plain") || { pos_say 'the shipped function could not be extracted'; return 1; }
++	git -C "$fx/main" config remote.origin.fetch \
++		'+refs/pull/*/head:refs/remotes/origin/pr/*' || {
++		pos_say 'the pr/* refspec could not be planted in the primary checkout'; return 1; }
++	out=$(refsh_run "$fn" "$fx/main" "$fx") || {
++		pos_say 'the refresh returned non-zero over a refspec it may only report on:'
++		pos_say "$out"
++		return 1
++	}
++	if ! printf '%s\n' "$out" | grep -q 'REFRESH-BLIND'; then
++		pos_say 'a clone that fetches pull-request heads and no branches journalled:'
++		pos_say "$out"
++		pos_say 'which is #309: the star sits on the destination side of the colon, so nothing that'
++		pos_say 'follows it can ever name a sibling, and the pass wrote a clean line about it.'
++		return 1
++	fi
++	if ! printf '%s\n' "$out" | grep -qF 'fetches only'; then
++		pos_say "it went blind without naming the refspec it found: $out"
++		return 1
++	fi
++	# The same tree, the same verdict, from the command a tick numbers its entry by. This half is the
++	# drift pin: it is what the split rule cost.
++	id=$(refsh_alloc "$fx/unit") || {
++		pos_say 'the allocator refused the unit tree beside that clone:'
++		pos_say "$(cat "$refsh_err" 2>/dev/null)"
++		return 1
++	}
++	if ! grep -q 'REFRESH-BLIND' "$refsh_err"; then
++		pos_say "the activation calls this clone blind and the allocator calls it clean, at $id:"
++		pos_say "$(cat "$refsh_err" 2>/dev/null)"
++		pos_say 'One refspec, two rules, and the tick never sees the sentence above.'
++		return 1
++	fi
++	# And the healthy clone with the line merely ADDED beside the wildcard: neither component gets to
++	# call that one blind, because `git config --add` is how the line arrives in the first place.
++	if ! git -C "$fx/main" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' ||
++		! git -C "$fx/main" config --add remote.origin.fetch \
++			'+refs/pull/*/head:refs/remotes/origin/pr/*'; then
++		pos_say 'the healthy refspec plus the added line could not be written'
++		return 1
++	fi
++	out=$(refsh_run "$fn" "$fx/main" "$fx") || {
++		pos_say 'the refresh failed on a clone with a healthy refspec:'
++		pos_say "$out"
++		return 1
++	}
++	if printf '%s\n' "$out" | grep -q 'REFRESH-BLIND'; then
++		pos_say 'it calls a clone that fetches every branch blind, so the verdict depends on the'
++		pos_say 'order two refspec lines were written in:'
++		pos_say "$out"
++		return 1
++	fi
++	return 0
++}
++
++# The control that leg is only worth reading against: the shipped function with the coverage verdict
++# deleted, on the same pr/* tree. The journal has to go quiet while the allocator keeps refusing -- two
++# components disagreeing, which is the shape the leg above exists to catch.
++pass_blind_refspec_control() {
++	local label='the refresh, coverage arm deleted' fx=$refsh_work/ctrl-blind-refspec fn out id
++	fn=$(refsh_fn "$fx/plant" 's|\[ "$learns" -ne 1 \]|[ 1 -ne 1 ]|') || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant could not be written or did\n' "control: $label"
++		printf '          nothing change; the leg above has stopped pinning the verdict.\n'
++		return 0
++	}
++	refsh_repo "$fx" || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the fixture could not be built\n' "control: $label"
++		return 0
++	}
++	git -C "$fx/main" config remote.origin.fetch \
++		'+refs/pull/*/head:refs/remotes/origin/pr/*' || {
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the refspec could not be planted\n' "control: $label"
++		return 0
++	}
++	out=$(refsh_run "$fn" "$fx/main" "$fx") || true
++	if printf '%s\n' "$out" | grep -q 'REFRESH-BLIND'; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the planted function still journalled the\n' "control: $label"
++		printf '          verdict, so the leg above was never decided by the arm it deletes.\n'
++		return 0
++	fi
++	id=$(refsh_alloc "$fx/unit") || true
++	if ! grep -q 'REFRESH-BLIND' "$refsh_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the allocator read the same tree clean at %s,\n' "control: $label" "${id:-nothing}"
++		printf '          so there is no disagreement for the leg above to refuse.\n'
++		return 0
++	fi
++	printf '  ok    %-40s delete the arm and the journal reads clean over a\n' "control: $label"
++	printf '          tree the allocator still refuses at %s -- the leg above is the arm.\n' "$id"
++	return 0
++}
++
+ pass_refresh_is_bounded() { # [file] -> 0 when the shipped fetch is bounded by the config value
+ 	local script=$refsh_script body
+ 	[ -z "${1:-}" ] || script=$1
+@@ -13274,6 +13452,10 @@ gen_leg 'the pass refreshes before it dispatches' \
+ 	'a sibling pushed from another clone is allocated against, in the unit worktree' \
+ 	pass_refresh_reaches_the_unit_tree
+ pass_refresh_trunk_only_control
++gen_leg 'the refresh refuses a destination-side refspec' \
++	'the pr/* clone is REFRESH-BLIND here and in the allocator, and an added line stays clear' \
++	pass_refresh_blind_refspec
++pass_blind_refspec_control
+ gen_leg 'the refresh is bounded by a timeout' \
+ 	'timeout with the config value wraps the one fetch' \
+ 	pass_refresh_is_bounded

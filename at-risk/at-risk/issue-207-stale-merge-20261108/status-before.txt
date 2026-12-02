@@ -1,0 +1,8 @@
+ M DECISIONS.md
+M  Makefile
+M  docs/factory.md
+UU factory/DECISIONS.md
+M  factory/common.sh
+M  factory/factory.sh
+A  factory/selftest.sh
+M  scripts/check-mutations.py

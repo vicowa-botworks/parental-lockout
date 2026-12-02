@@ -1,0 +1,1606 @@
+diff --git a/.opencode/skills/factory/SKILL.md b/.opencode/skills/factory/SKILL.md
+index 3f41496..aed53ad 100644
+--- a/.opencode/skills/factory/SKILL.md
++++ b/.opencode/skills/factory/SKILL.md
+@@ -189,6 +189,18 @@ When you reach a decision point, do this instead, in this order:
+    a sibling pushed. When the journal holds `REFRESH-TIMEOUT` or `REFRESH-BLIND` for your tree, that
+    activation dispatched on refs it could not check, and the re-read immediately before the entry
+    commit is the only thing left between you and a duplicate id.
++   Read the stderr line the allocator prints beside the id, not only the id. It says `REFRESH` with the
++   age of the union behind the answer, or `REFRESH-BLIND` with the reason a sibling cut from another
++   clone is not in that union at all -- a refspec that fetches one branch, or refs older than
++   `FACTORY_ID_MAX_AGE` (300s). `REFRESH-BLIND` means fetch and re-read before you write the entry: run
++   the `git fetch --prune origin` the line names, then take the number that comes back. That is the
++   window #303 measured: two units were handed `D-0058` 2260s apart -- `06b7c29` wrote its entry at
++   11:32:24-0500 and the second unit took its `pre-D-0058` checkpoint `4537b9d` at 12:10:04-0500, the
++   moment its allocator ran -- because that allocator had a true answer about refs it could not see and
++   said nothing about them. The marker
++   never changes the id you were handed; it changes whether you may trust it. A clean read is not a
++   promise either -- a sibling that pushed since the last refresh is invisible to any offline read -- so
++   the merge stays the arbiter and the yield rule in `docs/factory.md` still applies.
+ 2. **Checkpoint next**, always before the decision, never after:
+    `git commit --allow-empty -m "chore(checkpoint): pre-D-<NNNN> <why>"`. That commit is the
+    rollback target, and it is worthless if it is taken after the change.
+diff --git a/NEXT.md b/NEXT.md
+index 01d4a0b..dd233b6 100644
+--- a/NEXT.md
++++ b/NEXT.md
+@@ -36,3 +36,24 @@
+     that `H-0140` retired out of five files, so there is no successor line to re-point them at -- which
+     is the case a checker has to survive and a rewrite cannot. The full table is in `H-0144` and in the
+     two dated bullets it appended, entry by entry, with the cause named per entry.
++- This branch's third merge on 12 Nov (`H-0147`) hit a conflict this file has not recorded before: not
++  the log's append anchor but `factory/next-decision-id.sh` itself, because `H-0146` (this branch) and
++  `H-0134`/`H-0137` (`main`) both rewrote what the allocator prints after the union read. Resolved as
++  both verdicts on the one two-maxima read, with the log spliced in id order and nothing renumbered;
++  all seven of the suite's plants against that script still fire, which is the proof the merge writes
++  into its entry. Nothing about the resolution is queued -- it is delivered with the merge.
++  - One finding is left for a separate unit and is named here rather than widened into that merge: no
++    leg pins the two stderr markers COEXISTING on one fixture. The attribution legs grep
++    `^next-decision-id: PENDING ` and the reach legs grep `REFRESH`, each against its own fixture, so
++    an edit that let one note suppress the other would leave every leg today green -- and `H-0147`'s
++    tree is the first where both can fire in one run. A control that plants one marker killing the
++    other belongs in `factory/selftest.sh`, and a behaviour change buried inside a conflict resolution
++    is unreadable in review, which is the reason `H-0145` gives for the same refusal. No issue covers
++    it: `#318` is the citation checker, a different unit and a different file.
++  - The census `#318`'s row grows again, same read as `H-0144`'s nested bullet and attributed per
++    parent: 297 citations across the 191 entries in both logs, 56 no longer landing on the line their
++    own parent had -- 39 uniquely re-pointable, 14 whose text now occurs 4, 8, 13 or 465 times, 3 on a
++    parent line that is blank in the merged file. The six entries this merge brings contribute 12 of
++    the 56, and two of those are `H-0146`'s pointers qualified "at `131b180`", which the throwaway
++    instrument charged as drift: reading a commit qualifier is a rule a shipped checker has to get
++    right and a `/tmp` script does not. The full table is in `H-0147`.
+diff --git a/docs/factory.md b/docs/factory.md
+index d1a42bb..0e7193e 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -164,6 +164,37 @@ asked" from "asked and answered" -- measured, four pull requests had an empty li
+ exists because a branch with commits and no pull request is invisible to every queue that reads
+ issues and pull requests; the first run of this script found five, one of them seven commits deep.
+ 
++### Which unit a pass takes first (#307)
++
++Within a class the queue is oldest-first, and the key that decides it counts **up**, so it sorts
++descending: `factory_age` answers elapsed seconds since `first-seen`, so `sort -t$'\037' -k1,1n
++-k2,2nr -k3,3n` puts the longest-waiting unit first and the number breaks the tie. The key shipped
++ascending from `88848c5` until `H-0135`, which is `H-0007` written backwards -- the row stamped most
++recently went first. On a live queue that is not a fairness problem but a starvation one, because every
++pass mints a younger `first-seen` for whatever arrived since. Measured off `factory/log/supervisor.log`:
++the pass at 20:22:20Z on 11 Nov printed `NEXT unclaimed 303 age=0s` -- a unit its own stamping loop had
++written `first-seen` into one second earlier -- while #296 and #297, first seen at 16:13:25Z and 14,935s
++old, sat in the same rank; all five `unclaimed` rows were still open two hours later
++(`factory/triage.sh --table`).
++
++Nothing in the suite noticed for seven days, because the fixture stamps both of its units inside one
++second, and equal ages fall to the number tie-break -- which sends unit 900 first, the same answer the
++correct key gives. What surfaced it was a second boundary: CI run 43105189339 stamped 900, did the
++worktree lookup and the `gh` shims, and stamped 901 in the next second, so that pass dispatched the
++younger unit first and `…then starts a tick for unit B` went red (`quarantine at line 12, tick at
++line 8`) while the same fixture stayed green where the inter-stamp gap measures 3.8-7.9 ms. The
++boundary is not the bug; it was the only witness the fixture had. `factory/selftest.sh` now plants the two
++`first-seen` values rather than waiting for a boundary, asks the question in **both** polarities -- one
++polarity alone is also satisfied by a dispatcher that sorts on the number and never reads the age -- and
++retires the `r` in a control, so the ok means the direction rather than the tie-break.
++
++The sentinel is the one behaviour that changes on the way. A unit with no `first-seen` answered
++999999999, which used to sort last and now sorts first -- what `factory_age`'s own comment has always
++promised ("never" means "ready"). It cannot reorder a queue whose ages are real, because the loop that
++builds the rows stamps every workable unit before the loop that ranks them reads the age; the only paths
++that skip a stamp are a dry run and a ledger that will not take a write, and both skip it for *every*
++row, so there the rows tie on the sentinel and the number decides exactly as before.
++
+ ### What a branch has to hold to be offered (#291)
+ 
+ Commits are not content. `rev-list --count` moves by one when `git commit --allow-empty` moves the
+@@ -951,6 +982,41 @@ stale refs and says so -- `REFRESH-TIMEOUT`, with how old `origin/<trunk>` is --
+ `factory/run/lock` while the queue freezes behind a read. A clone whose refspec names one branch
+ cannot learn a sibling's branch at all, and the activation says that too, as `REFRESH-BLIND`.
+ 
++That activation is one fetch at one moment, and the unit's own re-read can be an hour later. `D-0058`
++was written twice on 11 Nov for exactly that reason, on three timestamps worth having straight:
++`06b7c29` (issue-296) committed its entry at 11:32:24-0500; the second unit's own `pre-D-0058` checkpoint
++`4537b9d` (issue-297, PR #300) is dated 12:10:04-0500 -- 2260s later, and that is the moment its
++allocator ran, because the skill takes the id immediately before the checkpoint; `1d3470b` carried that
++unit's entry in at 12:14:46-0500, 2542s after the first entry. #303 pairs 12:10:04 with `1d3470b`, so the
++"38 minutes" the incident is cited by and the 42min22s a re-measure of the two entries gives are both
++true, of different pairs. The tree it happened in was one where `git show-ref | grep 297` answers
++nothing, and the allocator was right about every ref it could see and silent about the fact that that
++was all it could see (#303). So every call now prints one line on stderr beside the id: `REFRESH` with
++the age of the union behind the answer, or `REFRESH-BLIND` with the reason a sibling is invisible from
++here and the exact refresh that would close it. stdout stays the id alone at exit 0 either way, because
++a refusal in front of a session is the failure two sections above already records -- an allocator that
++will not answer sends a session back to numbering by eye. The clock is the newest of three sources,
++because none of the three is always there: measured 11 Nov in the tree this was written in, this
++worktree's `FETCH_HEAD` was 145s old, the common dir's 202s, and the newest `refs/remotes` reflog 1724s.
++A `git clone` writes no `FETCH_HEAD` at all and `git worktree add` writes none in the new tree, so a
++clock built on `FETCH_HEAD` alone calls every fresh unit tree blind -- and a verdict that always fires
++is read as noise, which is also why the ticket's own suggested test (no
++`refs/remotes/origin/<the branch you are on>`) was measured and not used: dispatch pushes no unit
++branch, so it is true of every allocation this harness has ever made.
++
++What the marker buys is a procedure, and `factory/selftest.sh` pins the procedure rather than the
++promise. One sentence, in the skill and here: `REFRESH-BLIND` means fetch and re-read before the entry is
++committed -- run the `git fetch --prune origin` the line names, then write the entry with the number that
++comes back. Five counted legs and four controls cover it: the two arms -- a refspec that names one
++branch, and refs older than the bound -- each on a fixture that trips that arm alone and each with a
++control deleting just that arm from the arm list; a clean read pinned to stay quiet, with the control
++that makes the verdict unconditional so the same tree is called blind too; the bound moved instead of
++the tree; and a checkout with no origin at all. The limit is pinned too, on #303's own shape: a clone
++seconds old whose sibling pushed a second ago reads *clean* and answers `D-0002` while `origin` already
++holds `D-0007`. No offline read can see that push, so `FACTORY_ID_MAX_AGE` (300s) is how wide a window
++the command refuses to be silent about -- a risk window chosen from the time a sibling needs to write an
++entry and push it, not a reservation -- and the merge stays the arbiter below.
++
+ `scripts/check-decisions.py` remains the last-resort gate for the consequences: it refuses a repeated
+ id in one log and one id claimed by both logs, but it is deliberately offline and cannot reserve an
+ id in advance. That is a rule, and `factory/selftest.sh` refuses the day it changes: the gate may ask
+@@ -1019,7 +1085,9 @@ section will ever find.
+ 
+ ## Configuration
+ 
+-Everything is an environment override with a default, in `factory/common.sh`.
++Everything is an environment override with a default, in `factory/common.sh` -- except
++`FACTORY_ID_MAX_AGE`, which defaults inside `factory/next-decision-id.sh` so that the allocator keeps
++answering in a shell that has never sourced the harness.
+ 
+ | variable | default | what it decides |
+ |---|---|---|
+@@ -1031,6 +1099,7 @@ Everything is an environment override with a default, in `factory/common.sh`.
+ | `FACTORY_TICK_TIMEOUT` | `2700` | one session's ceiling, seconds |
+ | `FACTORY_BUDGET` | `5400` | one pass's ceiling, so activations cannot overlap |
+ | `FACTORY_FETCH_TIMEOUT` | `120` | the ceiling on the one `git fetch` an activation does (H-0075); hit it and the pass dispatches on the refs it has, and says so |
++| `FACTORY_ID_MAX_AGE` | `300` | how old the refs behind a `next-decision-id.sh` answer may be before the read is called `REFRESH-BLIND` (#303). The age of a read, not a reservation: see the allocator section above |
+ | `FACTORY_MAX_TICKS` | `3` | sessions one pass may start |
+ | `FACTORY_REVIEW_POKES` | `1800` | the review-poke floor, seconds |
+ | `FACTORY_ESCALATE_AFTER` | `86400` | how long in a non-progress state before one comment |
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 8ceb84d..24cdda7 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -5303,6 +5303,396 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `docs/factory.md` and on #291: whether #241 should now be closed, whether #285 and #233 should be
+   deleted, and whether #222 still owes anything.
+ 
++## H-0134 · The allocator answered #303 correctly twice, 2260s apart, and was silent about the refs it could not see
++
++- Question: `next-decision-id.sh` reads a union -- the working log, `HEAD`, `refs/heads`,
++  `refs/remotes` -- and deliberately never fetches, because a blocking network read ahead of a pass
++  budget is priced at 5min2s by `H-0013` and refused inside a verdict outright by `H-0056`. So the answer
++  is only as wide as the last fetch, and the command has always said nothing about that. #303 is what the
++  silence costs: `D-0058` went to two units. Three timestamps, all re-measured off the live objects:
++  `06b7c29` (issue-296) committed its entry at 11:32:24-0500; issue-297's own `pre-D-0058` checkpoint
++  `4537b9d` is dated 12:10:04-0500, 2260s later, and that is when its allocator ran, because the skill
++  takes the id immediately before the checkpoint; its entry `1d3470b` followed at 12:14:46-0500, 2542s
++  after the first. #303 pairs 12:10:04 with `1d3470b`, so the "38 minutes" the incident is cited by and
++  the 42min22s between the two entries are both true, of different pairs -- and the second allocator was
++  right about every ref it could reach. What does a read that cannot see the sibling owe the caller -- a
++  number, a refusal, or a number plus the provenance of the read that produced it? And who decides
++  "blind", on what evidence, when the whole point is that the command stays offline?
++- Options: answer in stderr, refuse nothing, and make the unit's re-read conditional on the marker |
++  refuse the id until the read is proven current, and let the session fetch and ask again | keep the
++  silence and have the supervisor refuse to dispatch a unit whose tree cannot see `origin/<its branch>` |
++  bind each id to a per-unit identity registered on origin, consumable once, expiring | print the
++  provenance and change no procedure | exit 7 with no id and let the caller retry
++- Chose: answer in stderr, refuse nothing, and make the unit's re-read conditional on the marker
++- Why: the answer is a *read*, so the tie-break is what a caller does differently once it knows -- and
++  that was measured on live state before the arm was chosen, in both directions. The healthy direction,
++  in this tree, the day this was written: the working log stops at `H-0132`, `refs/remotes` carries
++  `refs/remotes/origin/issue-249` at `H-0133`, and the allocator answers `H-0134`. That is the union
++  working, and it is precisely the read #303's second unit did not have -- a sibling landed on `origin`
++  and nothing in that clone moved. The blind direction then has to be *named*, because a correct-looking
++  number is what makes the collision invisible until the two logs meet in one merge.
++
++  Refusing (the ticket's option 2, and `exit 7` is the same arm with a code on it) was rejected on this
++  script's own recorded history, not on taste. Its header carries #253's finding: a caller reduced to
++  "the allocator is broken" goes back to numbering by eye, which is the defect the command exists to end
++  -- so a refusal in front of a session holding a half-written entry does not prevent a duplicate, it
++  picks the number by hand. Measured, the refusal is also always true rather than sometimes true: the
++  ticket's literal test, no `refs/remotes/origin/<the branch you are on>`, answers `0` here while
++  `git worktree list` names `issue-303`, because dispatch pushes no unit branch -- the branch exists only
++  after the tick pushes it. A guard that fires on every allocation is read as noise and re-run until it
++  goes away, which is the same reason `docs/factory.md` forbids `check-decisions.py` from ever
++  enumerating refs: a verdict that changes with what a tree last fetched disagrees with itself, and a
++  gate that disagrees with itself gets re-run until it agrees.
++
++  The supervisor variant loses on the same measurement with a worse verb. Refusing to *dispatch* a unit
++  whose tree cannot see `origin/<its branch>` denies the work instead of correcting the read, on a
++  trigger that is true before every dispatch; and #256 already carries the ref-policy argument (one
++  bounded activation fetch, which `H-0075` built) separately from this command's verdict.
++
++  The registered identity (the ticket's option 3) is a lease wearing another name, and "Why there is no
++  reservation" above already priced it: a claim that outlives the session that made it needs an owner and
++  an expiry, or a killed tick reserves a number forever and nothing here reaps it; the claim ref is a
++  state-changing write in front of the tick budget where `H-0013` priced a blocking *read*; and it does
++  not close the window it is for, because two allocations in the same second still register two
++  identities only if the registration itself is atomic on a server both sides can reach -- which is a
++  fourth ref, new shared state with no reaper, and a dependency on infrastructure this harness does not
++  have. Adding it is a third-party-dependency-class call, not a tick's.
++
++  "Print it and change no procedure" is the marker without the point: a fact nobody is told to act on is
++  a log line, and the activation has been journaling `REFRESH-BLIND` since `H-0071` while the command
++  answering inside the unit said nothing at all. So the procedure travels with the marker, in both
++  documents, and `alloc_docs_reference` now refuses a copy of the skill or the guide that keeps the
++  marker and drops the sentence telling a session to act on it.
++
++  The bound is what the two arms disagree about, so it is pinned from both sides. `REFRESH-BLIND` comes
++  from one of two offline verdicts: *coverage* (can `refs/remotes` here learn a sibling exists at all --
++  no origin, a refspec naming one branch, no remote refs), and *clock* (when did this repository last
++  hear from origin). *(One shape these two do not catch, added to this list afterwards by `H-0137`
++  rather than left in a review thread: a refspec whose wildcard sits on the destination side --
++  `+refs/pull/*/head:refs/remotes/origin/pr/*` -- contains a star and reads CLEAN beside the duplicate
++  id, and the unrefspec'd fetch the marker tells the session to run cannot widen it. `#309` holds the
++  measurement and the repair.)* The clock is the newest of three sources because none of the three is always there:
++  measured in this tree, own `FETCH_HEAD` 145s, common dir's 202s, newest `refs/remotes` reflog 1724s --
++  and `max` is what stops the arm crying wolf about a refresh the activation did in the primary and this
++  worktree never saw, since a `git clone` writes no `FETCH_HEAD` at all and `git worktree add` writes none
++  in the new tree (both on git 2.53.0) and a fetch that moves nothing reflogs nothing. The default is
++  300s rather than 900s on the tie-break that takes the option which refuses rather than proceeding,
++  once a later tie is left: the residual is identical at both bounds -- a push inside the read's age is
++  invisible either way -- so the smaller bound is strictly less silence, and its cost is one `git fetch`
++  per entry commit, measured at 0.679s against this origin in the no-op case and re-measured at
++  0.53-0.60s over three runs the same day, against
++  `FACTORY_FETCH_TIMEOUT`'s 120s ceiling. What a sibling needs to write an entry and push it is minutes,
++  which is where 300 came from and why it is not 5s.
++
++  What this does not buy is written down because it is the rule's cost, and the suite pins it as an ok
++  rather than leaving it to prose: #303's own shape -- a clone seconds old whose sibling has already
++  pushed `D-0007` -- reads CLEAN and answers `D-0002`, and no offline read can do otherwise, because
++  between the last contact and this read anything could have arrived. `alloc_boundary` measures that same
++  tree after a fetch, `D-0002` before and `D-0008` after, which is what the marker points a tick at. The
++  merge stays the arbiter and the yield rule still decides who renumbers; closing the last window means
++  fetching inside the allocator, which is the one thing `H-0013` and `H-0056` settle, and `H-0061` is
++  what an unbounded network read in a verdict costs when it is added anyway.
++- Checkpoint: fb5e61cb9221cde61c666ce66fe10f8e96a0f2f8
++- Effect: `factory/next-decision-id.sh` (the `REFRESH`/`REFRESH-BLIND` verdict on stderr beside an
++  unchanged stdout: `blind_coverage` and `blind_clock`, read in a `for arm in coverage clock` loop that
++  two controls each delete one arm from, the three-clock `max` with the negative-age arm, and
++  `FACTORY_ID_MAX_AGE` refused unless it is a whole number so a typo cannot silently disable the bound),
++  `factory/selftest.sh` (five counted legs and four control rows -- a clone-plus-worktree fixture whose
++  sibling pushes `D-0007` from a second clone, the clean read pinned *without* a marker on the duplicate
++  it cannot see, one plant per arm, the bound pinned by widening it on the same aged tree, and the
++  `alloc_docs_reference` clause `means fetch and re-read` with a second plant that keeps the marker and
++  deletes the procedure), `.opencode/skills/factory/SKILL.md` (Step 3 reads the stderr line beside the id,
++  and the marker's one sentence), `docs/factory.md` (the allocator section's verdict, the three-clock
++  measurement, why the ticket's literal test was measured and not used, and the `FACTORY_ID_MAX_AGE` row
++  in Configuration). In all four documents the incident carries the re-measured timestamps instead of the
++  ticket's pairing -- `06b7c29` 11:32:24-0500, issue-297's `pre-D-0058` checkpoint `4537b9d`
++  12:10:04-0500, its entry `1d3470b` 12:14:46-0500 -- because #303's table dates `1d3470b` at 12:10:04,
++  which is `4537b9d`'s date on the live object, and the two intervals it is quoted by are true of
++  different pairs (2260s entry to the second allocator's checkpoint, 2542s entry to entry); the guide now
++  says which is which rather than picking one and calling the other a mistake. Measured, in the order measured: `factory/selftest.sh` **521 passed, 0 failed**,
++  nine of those rows new (five counted legs; four controls, which print their discrimination and do not
++  enter the tally) -- the arm controls because deleting either arm makes the same fixture read clear, the
++  clean-read control because making the verdict unconditional makes it call a seconds-old tree blind.
++  Live against GitHub in this tree: `git fetch --prune origin` and the call answers `REFRESH … 0s old
++  (bound 300s)` with the id on stdout alone, and `FACTORY_ID_MAX_AGE=1` on that same 0s-old read answers
++  `REFRESH` too -- the bound compares the read's age, it is not a "did you fetch" flag. The blind arm was
++  measured on the same tree before the fetch, at `REFRESH-BLIND … last refreshed 265s ago, past the 1s
++  bound` with the exact `git -C … fetch --prune origin` to run, still exit 0 and still the id on stdout,
++  and it is pinned at 7200s against the 300s default by the aged fixture. Two more live facts came out of
++  writing the entry: the same call, made after `## H-0134` existed in the working file, answers `H-0135`
++  -- the working log counts in the union, which is what makes the re-read before the entry commit the arm
++  that sees a sibling -- and the clock ages on its own, so a session that sits on an answer for five
++  minutes gets `REFRESH-BLIND` from the default bound without being asked. `make verify` OK.
++  Not one of the four classes a tick must escalate: no dependency added (the fix is four `git` reads that
++  were already the shape of the code, and `go.mod` is untouched), nothing published, nothing deleted, no
++  merge, no write to any pull request, and no change to what a `deny` refuses. What it leaves for a
++  person, in `docs/factory.md`: whether the 300s bound is the number the queue wants now that the marker
++  exists to make a refresh cheap. Nothing here re-opens `D-0058` itself: measured on `origin/main` today
++  the log holds one `## D-0058` heading -- #297's -- because the merge that joined the two already
++  renumbered #296's entry to `D-0060` and recorded the alias, quoting the gate's own line (`id D-0058 is
++  already used at …:2975; 'revert to before D-0058' would name two commits`). That is the yield rule
++  having run, not a defect left standing: the merge saw both entries, so it could arbitrate. What it could
++  not do is tell the second unit, at the moment it asked, that the read behind its number was blind. This
++  entry is that.
++
++## H-0135 · The queue ranked its own age ascending, so the youngest unit was always next
++
++- Question: `factory_body` ranks the workable rows of a pass by class, then by seconds since
++  `first-seen`, then by the unit's number, and reads the winner as "the next thing to tick". The middle
++  key shipped as `-k2,2n`, ascending, while `factory_age` answers *elapsed* seconds -- it counts UP from
++  the stamp, and answers 999999999 when there is no stamp at all. So the code sent the youngest row
++  first and the never-seen row last, and the comment sitting four lines above it, `docs/factory.md`'s
++  "`first-seen` decides queue order", and `H-0007` ("oldest `first-seen` wins, so a stream of new
++  arrivals cannot starve an old unit") all say the opposite. Which of the two is the rule -- the recorded
++  decision or the key that has been running since `88848c5`, seven days and 521 passing legs? And what
++  does the fix owe the two things that made it invisible: a CI leg that went red by crossing a second
++  boundary, and the fact that correcting the key changes what a live queue of 13 units does next?
++- Options: invert the age key (`-k2,2nr`) and pin both polarities with planted `first-seen` stamps |
++  keep the ascending key, name the rule newest-first, and rewrite `H-0007`, the comment and the journal
++  sentence to match the code | treat run 43105189339 as fixture flake and pin the fixture's two stamps so
++  a boundary cannot be crossed, leaving the key alone | make the direction per class -- pull requests
++  newest-first because a fresh head is the actionable one, issues oldest-first | leave the key and raise
++  `FACTORY_MAX_TICKS` until a pass works everything and the order stops mattering | rank on the
++  `first-seen` timestamp instead of the age derived from it
++- Chose: invert the age key (`-k2,2nr`) and pin both polarities with planted `first-seen` stamps
++- Why: one recorded decision against one character of code, and the consequence is the one `H-0007`
++  exists to prevent. Ascending on a duration is not merely unfair, it is starvation by construction:
++  every pass mints a younger `first-seen` for whatever arrived since, so under the retired key the old
++  unit loses to a newcomer that did not exist when it started waiting. Measured on the live queue, same
++  rank (`unclaimed`), same host: the pass at 20:22:20Z on 11 Nov printed `NEXT unclaimed 303 age=0s` --
++  a row its own stamping loop had written `first-seen` into one second earlier -- while #296 and #297
++  (`first-seen` 16:13:25Z, 14,935s old) and #301/#302 (18:28:50Z, 6,810s) were in the same rank and all
++  five were still rows in `factory/triage.sh --table` at 22:24Z, two hours later. Nothing ticked any of
++  them, because nothing was ever ranked to reach them.
++
++  The flake reading was tested rather than argued, and it is the option that would have cost the most.
++  The two stamps in the fixture are `date +…%SZ`, equal to the second, and the gap between them is the
++  worktree lookup plus the `gh` shims: measured over 43 fixture passes on this machine they are 3.8-7.9 ms
++  apart (1794435577.135272390 against .139691364), and 0 of 40 unseeded fixture runs crossed a
++  boundary -- so the crossing is rare, uncontrollable, and not reproducible on demand. Pinning the
++  stamps would therefore have done two things: silenced the only leg of 521 that ever read the queue's
++  direction, and left the product ranking youngest-first. That red leg was a true verdict about the
++  product, and `factory/selftest.sh` had no leg that asked the direction on purpose -- the direction was
++  carried by a comment, and the comment was not what the code did. The new legs plant the ages instead
++  of hoping for a boundary, and they plant them in both polarities, because a single polarity is also
++  satisfied by a dispatcher that ignores `first-seen` and sorts on the number: making 901 the older unit
++  is what tells those two apart.
++
++  Newest-first on purpose (option 2) is a defensible product stance and it is what the queue has
++  actually been doing, so it is the option this entry has to lose on evidence rather than taste. It
++  loses because the repo already answered: `H-0007` is on the books, `docs/factory.md` states that
++  `first-seen` decides queue order, and the dispatcher prints `NEXT <class> <key> age=<n>s` precisely so
++  an operator can read "this unit has been waiting 4h09m" off one journal line -- a number whose meaning
++  inverts if the queue works the small ones. A reversal of that belongs in the log as its own decision
++  with its own measured case, not slipped in behind a red check. `FACTORY_MAX_TICKS` (option 5) is not
++  the escape it looks like: the default is 3, the installed unit sets no override
++  (`~/.config/systemd/user/repo-factory.service` carries no such line), and 11 of the last 12 passes ran
++  exactly one tick before the budget or the queue ended it (`QUEUED 13 unit(s) remain after 1 tick(s)`),
++  so the rank order decides who gets that tick every single pass. Ranking on the raw timestamp (option
++  6) is arithmetically the same sort and was rejected for a smaller reason: the derived age is what the
++  `NEXT` line prints and what `factory_age`'s sentinel is for, and two clocks in one rank is how the
++  next reader gets this same bug.
++- Checkpoint: 83f54260c2c1fde4ce4df67833ff8a8d97b50792
++- Effect: `factory/factory.sh` (the key, `-k2,2n` -> `-k2,2nr`; the ranking comment, which now carries
++  the live measurement and the sentinel's new position; and the stale spelling in the "the ask is not a
++  sort key" note, which had to move with the key or the comment would have described a mutant).
++  `factory/selftest.sh` (five helpers -- `proc_rank_stamp`, `proc_rank_next_age`, `proc_rank_first`,
++  `proc_rank_run`, `proc_older_first` -- two polarity legs, `the older unit is dispatched first` and
++  `…and the older one is not the lower number`, and `control: the retired key ranks youngest`, whose
++  `proc_mutate_sort` retires exactly the `r` on the code line and refuses to plant if the anchor is not
++  unique). `docs/factory.md` (a new "Which unit a pass takes first (#307)" section: the direction, the
++  live starvation numbers, why the second boundary was a witness rather than a flake, and the one
++  behaviour that really changes -- the never-seen sentinel, which sorted last and now sorts first, and
++  cannot reorder a measured queue because the row loop stamps every workable unit before the ranking
++  loop reads it, while a dry run and an unwritable ledger skip the stamp for *every* row and leave the
++  tie-break exactly where it was). Measured after the change, in the order measured:
++  `bash factory/selftest.sh` **524 passed, 0 failed** (the CI head this replaces read `520 passed,
++  1 failed` -- 521 legs, so these are three added and none changed in meaning), 25.2s for the suite;
++  the planted fixtures print `NEXT unclaimed 900 age=2s` before `901 age=1s` and, with the ages
++  reversed, `NEXT unclaimed 901 age=3s` before `900 age=2s`, so both polarities are the age deciding and
++  not the number; the control's copy of `factory.sh` runs `-k1,1n -k2,2n -k3,3n)` and dispatches 901
++  first, which is what makes the first ok a direction rather than a tie-break. `make verify` OK
++  (`verify: OK`, exit 0), which is also the gate that read this entry: the command-shape guard, the
++  encoding guard, `check-decisions.py` both ways, shellcheck over the two scripts, and the attack suites.
++  Two facts
++  about this entry that are not compliments to the change. It is a **behaviour change on a live queue**:
++  the next pass works #296 -- 22,882s since `first-seen`, the lower number of the two tied at
++  16:13:25Z -- where the retired key worked #304 at 7,947s. The five `unclaimed` rows in
++  `factory/triage.sh --table`, re-sorted offline off `factory/ledger/issue:<n>.first-seen` with the two
++  keys side by side, come out 296, 297, 301, 302, 304 under `-k2,2nr` and the exact reverse under
++  `-k2,2n`; and if any part of the queue's recent stalling was being compensated by
++  youngest-first, the symptom changes shape rather than vanishing -- the tell is the same unit repeating
++  in `NEXT` across passes with a `TICK-DONE` and no pull request, and the repair is `git revert` of the
++  one commit. And this is not the first attempt: the tick before this one reached the same key and the
++  same `-k2,2nr` on the same unit, took the checkpoint above, and lost its tree to the pass that
++  dispatched this one -- its 16/4 in `factory/factory.sh` and 65 lines of legs are mirrored at
++  `~/prj/at-risk/issue-303-quarantine-20261111T221547Z-12c3c685f.patch` (git stash `12c3c685f`) and are
++  *not* in this commit, which carries this session's version of the same fix with the two-polarity and
++  control legs instead of its single set. That mirror is the only copy of that reasoning, so it stays
++  where it is until a person reads it; nothing here deletes it. Not one of the four classes a tick must
++  escalate: no dependency added (`go.mod` untouched), nothing published, nothing deleted, no merge, no
++  write to any pull request beyond this unit's own, and no change to what a `deny` refuses.
++
++## H-0136 · The queue-order legs planted their stamps one second apart while the age is read by a one-second clock
++
++- Question: `#307`'s review found that the three legs `H-0135` cut in the same pass plant their
++  `first-seen` stamps exactly one second apart -- `proc_rank_run old-first 2 1`,
++  `proc_rank_run young-number 1 2`, and `control: the retired key ranks youngest`'s
++  `'issue:900' 2` / `'issue:901' 1`. The ages are not planted, though. Each row's age is read inside
++  the ranking loop by its own `factory_age` call (`factory.sh:1197`), whose resolution is one whole
++  second (`date -u +%s`, `common.sh:923`). When the two calls straddle a second boundary the ages come
++  back **equal**, `proc_older_first` reads equal as a failure (`[ "$aw" -le "$ao" ]`,
++  `selftest.sh:3569`), and the same tie drops dispatch to the number tie-break -- which is the third
++  check in the retired-key control. The review measured 8 ties in 600 trials on the shipped read path
++  and priced it at one red `make verify` in 25, on the gate every pull request in this repository
++  runs -- the cost `H-0135` was written to stop paying. Is the claim right as measured, how many legs
++  does it reach, and what is the smallest change that keeps both polarities and the control honest?
++- Options: plant the pair 2s apart (3s/1s) | plant the pair far apart (60s/30s) | stop comparing
++  derived ages: read the planted stamps back and compare the absolute times | give `factory_age`
++  sub-second resolution so there is no boundary to straddle | make `proc_older_first` re-read and
++  retry when the two ages tie | leave the plant and record the three legs as a known flake
++- Chose: plant the pair 2s apart (3s/1s)
++- Why: the margin is arithmetic rather than probabilistic, and that is what makes four integers enough.
++  One boundary crossing shifts the second age by exactly 1s, so a separation of 2s cannot be
++  equalised by a straddle at all. Measured on the shipped read path -- the two `factory_age` calls,
++  the shipped `factory_class_rank` and the re-serialise between them, 10.1-10.6 ms a trial, this box
++  (32 cores, tmpfs fixture root), git 2.53.0, bash 5.3.9 -- the old plant tied **3 times in 600
++  trials** (2/300 then 1/300, so 0.5% a leg-run against the 8/600 = 1.3% the reviewer measured on
++  their box: the same window, half the width here), and the new plant tied **0 in 600**. The
++  deterministic form of the same harness, with the straddle forced by a `sleep` between the two reads
++  instead of waited for, is the whole argument in three rows: at plant 2s/1s a 1s stall reads the pair
++  back as `2s`/`2s` and reddens 5/5, while at 3s/1s the same 1s stall reads `3s`/`2s` and reddens 0/5.
++
++  **The reach is two legs, not three, and the difference is read order.** The fixture's queue is
++  `[900, 901]` (`selftest.sh:2940`, `:2944`), so the ranking loop reads 900's age *first* in both
++  legs. In `young-number` the older unit is 901 -- the row read *second* -- so a crossing moves the
++  older age up instead of levelling it: measured 1s/2s under a forced 1s stall reads `1s`/`3s`, and 0
++  ties in 300 natural trials. So the honest figure for this gate is ~1.0% a run here (two exposed
++  legs at 0.5%) against the review's ~3.9% there -- one red `make verify` in about 100, not in 25. The
++  finding stands, the fix it prescribes is the right one, and only the multiplier was too high; it is
++  corrected the way the finding was made, on the shipped read path. Both pairs are widened anyway.
++  Which row leads the queue is a detail of the fixture's payload, not a property of the code under
++  test, and a leg that pins a direction should not be exposed or immune depending on the order two
++  `gh` shim rows happen to be written in.
++
++  60s/30s (option 2) is strictly safer and loses on sufficiency and on legibility, not on correctness:
++  3s/1s already asks for a **2s stall between two key reads whose measured gap is under 10 ms** -- 200
++  times the window -- and the failure sentence `proc_older_first` prints quotes these two ages, so
++  "3s against 1s" reads as a planted fixture while "60s against 30s" sends the next reader hunting for
++  a timer the fixture does not have. If a runner is ever observed stalling 2s mid-loop the repair is
++  the same three integers to 60/30 (measured by the review at 0 ties in 200), and this sentence is
++  where that is written down. Sub-second `factory_age` (option 4) makes the *product* more precise to
++  quieten a *test*, and the whole seconds are the contract elsewhere: `factory_age`'s never-seen
++  sentinel is the integer 999999999 and the journal prints `age=<n>s` (`factory.sh:1222`), the form
++  `docs/factory.md` shows an operator. Reading the absolutes back in the legs (option 3) tests the
++  ledger and not the pass -- `proc_older_first`'s entire content is the `age=` the dispatcher printed,
++  and a leg that read the files instead of the journal would pass on a supervisor that never printed
++  one. Retry-on-tie (option 5) makes a verdict depend on how many times it was allowed to look.
++  Recording it as flake (option 6) is the option `H-0135` already refused for the same leg: the leg
++  exists to be a verdict, and a leg that is excused before it runs is a comment with a `pass++`.
++
++  What this leaves, stated because it is the rule's cost: a stall of 2s or more between the two reads
++  still levels 3s/1s -- measured, forced: a 2s stall reads `3s`/`3s` and reddens 5/5. Nothing that
++  keeps the comparison on the printed age removes that; it is the price of a one-second clock, the
++  same price `H-0135` priced for the leg it replaced (3.8-7.9 ms plant-side, "once in 200"). What the
++  change buys is that the window moves from one second of clock -- which the fixture crossed on
++  purpose, once in ~100 passes -- to two seconds of scheduler, which it has never crossed.
++- Checkpoint: 38c57e590f4317cd30886b9f462cc138a6a04b1a
++- Effect: `factory/selftest.sh` only. Three plants moved, no leg added and none removed: `old-first`
++  `2 1` -> `3 1`, `young-number` `1 2` -> `1 3`, and the retired-key control's `'issue:900' 2` -> `3`
++  (its `'issue:901' 1` stays, and the control keeps its teeth -- the mutant still dispatches 901,
++  which is the check that makes the first ok a direction rather than a tie-break). The two `ok`
++  sentences that name the ages moved with the plants, because they are prose about the fixture and a
++  leg that describes a plant it no longer builds is the drift #237 is filed against. Two comments were
++  added with them: one on `proc_rank_stamp` carrying the rule -- a planted separation has to exceed the
++  resolution of the clock that reads it, with both measured rates beside it -- and one above the legs
++  naming the read-order asymmetry, so the next reader does not "fix" the polarity that cannot tie.
++  Measured after, in the order measured: `bash factory/selftest.sh` **524 passed, 0 failed** in 25.5s
++  -- the identical count to `830c374` on this box, which is the point: the fix moves integers, not
++  legs -- and both legs and the control pass on their own fixtures, so the direction is still decided
++  by the age in both polarities and the retired key still ranks youngest. Swept for the same hazard
++  elsewhere before writing this: `grep -n 'first-seen' factory/selftest.sh` reaches no other leg, the
++  halt-line legs age their marker in *minutes* and assert one age as a string (`q_stamp`,
++  `q_halt_plant`, `:4148`, `:4226`), and `q_halt_plant_at` compares one age against no other. `H-0135`'s
++  `Effect:` still quotes `NEXT unclaimed 900 age=2s` before `901 age=1s`; that is a record of the
++  fixture at `830c374` and is deliberately left alone -- from this commit the plants print `age=3s` and
++  `age=1s`, and a decision log quietly rewritten to match the code is indistinguishable from one that
++  was always right. Not one of the four classes a tick must escalate: no dependency added (`go.mod`
++  untouched), nothing published, nothing deleted, no merge, no write to any pull request beyond this
++  unit's own, and no change to what a `deny` refuses.
++
++## H-0137 · A fetch refspec whose wildcard is over `refs/pull/*` reads as a clean union, and the widen the marker recommends cannot help that clone
++
++- Question: `blind_coverage` asks whether the fetch refspec *contains* a star
++  (`factory/next-decision-id.sh:305-311`, `case $rs in '' | *\**)`). `#307`'s review measured that
++  `remote.origin.fetch = +refs/pull/*/head:refs/remotes/origin/pr/*` -- a shape a person adds on
++  purpose, to get PR heads locally -- therefore answers clean, and the `refs/remotes/origin` count
++  below it is satisfied by the `pr/*` refs. Re-measured here on a fixture built from scratch, with the
++  clock arm provably clean (newest `refs/remotes` reflog 1s old): the allocator at `830c374` returned
++  **`D-0002` at rc 0** with `REFRESH … 1s old` beside it, while `refs/heads/issue-sib` on origin
++  already carried a `D-0002`; and `git fetch --prune origin`, the instruction both markers print,
++  changed nothing, because an unrefspec'd fetch obeys the very refspec the arm is blind to. Not
++  blocking, and the review said so: nothing the harness builds produces the shape. So what does a tick
++  in a review round owe a shipped probe it did not come to fix -- change it, or name it where the queue
++  will find it? And what does either ending owe the second copy of the same test at
++  `factory/factory.sh:1015-1021`, whose comment at `:1011-1014` defends the anywhere rule *on purpose*
++  ("a pattern that merely \*starts\* with a star would call the wildcard form blind, which is the bug
++  the control for this leg plants") and has a control leg planted for it?
++- Options: tighten the allocator's arm to a source-side prefix and add the leg in this pull request |
++  tighten the allocator's arm and `factory_refresh_origin`'s copy together, with a leg and an
++  arm-deletion control at each site | leave the arm, name the shape inside `H-0134`'s residual list,
++  and file the finding as its own issue | leave the arm and answer nothing beyond the review thread |
++  make the coverage arm ask the network instead of parsing the refspec -- probe whether a branch ref is
++  reachable from here
++- Chose: leave the arm, name the shape inside `H-0134`'s residual list, and file the finding as its own
++  issue
++- Why: the tighten options win the tie-break read literally -- it prefers the option that refuses over
++  the one that proceeds, and a false clean read from the command whose whole job is to refuse is #303
++  wearing a new shape. They lose on what this unit of work is. `H-0136` is this branch's answer to the
++  review, and it is four integers and a measurement; a probe change is not four integers, because the
++  test exists twice and the second copy carries a comment that argues for the current rule and a
++  control leg that plants the bug it warns about. A correct change takes both sites, a leg and a control
++  at each, and a verdict on the mirror shape (`+refs/*:refs/*` carries no `refs/heads/*:` prefix, so a
++  prefix test calls a mirror blind although its local `refs/heads` union is complete -- a false blind,
++  whose cost is one fetch per entry commit and no wrong id). That is a branch, not a review reply, and
++  the tie-break that separates it from `H-0136` is the one about scope: fewest files *touched by the
++  change that has to be reviewed now*. Asking the reviewer to re-review a queue-order fixture and a
++  permissions-adjacent probe in one diff, on a pull request already in `CHANGES_REQUESTED`, buys
++  nothing that a follow-on unit cannot buy with a green head of its own.
++  The network probe (option 5) is out on the recorded rule, not on taste: an offline verdict is what
++  `H-0013` and `H-0056` settled for this command, and `H-0061` is what an unbounded network read inside
++  a verdict costs when it is added anyway. A reachability probe *is* a fetch.
++  "Say nothing beyond the thread" is what this log exists to refuse. `factory/triage.sh` reads issues;
++  a finding that lives only in a comment on a merged pull request is invisible to every queue that
++  reads issues -- the same rule that makes a branch with no pull request invisible, and the reason
++  `H-0134` pins its residuals as ok lines instead of leaving them to prose. So the finding went to
++  `#309` with its repro, and the shape went into `H-0134`'s list beside the two coverage reasons it
++  already gives.
++  What is accepted by not tightening: until `#309` lands, a checkout in this shape still gets a
++  confident clean read. Measured exposure is every tree the supervisor can reach --
++  `extensions.worktreeConfig` is not enabled in this clone (measured: `git config --worktree --list`
++  refuses with "cannot be used with multiple working trees unless the config extension worktreeConfig
++  is enabled"), so there is no per-worktree config file that could diverge and all 16 worktrees resolve
++  the one common `remote.origin.fetch`, which is `+refs/heads/*:refs/remotes/origin/*`. The shape
++  arrives only by a person editing a clone's config by hand -- `factory_worktree` cuts a unit tree with
++  `git worktree add`, which writes no config at all.
++- Checkpoint: ec2632a5a4c02a81754a496202ac9b4a10b35eec
++- Effect: no shipped code, deliberately -- that omission *is* the decision and not a gap in it.
++  `factory/DECISIONS.md`: this entry, plus one attributed sentence added inside `H-0134`'s `Why:` naming
++  the shape where a reader of the coverage arm will meet it. It is attributed to this id rather than
++  inserted quietly, because a decision log edited afterwards to cover a later finding is
++  indistinguishable from one that was always right. GitHub: issue **`#309`** opened with the
++  measurement, the fixture script that reproduces it in a temp dir, the two sites a fix has to take
++  together, the leg and control it owes, and the mirror-clone question it has to answer. Read back after
++  the write, in the same breath: `state OPEN`, `labels [bug, area:ops]`, `createdAt
++  2026-11-12T00:11:30Z`, and the body byte-identical to the file it was written from except the single
++  trailing blank GitHub adds -- and the mechanical linkage check over the *read-back*, not the source:
++  `grep -icE 'clos[a-z]+ +#[0-9]+'` answers **0**, the only numbers named being `#303` and `#307`,
++  neither adjacent to a `close` verb. Not one of the four classes a tick must escalate: no dependency
++  added (`go.mod` untouched), nothing published, nothing deleted, no merge, no review, and no change to
++  what a `deny` refuses -- `gh issue create` is outside the deny table, and filing a finding that is
++  not this unit's to fix is the write `SKILL.md` itself prescribes for exactly this case ("File the
++  unfinished part as its own issue", *When the ticket is already satisfied by main*, step 4).
+ 
+ ## H-0138 · #310 asks who asks a reviewer, and the answer was a component no entry-facing document named: `AGENTS.md` told a unit to do the one thing it has no verb for
+ 
+@@ -5939,6 +6329,132 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   decides whether the whole log gets a checker and this one does not pre-empt its choice; and nothing
+   here merges, reviews, requests a reviewer, or writes a label.
+ 
++## H-0145 · #307's log conflict keeps both blocks with nothing renumbered, and the merge moves twenty-five fresh citations off the lines they name
++
++- Question: `#307` reads `CONFLICTING` / `DIRTY` against `origin/main` `131b180`. Read back before
++  anything was touched, as two calls: `gh pr view 307 --json headRefName` answered `issue-303` (the
++  type read #2027 requires, because `--json number` answers the same for an issue), then `state`
++  `OPEN`, base `main`, `mergeable` `CONFLICTING`, `mergeStateStatus` `DIRTY`, `reviewDecision`
++  `APPROVED`, `headRefOid` `5062b43`; a separate call answered `reviewRequests` `[]` -- the first
++  shape of that read, `--jq '[.users[].login]'`, fails `cannot iterate over: null` on an empty list,
++  so an empty reviewer list and a broken read look identical unless asked plainly -- and all five
++  checks (`verify`, `shellcheck`, `mutation sets`, `packages (amd64)`, `packages (arm64)`)
++  `SUCCESS`. So the only thing between this branch and a mergeable pull request is the conflict: the
++  merge base is `14f1826`, `HEAD` is 8 ahead and 22 behind. `git merge origin/main` names one file,
++  `CONFLICT (content): Merge conflict in factory/DECISIONS.md`, and `git status --short` prints
++  exactly one `UU` row against fifteen auto-merged ones. Do both sides' entries stay, in which order,
++  does the yield rule's renumber step apply, and what stops being true about the result once both are
++  in one file?
++- Options: this branch's file (`--ours`), which deletes main's four entries | main's file
++  (`--theirs`), which deletes this branch's four | both, this branch's block first, neither entry
++  renumbered | both, in id order with this branch's ids renumbered into a free number, as the yield
++  rule does when an id is taken | both, with main's block renumbered down into the gaps at `H-0133`
++  and `H-0138` so the merged log reads contiguously | resolve by taking the union of the conflicted
++  file's own text
++- Chose: both, this branch's block first, neither entry renumbered
++- Why: the two parents are a pure both-append, measured rather than assumed: `cmp` on the two
++  `git show` blobs puts the first difference at byte 671092, line 5306, and `head -n 5304` of each is
++  byte-identical to `14f1826`'s copy -- so the base is a strict prefix of both sides and each side
++  appended one block at 5306. This branch brings `H-0134`..`H-0137` (390 lines), main brings
++  `H-0139`..`H-0142` (340 lines), and no id is used twice: `uniq -d` over both blocks' headings
++  answers nothing. That read is what refuses option four. The yield rule, `docs/factory.md:1008`,
++  moves a number only where two branches took the same one -- its rule is the sentence "The side that
++  has not merged yields", and with no shared id there is no side to yield -- and its step 2, re-run the
++  allocator **on the merged tree** so the ceiling includes the ids that arrived with `main`, was run and
++  answers `H-0144` with a `REFRESH` marker 215s old, inside the 300s bound. Nothing collides, so
++  there is nothing to yield, and this entry takes 144 rather than 143 for a reason a reader will
++  otherwise read as sloppiness: `H-0138` and `H-0143` are both held by `refs/heads/issue-310` and
++  `refs/remotes/origin/issue-310`, an unmerged sibling the union correctly counts. Two gaps in `main`'s
++  log are a working allocator, not a broken one, and the allocator's new stderr line (this branch's
++  own `H-0134`) is what makes the window legible.
++  That marker then fired on this very commit, and the number it produced was a second failure mode worth
++  naming. The re-read taken immediately before this entry was committed said `REFRESH-BLIND` -- union
++  328s old, past the 300s bound -- so the fetch it names was run and the number re-taken, and it came
++  back `H-0145`. Nothing had been taken: the string `H-0144` appears in no `refs/heads` and no
++  `refs/remotes` ref anywhere in this clone (the same loop answers 2 hits for `H-0142` on
++  `origin/main`, so the probe works), and `factory/next-decision-id.sh:12` says the union is "the
++  working file, HEAD, refs/heads and refs/remotes" -- **the working file**. The entry was already
++  appended when the re-read ran, so the ceiling it reported was this entry's own heading. Measured both
++  ways with a `/tmp` backup and a byte-identical restore: truncate the working log to the 6036-line cut
++  and the allocator answers `H-0144` on a 31s-old union; put this text back and it answers `H-0145`. The
++  id therefore stands at 144 and the step-2 read above is the one that counts. Filed as #320, because
++  the skill schedules this re-read at the one moment when its answer is guaranteed inflated: a tick that
++  obeys it literally either yields to a phantom and leaves a gap nothing explains, or sees a stale union
++  and a moved ceiling at once and cannot tell the two apart. Recorded rather than fixed here because a
++  behaviour change to the allocator buried inside a merge resolution is unreadable in review.
++  Options 1 and 2 are deletions and are refused by what a log row is for: `--ours` would delete the
++  `Checkpoint:` line of `H-0139`, which is the address a person types into `git revert` to undo
++  #314's record, and `--theirs` would delete this branch's four `Checkpoint:` lines for the same
++  reason in the other direction. Option 5 is refused hardest: renumbering `H-0139`..`H-0142` means
++  rewriting ids that already sit in merged history on `main`, the only merge this repository offers is
++  a merge commit whose ancestors are permanent, and the undo would be a force-push -- denied to every
++  agent here by `.opencode/opencode.jsonc`. Option 6 is refused by the shipped procedure, which is what
++  `docs/factory.md:1027` asks for -- "The conflict is *in the log*, and the resolution keeps both
++  entries" -- and by the cut that `H-0142` and `b4584bf` established for getting there: line ranges come
++  out of `git show HEAD:` and `git show origin/main:`, never out of the conflicted file, because a
++  conflict hunk is git's guess about alignment and this file is the one place two units are certain to
++  meet.
++  The order is measured, not preferred, and differs from `H-0142` in a way worth naming: this branch's
++  ids are the *lower* ones, so id order and git's own hunk order coincide and the log gate has nothing
++  to refuse -- `python3 scripts/check-decisions.py` on the resolved file exits **0** at `186 entries
++  across 2 log(s)`. `H-0142` had the opposite geometry and its gate exited 1 on git's order, so its
++  tie-break was a gate and this one is an arithmetic fact about which side appended lower numbers.
++  Reverting is `git revert -m 1 <this merge>` with no force-push, the only undo this repository
++  permits.
++  What the merge does to the record, stated because a reader will follow these line numbers. This
++  entry does not repair them (#1180: a silently corrected record is indistinguishable from one that
++  was always right), and editing either block would break the proof below. An instrument in `/tmp` --
++  throwaway, because #318 is the open issue that owns a shipped one -- re-read every `path:NNN`
++  citation inside all eight fresh entries against the parent tree the citing entry was written on,
++  then looked for the same text in the merged file: **25 citations no longer land on the line they
++  name, 21 of them are uniquely re-pointable, 4 point at text that occurs 8 or 460 times and so cannot
++  be re-pointed by text at all, and none lost their target text.** Attribution is clean because each
++  citation was measured against its own parent, so all 25 are this merge's doing and none was already
++  stale: 4 belong to this branch's entries (`H-0136` ×3, `H-0137` ×1 -- main's insertions earlier in
++  `factory/factory.sh` and `factory/common.sh` shifted them, e.g. `factory/common.sh:923` now at 941),
++  21 belong to main's (`H-0139` ×11, `H-0142` ×10 -- this branch's +12 lines in `SKILL.md`, +71 in
++  `docs/factory.md` and +480 in `factory/selftest.sh` shifted them, e.g. `SKILL.md:225` now at 237,
++  `docs/factory.md:961` now at 1027, `factory/selftest.sh:6330` now at 6485). Same instrument, whole
++  tree: the merged tree carries 329 citations, 286 on this branch's parent and 320 on main's, and
++  **none on any of the three points past the end of the file it names** -- the merge moves lines, it
++  does not delete targets. That is the extent of what a mechanical check can say; whether a moved line
++  still holds the quoted sentence is prose, and #318's measurement (2 broken today, 1 broken for
++  months, nothing in `make verify` able to see either) is the open work.
++- Effect: this entry and the both-blocks log, inside the merge commit, cut as `head -n 5305` of
++  `git show HEAD:` + that file's 5306..5695 + one blank + `git show origin/main:`'s 5645-line tail from
++  5306 -- 6036 lines before this entry. Proof it moved nothing: `git diff HEAD -- factory/DECISIONS.md`
++  removes **0** lines and `git diff origin/main -- factory/DECISIONS.md` removes **0** lines, so each
++  side's text is in the result byte for byte. Unlike `H-0142`, fifteen other files came through
++  git silently and git's silence is not a verdict -- `SKILL.md`, `AGENTS.md`, `DECISIONS.md`,
++  `docs/factory.md`, `docs/issues-from-d-0065.md`, `factory/common.sh`, `factory/escalation-label.sh`,
++  `factory/factory.sh`, `factory/selftest.sh`, `scripts/attack-capture-self-test.py` and five under
++  `testing/capture/` -- so both intents were read for, not assumed: the merged `SKILL.md:247` is
++  still `gh issue edit "$ISSUE" --add-label "$(factory/escalation-label.sh)"` and `AGENTS.md:37-38`
++  names the script rather than a name (main's #311 fix survives). The literal `needs-human` survives in
++  exactly two places outside the two decision logs, both of them the single home #311 built for it --
++  the default at `factory/common.sh:235` and the comment at `:224` -- and `gh label list` on the remote
++  still returns no such name, so the choice #311 escalated is open after this merge exactly as it was
++  before it. `grep -c labels` answers `0` and `0` on `factory/triage.sh` and `factory/factory.sh`,
++  which is `H-0142`'s probe re-run and still says no queue state reads labels, and
++  `factory/factory.sh:1183` still carries this branch's ascending-age sentinel
++  comment (the #307 queue fix survives). `docs/factory.md` has no duplicated heading. No `path:NNN`
++  citation resolves past EOF. One shadow was hunted and found pre-existing rather than caused:
++  `factory/selftest.sh` defines a top-level `emit()` twice, at `:3061` and `:4559`, and the count is
++  2 on the merge base, 2 on this branch, 2 on main and 2 merged -- so this merge neither created it nor
++  hid it, and it is not this unit's to chase. Neither side touched a `.go` file
++  (`git diff --name-only 14f1826 <side> | grep -c '\.go$'` answers 0 for both), so no `scripts/mutations`
++  anchor could have been retired by this merge (#1048) and `make check-mutations` was not run. Measured
++  on the merged tree before the commit: `python3 scripts/check-decisions.py` -> `186 entries across 2
++  log(s)`, exit 0, and 187 with this entry in it; its `Checkpoint:` arm resolves all eight fresh
++  entries' shas, which is the gate's own confirmation that both sides' rollback targets survive the
++  merge. The full `make verify` line and exit status on the tree this commit leaves are quoted in the
++  pull-request body, because an `Effect:` written before the gate runs is a prophecy (#1180). Nothing
++  here is an escalation class: no dependency, no change to what a `deny` refuses, nothing published,
++  nothing deleted, and no pull request merged -- the denied verb is `gh pr merge`, and `git merge
++  origin/main` into a unit branch is the operation `docs/factory.md:1027` tells a unit to perform; the
++  supervisor's merge of #307 is still ahead of this commit and untouched by it. Renumbered 12 Nov, second pass: this entry was written as `H-0144` while that id was free, and #312 then published its own `H-0144` on `main` before this branch merged. The rule keeps the published id and moves the unmerged side, so this entry is now `H-0145`; the allocator readings above were taken when `H-0144` was unclaimed and stand as measured, not as a claim about the id it ended up under.
++- Checkpoint: 9a33f6da91b178da2ce8f021e8dd3c7438720df8
++
+ ## H-0146 · The allocator's re-read counted the entry it was being asked about, so the skill's last guard before a duplicate id answered one higher and wore the exact face of the collision it exists to catch
+ 
+ - Question: `.opencode/skills/factory/SKILL.md:169` tells every unit to "re-run the allocator
+@@ -6057,3 +6573,112 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   gap at `145` whose citation is the paragraph above. `factory/selftest.sh` gained main's 86 lines at
+   `:7001`, which shifts every leg below it including the two added here; no coordinate in this entry
+   names a line in that file, which is why nothing else needed re-measuring.
++- Corrected by `H-0147` on 12 Nov, at the merge that brought `main`'s `H-0145`, because that merge is
++  what falsifies two sentences above. `docs/factory.md:919` no longer says the re-read closes the
++  same-machine window: the merge moves that sentence to `docs/factory.md:950`, and it is
++  `.opencode/skills/factory/SKILL.md:169` that still holds the sentence it quotes. And the log no
++  longer reads `142, 143, 144, 146` with a gap at `145` -- `H-0145` is `#307`'s entry, it arrived with
++  this merge, and the log now reads `142, 143, 144, 145, 146`. Both sentences were true on the tree
++  each was measured on (`131b180` plus this branch) and are left as written rather than quietly
++  re-pointed (#1180: a silently corrected record is indistinguishable from one that was always right).
++## H-0147 · The conflict this merge actually had to decide is not the log: both sides rewrote what the allocator prints after the union read, so the resolution keeps both stderr verdicts on one read and the log splice is the easy half
++
++- Question: pull request #321 reads `CONFLICTING` / `DIRTY` against base `main`. Read back before
++  anything was touched, as separate calls: `gh pr view 321 --json headRefName` answered `issue-320`
++  (the type read #2027 requires, because `--json number` answers the same for an issue), then `state`
++  `OPEN`, `mergeable` `CONFLICTING`, `mergeStateStatus` `DIRTY`, `reviewDecision` `REVIEW_REQUIRED`
++  and `headRefOid` `af0294f` -- equal to this worktree's `HEAD`, so GitHub was not a step behind --
++  with five checks all `SUCCESS` (`verify`, `shellcheck`, `mutation sets`, `packages (amd64)`,
++  `packages (arm64)`). `gh pr view 321 --json reviewRequests --jq '[.users[].login]'` answered
++  `cannot iterate over: null`, the shape `H-0145` records for an empty list, so an empty reviewer
++  list and a failed read are indistinguishable here; requesting one is the supervisor's verb. After
++  an unrefspec'd `git fetch --prune origin`, `main` is `3044b80` (the merge of #307) and `HEAD` is
++  4 ahead and 12 behind. `git merge-tree --write-tree --name-only HEAD origin/main` names TWO
++  conflicted files, and only one of them is the append-anchor class this log has been colliding in:
++  `factory/DECISIONS.md`, and `factory/next-decision-id.sh`. The second is a new shape. `H-0146`,
++  this branch's entry, makes the allocator say WHICH half of the union raised the ceiling; main's
++  `H-0134`/`H-0137` make it say HOW FAR that union reaches. Both edits land on the same three places:
++  the header comment, the paragraph under `No fetch is performed.` in `USAGE`, and the single `printf`
++  that produced the id -- so git cannot interleave them. Does either verdict survive, and what does
++  the merged script owe the two suites that plant on it?
++- Options: this side's script (`--ours`), which deletes main's coverage and clock arms | main's script
++  (`--theirs`), which deletes this branch's ceiling attribution | both verdicts on this branch's
++  two-maxima read, and the log spliced in id order with nothing renumbered | both verdicts, but two
++  union passes, one per verdict | main's single-maximum read kept, with this branch's note
++  re-implemented beside it | the log taken in git's own hunk order instead | this branch's `H-0146`
++  renumbered down into the gap at `H-0145` so the merged log reads contiguously
++- Chose: both verdicts on this branch's two-maxima read, and the log spliced in id order with nothing renumbered
++- Why: tie-breaks in order; 1 (no dependency) and 2 (no config ambiguity) separate nothing here, so
++  the first live one is 3, refuse rather than proceed -- and options 1, 2 and the whole-file forms all
++  proceed by deleting a guard another unit shipped. Refused hardest by what the suite does with them:
++  the merged `factory/selftest.sh` carries seven `sed` plants aimed at this script -- four from this
++  branch's `H-0146` legs, three from main's arms -- and each is a CONTROL whose whole claim is that the
++  planted script answers differently. `alloc_plant` returns 1 when `cmp` calls the copy identical and
++  the leg prints "the plant could not be written or did nothing change", so taking one side's file
++  does not merely drop a feature, it turns the other side's controls into failures at the first leg --
++  the silent-retirement class this repository already tracks for mutants, arrived at from the other
++  direction. Option 4 loses on tie-break 4 and on cost: a second pass exists to read a number the
++  first pass already has, the `W `/`R ` tag is what makes one pass answer both questions, and main's
++  arms read config, `FETCH_HEAD` and the reflog -- not headings. Option 5 is the defect #320 was
++  filed for: a phantom is only identifiable when the two maxima are allowed to disagree, so a note
++  built on one maximum has to guess which half moved. Options 6 and 7 are refused below.
++  Both intents are proved, not asserted. Every one of the seven plants still rewrites the merged file
++  (`git -C "$root" for-each-ref` 2 lines, `refs/heads refs/remotes` 1, each `[ "$work_max" -gt
++  "$refs_max" ]` form 1, `if [ -n "$blind_why" ]; then` 2, each `for arm in coverage clock` form 1),
++  and each marker the legs grep appears exactly once: `next-decision-id: PENDING`,
++  `next-decision-id: REFRESH-BLIND`, `next-decision-id: REFRESH the`. The pieces each side derives its
++  verdict from are all present: `sed 's/^/W /'`, `sed 's/^/R /'`, `END { print work + 0, refs + 0 }`,
++  `blind_coverage()`, `blind_clock()`, `FACTORY_ID_MAX_AGE` (4 reads). Two plants are broader than one
++  line and that breadth is main's own, measured rather than assumed: `if [ -n "$blind_why" ]; then`
++  occurs twice on main and twice merged (never on this side), `git -C "$root" for-each-ref` twice on
++  both -- no control was widened past the shape it shipped in. One `printf` to stdout remains, not
++  two, and the two notes are ordered attribution-then-reach; `USAGE` was rewritten once to name both
++  markers instead of leaving two paragraphs each claiming to describe stderr, with every clause of
++  both kept (the only lines either side had that the merged file lacks are those two paragraphs and
++  main's single-maximum read, which this read supersedes without changing the ceiling it computes).
++  The log is proved the same way: `comm -23` under `LC_ALL=C sort` in both directions against the two
++  staged blobs (`:2:`, `:3:`) answers 0 lines each way, so no line from either parent is lost;
++  `uniq -d` over both logs' headings is empty; the harness log's 140 `H-` ids are strictly ascending
++  and end at `146`. Nothing is renumbered, because main's `H-0134`..`H-0137` and `H-0145` are
++  published history and the only merge this repository offers is a merge commit -- rewriting a
++  published id needs a force-push, which is denied here, and orphans every citation pointing at it.
++  This side's id is the higher one, so id order and git's hunk order coincide and the gate has nothing
++  to refuse: `H-0145`'s geometry, not `H-0142`'s. Rollback is `git revert -m 1 <this merge>`.
++- Checkpoint: db4290c04929fc81a5a9c1ae331b8324b54632e8
++- Effect: `factory/next-decision-id.sh` carries both verdicts. Measured on the merged tree before this
++  commit: `./factory/next-decision-id.sh factory/DECISIONS.md` printed `H-0147` on stdout with
++  `REFRESH the union behind H-0147 is 137s old (bound 300s)` on stderr at exit 0 -- the same id the
++  allocator gave before the merge, now with its reach stated, and no `PENDING`, because `HEAD` already
++  carries `H-0146` so the two maxima agree. `python3 scripts/check-decisions.py` answers `191 entries
++  across 2 log(s)` at exit 0; the full `make verify` line is quoted in the pull-request body, because
++  an `Effect:` written before the gate runs is a prophecy (#1180).
++  What the merge does to the record, measured because a reader will follow these numbers: an instrument
++  in `/tmp` -- throwaway, since #318 owns the shipped one -- re-read every `path:NNN` citation in both
++  logs, 297 of them across 191 entries, each against the tree its own citing entry was written on
++  (taken on the merged tree before this entry was appended, so it excludes the pointers this entry
++  and the correction above introduce, and counts none of the ones already quoted inside another)
++  (main's tree for main's entries, this side's for this side's), then against the merged tree. **56 no
++  longer land on the line their parent had**: 39 are uniquely re-pointable by text, 14 name text that
++  now occurs 4, 8, 13 or 465 times and so cannot be re-pointed by text at all, and 3 sit on a parent
++  line that is blank in the merged file. By cited file: `.opencode/skills/factory/SKILL.md` 23,
++  `docs/factory.md` 20, `factory/selftest.sh` 9, `factory/next-decision-id.sh` 4. One pointer reads
++  past end-of-file, `D-0032`'s `README.md:588`, and it is NOT this merge's doing: `README.md` is 349
++  lines on both parents, which is #318's months-old breakage and the reason the census is attributed
++  per parent rather than against `main`. Of the six entries this merge brings, `H-0134`/`H-0135`/
++  `H-0136` carry no moved pointer; `H-0137` carries one (`factory/next-decision-id.sh:305` -> 375);
++  `H-0145` carries six (`docs/factory.md` 961 -> 981, 1008 -> 1028, 1027 -> 1047 twice;
++  `.opencode/skills/factory/SKILL.md` 225 -> 234, 247 -> 256); `H-0146` carries five, of which two --
++  `factory/next-decision-id.sh:193` and `:206` -- are qualified "at `131b180`" by that entry's own
++  bullet and are therefore tree-qualified, not stale; the instrument charged them anyway, which is
++  exactly the reading a shipped checker has to get right and this one does not.
++  No published entry was edited: they are another unit's record, #318 is the unit that decides whether
++  the log gets a checker, and `H-0145` set the precedent of naming a census instead of rewriting
++  blocks. This branch's own unmerged `H-0146` is the one entry whose falsified sentences are corrected
++  in place, dated, above.
++  Residual, named because the merge is the first tree where both markers can fire in one run: nothing
++  in either suite pins their COEXISTENCE. The attribution legs grep `^next-decision-id: PENDING ` and
++  the reach legs grep `REFRESH`, each on its own fixture, so a future edit that makes one note
++  suppress the other would leave all of today's legs green. A leg for that belongs in
++  `factory/selftest.sh`, not inside a conflict resolution -- `H-0145`'s reason, which reads here as
++  "a behaviour change buried in a merge resolution is unreadable in review" -- so it is recorded in
++  `NEXT.md` for the next unit. Nothing here merges, reviews, requests a reviewer, or writes a label.
+diff --git a/factory/factory.sh b/factory/factory.sh
+index d294ae9..21551d8 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -1158,10 +1158,35 @@ factory_body() {
+ 		esac
+ 	done <<<"$rows"
+ 
+-	# Oldest `first-seen` wins, so a stream of new arrivals cannot starve an old unit, and ties are
+-	# broken by the lowest number because they are always tied on the first pass: every unit is
+-	# stamped in the same pass, so the age test alone lets the row order decide -- and `gh pr list`
++	# Oldest `first-seen` wins, so a stream of new arrivals cannot starve an old unit (H-0007), and
++	# ties are broken by the lowest number because they are always tied on the first pass: every unit
++	# is stamped in the same pass, so the age test alone lets the row order decide -- and `gh pr list`
+ 	# answers newest first, which had this pass working the newest thing in the queue.
++	#
++	# That makes the age key DESCENDING, because `factory_age` answers elapsed seconds: an ascending
++	# numeric key on a duration is youngest-first, which is H-0007 read backwards. Measured on the
++	# live queue at 20:22:20Z on 11 Nov: the pass printed `NEXT unclaimed 303 age=0s` -- a unit the
++	# stamping loop above had written `first-seen` into one second earlier, in the same second as the
++	# line itself -- while #296 and #297 (first-seen 16:13:25Z,
++	# 14,935s old), #301 and #302 (18:28:50Z, 6,810s) and #304 sat in the same rank, and all five are
++	# still `unclaimed` at 22:24Z (`factory/triage.sh --table`). The oldest unit waits longest precisely
++	# because every pass mints a younger one. The same inversion turned the acceptance leg `…then
++	# starts a tick for unit B` red on CI run 43105189339 (21:40:59Z, `520 passed, 1 failed` -- the one
++	# leg of 521 that noticed) with no product change behind it: the fixture's two `first-seen` stamps
++	# are 3.8-7.9 ms apart, so a pass crosses a second boundary roughly once in 200 (measured: 0 of 40
++	# unseeded fixture runs on this box crossed it; that CI run did), and on the far side of the
++	# boundary the clean unit is dispatched BEFORE the quarantined one -- the leg printed
++	# `quarantine at line 12, tick at line 8`. `factory/selftest.sh` pins both polarities with planted
++	# stamps now, because nothing pinned either one before: the direction was a comment, and the
++	# comment was not what the code did.
++	#
++	# The never-seen sentinel (999999999) sorts FIRST under a descending key, which is what `factory_age`
++	# has promised since it was written -- "huge when there is no timestamp, so \"never\" means
++	# \"ready\"" -- and it sorted last under the retired ascending one. That is the only behaviour that
++	# changes on the way, and it cannot reorder a queue whose ages are real: the row loop above stamps
++	# every workable unit before this loop ranks it, and the two states that skip a stamp -- a dry run
++	# (`factory_ledger_set` returns before writing) and a ledger that will not take a write -- skip it
++	# for EVERY row, so those rows all carry the sentinel and the tie-break decides, as it did before.
+ 	workable=$(printf '%s' "$workable" | sed -e '/^[[:space:]]*$/d')
+ 	local ranked class2 key2 detail2 branch2 issue2 ask2 unit2 age2 rank2 row2
+ 	ranked=''
+@@ -1172,7 +1197,7 @@ factory_body() {
+ 		# first-row-first.
+ 		age2=$(factory_age "$unit2:$(factory_slug "$key2")" first-seen)
+ 		rank2=$(factory_class_rank "$class2")
+-		# The ask travels with the row and is not a sort key: `sort -k1,1n -k2,2n -k3,3n` reads the
++		# The ask travels with the row and is not a sort key: `sort -k1,1n -k2,2nr -k3,3n` reads the
+ 		# first three fields only, and the field is eighth so nothing a reviewer typed can move a unit
+ 		# up or down the queue by changing a byte count. It is the last field on purpose -- if it ever
+ 		# carries a delimiter the flattening in common.sh missed, it splices into nothing.
+@@ -1227,7 +1252,7 @@ factory_body() {
+ 			;;
+ 		esac
+ 		now=$(date -u +%s)
+-	done < <(printf '%s\n' "$ranked" | sort -t$'\037' -k1,1n -k2,2n -k3,3n)
++	done < <(printf '%s\n' "$ranked" | sort -t$'\037' -k1,1n -k2,2nr -k3,3n)
+ 
+ 	# "IDLE" means the queue was empty, not that this pass declined to work: the two read the same in
+ 	# the journal and mean opposite things to whoever is diagnosing a stalled queue.
+diff --git a/factory/next-decision-id.sh b/factory/next-decision-id.sh
+index 9d1f8e3..641709b 100755
+--- a/factory/next-decision-id.sh
++++ b/factory/next-decision-id.sh
+@@ -43,6 +43,44 @@
+ # deliberately never fetches. It reads refs the machine already has, exactly as #249's staleness
+ # verdict does: a network read in front of a budget can park a pass (H-0013, H-0056). Refresh refs
+ # explicitly before relying on the answer if a sibling may have pushed since the last fetch.
++#
++# Silence about that refresh is what issue #303 priced, so the read now reports it. `D-0058` was written
++# twice on 11 Nov, by two units, for two different decisions, on three timestamps worth having straight:
++# `06b7c29` (issue-296) committed its entry at 11:32:24-0500; the second unit's own `pre-D-0058`
++# checkpoint `4537b9d` (issue-297, PR #300) is dated 12:10:04-0500, 2260s later, and that is the moment
++# its allocator ran, because the skill takes the id immediately before the checkpoint; `1d3470b` carried
++# that unit's entry in at 12:14:46-0500, 2542s after the first entry. #303 pairs 12:10:04 with `1d3470b`,
++# so the "38 minutes" the incident is cited by and the 42min22s a re-measure of the two entries gives are
++# both true -- of different pairs. The tree it happened in was one where `git show-ref | grep 297` and
++# `git worktree list` both answer nothing. Both allocators were right about the refs they could see;
++# neither said that was all it could see. The gate found the alias where the two logs finally met.
++#
++# So the id is printed with the provenance of the read that produced it, and stdout keeps carrying the
++# id alone. It is not withheld: a refusal in front of a session is the failure this script's own header
++# already records -- "a caller reduced to 'the allocator is broken' goes back to numbering by eye" --
++# and the id is still the best answer available, merely an unreserved one. Two offline verdicts are
++# made, below the union read:
++#
++#   coverage  can `refs/remotes` here learn that a sibling exists at all? A fetch refspec that names
++#             one branch updates the trunk and nothing else, and a sibling's ids are on the branch it
++#             pushed. `factory/factory.sh` journals exactly this as `REFRESH-BLIND` once per activation;
++#             this command, the one that answers in the unit's own tree, said nothing.
++#   clock     when did this repository last hear from origin? Newest of three clocks -- this worktree's
++#             FETCH_HEAD, the common dir's FETCH_HEAD, and the newest reflog under `logs/refs/remotes`.
++#             No one of the three is always there: `git clone` writes no FETCH_HEAD at all (measured on
++#             git 2.53.0), `git worktree add` writes none in the new tree, and a fetch that moves nothing
++#             reflogs nothing. Measured in the tree this fix was written in: own FETCH_HEAD 145s, common
++#             FETCH_HEAD 202s, newest remote reflog 1724s -- and `max` is what keeps the verdict from
++#             crying wolf about a refresh the activation did in the primary and this tree never saw.
++#
++# What no offline read can see, stated because the residual is the rule's cost and not an oversight: a
++# sibling that pushed AFTER the last refresh of a correctly-configured clone. `docs/factory.md` accepts
++# that window with the merge as the arbiter. The bound the clock arm applies is the window the arms do
++# cover -- an entry a sibling wrote and pushed since the last refresh -- and `FACTORY_ID_MAX_AGE` sets
++# it. It is the read's age, not a countdown to a collision: a verdict that fired on a provably current
++# read would be noise, and noise gets ignored, which is why the ticket's literal test ("no
++# `refs/remotes/origin/<my branch>`") was measured and not used -- dispatch pushes no unit branch, so
++# that arm is true of every allocation this harness has ever made.
+ set -euo pipefail
+ 
+ USAGE='usage: next-decision-id.sh [--repo DIR] [--prefix D|H] [DECISIONS.md]
+@@ -54,9 +92,17 @@ The union read is the working file, HEAD, refs/heads and refs/remotes. Blobs tha
+ named log, and refs git cannot read, are ignored. The result is the first free id ABOVE every id seen;
+ gaps below the ceiling stay closed. No fetch is performed.
+ 
+-stderr attributes the ceiling when the working file alone raised it: a PENDING line names the heading
+-sitting in that file and on no ref -- the entry you are writing -- and the highest id the refs really
+-do carry. It is a note, not a refusal: the exit status stays 0 and stdout stays the id alone. A re-read
++stderr carries two notes about the read that produced the id, and never a second answer: REFRESH or
++REFRESH-BLIND says how far the union reaches, PENDING says which half of it raised the ceiling. Both are
++notes, not refusals -- the exit status stays 0 and stdout stays the id alone, because a refusal is what
++sends a session back to numbering by eye.
++
++REFRESH gives the age of the read; REFRESH-BLIND names the reason a sibling could be invisible here and
++the refresh that would close it, and FACTORY_ID_MAX_AGE (default 300 seconds) is how stale the read may
++get before the clock arm calls it blind. A blind read is still the best read available.
++
++PENDING fires when the working file alone raised the ceiling: it names the heading sitting in that file
++and on no ref -- the entry you are writing -- and the highest id the refs really do carry. A re-read
+ taken after you wrote your own entry therefore cannot be mistaken for a sibling taking it.
+ 
+ Only the decision log itself is answered: DECISIONS.md or factory/DECISIONS.md, as a regular file in the
+@@ -287,4 +333,148 @@ if [ "$work_max" -gt "$refs_max" ]; then
+ 		"$(fmt_id "$work_max")" "$(fmt_id "$work_max")" "$next" >&2
+ fi
+ 
++# ------------------------------------------------------------------- how far the union reaches
++#
++# The union read above is the whole of what this command knows, and the two verdicts below say how far
++# it reaches. They are printed on stderr, never on stdout, because the id is what callers capture: the
++# skill tells a session to "use exactly what it prints", and a marker in front of the number would be
++# either parsed into it or ignored -- and an ignored marker is the silence this fix replaces.
++#
++# Both arms are read, and both reasons are printed when both are true: the first is the one to act on,
++# the second is the one that is still true afterwards. The list is the plant target of two controls in
++# `selftest.sh` -- drop one arm from it and the leg that pins that arm goes red -- so neither arm can be
++# retired by an edit that leaves the other looking like it still covers both shapes.
++blind_max=${FACTORY_ID_MAX_AGE:-300}
++case $blind_max in
++'' | *[!0-9]*)
++	die "FACTORY_ID_MAX_AGE must be a whole number of seconds, not '$blind_max'"
++	;;
++esac
++
++blind=''
++blind_why=''
++blind_age=''
++blind_now=$(date -u +%s)
++
++# Can `refs/remotes` here learn that a sibling exists at all? A single-branch clone's refspec names one
++# branch, so every fetch this repository makes -- however recent -- updates the trunk and nothing else,
++# and a sibling's ids are on the branch it pushed (H-0071, measured: `git fetch --prune origin main`
++# leaves the allocator on its stale answer and still prints a line with `->` in it). The `*` test reads
++# the whole refspec, not its prefix, matching `factory_refresh_origin`: the wildcard form
++# `+refs/heads/*:refs/remotes/origin/*` starts with a star, and a test that asked only about the front
++# of the line would call the healthy shape blind. An absent or unreadable refspec is not called blind
++# here either, for the same reason -- the arms that report a real shape (no origin, no remote refs, a
++# stale clock) name what they found, and this one would only be guessing.
++blind_coverage() {
++	local rs n
++	if ! git -C "$root" remote get-url origin >/dev/null 2>&1; then
++		blind='this checkout has no origin remote, so refs/remotes here holds nothing any other machine has ever pushed'
++		return 1
++	fi
++	rs=$(git -C "$root" config --get-all remote.origin.fetch 2>/dev/null) || rs=''
++	case $rs in
++	'' | *\**) : ;;
++	*)
++		blind="this clone fetches only '$rs', so refs/remotes here can never learn a branch another clone pushed -- widen it with: git -C $root config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
++		return 1
++		;;
++	esac
++	n=$(git -C "$root" for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null |
++		grep -c . || true)
++	if [ "${n:-0}" -eq 0 ]; then
++		blind='this clone holds no refs/remotes/origin ref, so the union read is local-only and a sibling cut from another clone is not in it'
++		return 1
++	fi
++	return 0
++}
++
++# When did this repository last hear from origin? Newest of three clocks, because each is missing in a
++# shape the others cover: `git clone` and `git worktree add` write no FETCH_HEAD (measured on 2.53.0, and
++# it is why a clock built on FETCH_HEAD alone calls a fresh clone blind), the activation's fetch runs in
++# the primary and writes only the common dir's FETCH_HEAD (H-0075 -- the refresh a tick gets without
++# asking for it), and a fetch that moves nothing writes no reflog entry. Remote refs are reflogged in
++# the common dir, so a fetch from any worktree of this clone is evidence for every one of them: the
++# refs those clocks describe are the shared `refs/remotes`, which is exactly the union read above.
++#
++# The bound selects the risk window; it does not close it. A read N seconds old cannot see a push that
++# landed inside those N seconds, and no offline read can tell "nothing new anywhere" from "new, and I
++# have not looked" -- `selftest.sh` pins that limit on a fixture whose read is 0s old and still a
++# duplicate, because a leg that pins only what a guard catches is a leg that lets the guard be read as
++# a guarantee. Default 300s, the shortest realistic cycle for a sibling to write an entry and push it,
++# chosen over 900s on the tie-break that takes the option which refuses rather than proceeding: #303's
++# second allocator ran 2260s after the entry that made the id taken, and its own entry landed 2542s after
++# that first one, so both bounds catch that shape, and the cost of the smaller one is one
++# bounded `git fetch` per entry commit (0.679s measured for the no-op case against this repository's
++# origin on 11 Nov, re-measured 0.53-0.60s three times the same day, against `FACTORY_FETCH_TIMEOUT`'s
++# 120s ceiling) while the benefit is a narrower window in every direction.
++blind_clock() {
++	local gitdir common f m newest=0
++	gitdir=$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null) || gitdir=''
++	# `--path-format` is what makes this absolute in a linked worktree; the fallback keeps an older git
++	# answering, and a relative common dir is relative to `$root` because that is where `-C` put git.
++	common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
++		common=$(git -C "$root" rev-parse --git-common-dir 2>/dev/null) || common=''
++	case $common in
++	'' | /*) : ;;
++	*) common=$root/$common ;;
++	esac
++	for f in "$gitdir/FETCH_HEAD" "$common/FETCH_HEAD"; do
++		[ -f "$f" ] || continue
++		m=$(stat -c %Y -- "$f" 2>/dev/null) || continue
++		case $m in
++		'' | *[!0-9]*) continue ;;
++		esac
++		if [ "$m" -gt "$newest" ]; then
++			newest=$m
++		fi
++	done
++	if [ -d "$common/logs/refs/remotes" ]; then
++		m=$(find "$common/logs/refs/remotes" -type f -printf '%T@\n' 2>/dev/null |
++			cut -d. -f1 | sort -nr | head -n 1) || m=''
++		case $m in
++		'' | *[!0-9]*) : ;;
++		*)
++			if [ "$m" -gt "$newest" ]; then
++				newest=$m
++			fi
++			;;
++		esac
++	fi
++	if [ "$newest" -eq 0 ]; then
++		blind='nothing in this checkout records a contact with origin -- no FETCH_HEAD and no refs/remotes reflog -- so the union is only what this tree was cut from'
++		return 1
++	fi
++	blind_age=$((blind_now - newest))
++	if [ "$blind_age" -lt 0 ]; then
++		# A clock behind the filesystem (an NTP step, a restored tree). An age that reads negative is
++		# not evidence of a fresh read either, so it is reported as zero rather than hidden.
++		blind_age=0
++	fi
++	if [ "$blind_age" -gt "$blind_max" ]; then
++		blind="the refs behind this answer were last refreshed ${blind_age}s ago, past the ${blind_max}s bound -- an entry a sibling wrote and pushed since then is not in the union"
++		return 1
++	fi
++	return 0
++}
++
++for arm in coverage clock; do
++	blind=''
++	if ! blind_$arm; then
++		if [ -n "$blind_why" ]; then
++			blind_why="$blind_why; $blind"
++		else
++			blind_why=$blind
++		fi
++	fi
++done
++
++if [ -n "$blind_why" ]; then
++	printf 'next-decision-id: REFRESH-BLIND %s\n' "$blind_why" >&2
++	printf 'next-decision-id:   so %s is free only as far as this clone can see. Refresh, then re-read before the entry is committed: git -C %s fetch --prune origin\n' \
++		"$next" "$root" >&2
++else
++	printf 'next-decision-id: REFRESH the union behind %s is %ss old (bound %ss); a sibling that pushed since then is invisible here\n' \
++		"$next" "$blind_age" "$blind_max" >&2
++fi
++
+ printf '%s\n' "$next"
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 0a52ce4..145d902 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -3498,6 +3498,161 @@ proc_next_activation_runs() {
+ }
+ proc_leg 'the next activation still works' 'exits 0, both units ticked, streak cleared to 0' proc_next_activation_runs
+ 
++# ---------------------------------------------------- queue order ranks the OLDER unit first (#307)
++#
++# Every leg above reads the shipped fixture, where both units are stamped in the same pass and the
++# tie-break by number decides. So `TICK-START` for A before B is true whether the dispatcher's age key
++# ranks oldest-first, youngest-first, or not at all -- and it was: the key shipped ascending, which on
++# a duration is youngest-first, and the only leg of 521 that ever noticed was `…then starts a tick for
++# unit B`, going red at a second boundary rather than on a diff (CI run 43105189339, 21:40:59Z on
++# 11 Nov: the two stamps are 4-8 ms apart, so the fixture lands on the far side about once in 200 runs;
++# 0 of 40 unseeded runs on this box crossed, that CI run did). On the live queue the same key is
++# H-0007 inverted: `NEXT unclaimed 303 age=0s` at 20:22:20Z on 11 Nov, with #296 and #297 waiting since
++# 16:13:25Z in the same rank.
++#
++# These legs plant the ages instead of hoping for a boundary -- a 4-8 ms crossing cannot be provoked by
++# running more times -- and they ask it in BOTH polarities. One polarity alone is not a test of the
++# age: a dispatcher that ignored `first-seen` and sorted on the number alone sends unit 900 first every
++# time, which is exactly what the first polarity looks like. The second polarity makes 901 the older
++# one, and only a key that really reads the age keeps it in front.
++proc_rank_stamp() { # <ledger-id> <seconds-ago> -> a `first-seen` that old, planted before the pass can
++	# stamp the row itself. The id is the kind and the number -- triage's first column is `kind`, so the
++	# dispatcher's ledger key is `issue:900`. Planting the class-shaped `unclaimed:900` instead writes a
++	# file nothing reads, which is the mistake factory.sh's own ranking comment names.
++	#
++	# Two ages planted here have to be further apart than the clock that reads them. `factory_age` counts
++	# whole seconds (`date -u +%s`, common.sh:923) and the ranking loop gives every row its OWN call
++	# (factory.sh:1197), so a pair planted one second apart comes back EQUAL whenever the two calls
++	# straddle a second boundary -- and `proc_older_first` reads equal as a failure at :3569. Measured on
++	# the shipped read path (the two calls, the shipped `factory_class_rank` and the re-serialise between
++	# them, 10.5ms a trial): 2 ties in 300 at 2s/1s. A pair planted two seconds apart cannot be tied by a
++	# straddle, because one boundary moves one age by exactly 1s -- it would take a 2s stall between two
++	# key reads to do it, against a measured gap under 10ms. 0 ties in 300 at 3s/1s, same harness.
++	printf '%s\n' "$(date -u -d "-${2} seconds" +%Y-%m-%dT%H:%M:%SZ)" >"$proc_stash/$1.first-seen"
++}
++proc_rank_next_age() { # <journal> <key> -> the `age=` the pass printed for that unit; empty if it never ranked one
++	awk -v n="NEXT unclaimed $2 " \
++		'index($0, n) && match($0, /age=[0-9]+s/) { print substr($0, RSTART + 4, RLENGTH - 5); exit }' "$1"
++}
++proc_rank_first() { # <journal> -> 900 | 901 | neither: whose TICK-START the journal reached first
++	awk '
++		index($0, "TICK-START unclaimed:900") && !la { la = NR }
++		index($0, "TICK-START unclaimed:901") && !lb { lb = NR }
++		END {
++			if (!la && !lb) print "neither"
++			else if (!la) print "901"
++			else if (!lb) print "900"
++			else print (la < lb ? "900" : "901")
++		}' "$1"
++}
++proc_rank_run() { # <tag> <a-age-s> <b-age-s> -> a two-unit queue first seen THAT long ago, one pass over it
++	local tag=$1
++	proc_new "rank-$tag"
++	proc_rank_stamp 'issue:900' "$2"
++	proc_rank_stamp 'issue:901' "$3"
++	proc_plant
++	proc_run "rank-$tag"
++}
++proc_older_first() { # <900|901> -> that unit was dispatched first AND the pass ranked it the older one
++	local want=$1 other=901 aw ao got
++	[ "$want" = 901 ] && other=900
++	aw=$(proc_rank_next_age "$proc_journal" "$want")
++	ao=$(proc_rank_next_age "$proc_journal" "$other")
++	got=$(proc_rank_first "$proc_journal")
++	if [ -z "$aw" ] || [ -z "$ao" ]; then
++		printf '            one unit was never ranked -- unit %s printed `age=%s`, unit %s\n' \
++			"$want" "${aw:-nothing}" "$other" >&2
++		printf '            printed `age=%s` -- so there is no order here to read:\n' "${ao:-nothing}" >&2
++		sed 's/^/              /' "$proc_journal" | cut -c1-150 >&2
++		return 1
++	fi
++	if [ "$got" != "$want" ]; then
++		printf '            unit %s was the older of the two (%ss against %ss) and unit %s was\n' \
++			"$want" "$aw" "$ao" "$got" >&2
++		printf '            dispatched first, so the queue is ordered by something other than age.\n' >&2
++		printf '            The young one gets the turn every pass, and the old one waits forever:\n' >&2
++		grep -E 'NEXT unclaimed|TREE-QUARANTINED|TICK-START' "$proc_journal" |
++			sed 's/^/              /' | cut -c1-150 >&2
++		return 1
++	fi
++	if [ "$aw" -le "$ao" ]; then
++		printf '            it went first, but the pass called it the YOUNGER of the two (%ss\n' "$aw" >&2
++		printf '            against %ss), so the order came from the number and not the age -- the\n' "$ao" >&2
++		printf '            tie-break wearing the age key'"'"'s clothes.\n' >&2
++		return 1
++	fi
++	return 0
++}
++# The two polarities are not equally exposed, and the difference is read order, not luck: the fixture's
++# queue is [900, 901] (:2940, :2944), so the ranking loop reads 900's age first in BOTH legs. When the
++# older row is the one read SECOND -- `young-number`, where 901 is the old one -- a straddle widens the
++# gap instead of erasing it, and 0 of 300 trials tied at the shipped 1s/2s. When the older row is read
++# FIRST -- `old-first`, and the retired-key control, which plants the same pair -- a straddle equalises
++# it. Both pairs are now 2s apart so neither leg depends on which row the queue happens to lead with,
++# and so a fixture that later grows a row in front does not quietly move the exposure somewhere else.
++proc_rank_run old-first 3 1
++proc_leg 'the older unit is dispatched first' \
++	'A stamped 3s ago ticked before B stamped 1s ago, and the NEXT ages say so' proc_older_first 900
++
++proc_rank_run young-number 1 3
++proc_leg '…and the older one is not the lower number' \
++	'B stamped 3s ago ticked before A stamped 1s ago -- the age decides, not the key' proc_older_first 901
++
++# proc_mutate_sort -> the fixture's factory.sh with the age key put back the way it shipped until #307:
++# `-k2,2nr` becomes `-k2,2n`, one character, on the one line that ranks. The anchor carries the key's
++# neighbour (`-k2,2nr -k3,3n)`) because the comment above the line quotes the same flags, and a mutant
++# that edited only the prose would plant nothing while still reporting success.
++proc_mutate_sort() {
++	local hits
++	hits=$(awk 'index($0, "-k2,2nr -k3,3n)") { c++ } END { print c + 0 }' "$HERE/factory.sh")
++	if [ "$hits" != 1 ]; then
++		printf '            the age key occurs %s time(s) in factory/factory.sh, so this control\n' "$hits" >&2
++		printf '            cannot say which line it retired.\n' >&2
++		return 1
++	fi
++	awk 'index($0, "-k2,2nr -k3,3n)") { gsub(/-k2,2nr/, "-k2,2n") } { print }' \
++		"$HERE/factory.sh" >"$proc_dir/factory.sh" || return 1
++	if ! grep -qF -- '-k1,1n -k2,2n -k3,3n)' "$proc_dir/factory.sh" ||
++		grep -qF -- '-k2,2nr -k3,3n)' "$proc_dir/factory.sh"; then
++		printf '            the copy does not run the retired spelling, so the control below would be\n' >&2
++		printf '            shipped code describing a mutant that was never planted.\n' >&2
++		return 1
++	fi
++	return 0
++}
++proc_new rank-sort-retired
++# The same 2s-apart pair as `old-first`, and the same exposure: this plant is read 900-then-901, so at
++# 2s/1s a straddle made the two ages equal and the retired key then won the NUMBER tie-break with 900 --
++# which trips the third check below and reddens this control for a reason that has nothing to do with
++# the `r`.
++proc_rank_stamp 'issue:900' 3
++proc_rank_stamp 'issue:901' 1
++proc_mutate_sort || proc_sort_planted=0
++proc_plant
++proc_run rank-sort-retired
++proc_retired_key_ranks_youngest() {
++	if [ "${proc_sort_planted:-1}" = 0 ]; then
++		printf '            the mutant was never planted, so this leg ran shipped code.\n' >&2
++		return 1
++	fi
++	if proc_older_first 900 >/dev/null 2>&1; then
++		printf '            with the `r` taken off the age key the shipped predicate still passed, so\n' >&2
++		printf '            the ok above ranks nothing: it would pass on a queue that never read\n' >&2
++		printf '            `first-seen` at all. The direction is the whole content of that leg.\n' >&2
++		return 1
++	fi
++	if [ "$(proc_rank_first "$proc_journal")" != 901 ]; then
++		printf '            the retired key dispatched %s first, not 901 -- the fixture no longer\n' \
++			"$(proc_rank_first "$proc_journal")" >&2
++		printf '            reaches the state this mutant is described by, so neither leg here is\n' >&2
++		printf '            pinning a direction any more.\n' >&2
++		return 1
++	fi
++	return 0
++}
++proc_leg 'control: the retired key ranks youngest' \
++	'`-k2,2n` puts B first; so the ok above really ranked the age' proc_retired_key_ranks_youngest
++
+ # The healthy unit's own sentence, asserted (#267). A note used to sit here: it printed what the journal
+ # said of unit B and pinned nothing, on the stated grounds that a leg on the wording would be a leg that
+ # refuses the fix. The fix has landed, so the wording is now the thing under test and both halves get
+@@ -9967,9 +10122,17 @@ alloc_docs_reference() { # [root] -> 0 when both documents name the allocator an
+ 	# The refresh is part of what gets pinned, not a garnish beside it. An allocator that stays offline
+ 	# is safe only while the one thing that closes the other window is written down where a session
+ 	# reads it, and H-0071 is the correction for a sentence that claimed the window was already closed.
++	#
++	# And so is the verdict's procedure (#303). A marker nobody is told to act on is a log line: the
++	# allocator can say REFRESH-BLIND in perfect accuracy and the tick writes the entry anyway, which is
++	# why the sentence a session has to obey -- `REFRESH-BLIND` means fetch and re-read -- is pinned in
++	# both documents rather than left in the script's own help text.
+ 	grep -q 'factory/next-decision-id\.sh' "$skill" &&
+ 		grep -q 'factory/next-decision-id\.sh' "$guide" &&
+-		grep -q 'git fetch' "$skill" && grep -q 'git fetch' "$guide"
++		grep -q 'git fetch' "$skill" && grep -q 'git fetch' "$guide" &&
++		grep -qF 'REFRESH-BLIND' "$skill" && grep -qF 'REFRESH-BLIND' "$guide" &&
++		grep -qF 'means fetch and re-read' "$skill" &&
++		grep -qF 'means fetch and re-read' "$guide"
+ }
+ 
+ # The control for the leg above, planted outside the repository: the same two documents with every
+@@ -10005,9 +10168,50 @@ alloc_docs_control() {
+ 		printf '          so the ok above pins a mention and not the boundary.\n'
+ 		return 0
+ 	fi
++	# The second plant, aimed at the half the leg above gained in #303: the same two documents with the
++	# verdict's procedure deleted and the marker left in place. A copy that still passes would mean the
++	# leg is satisfied by the word REFRESH-BLIND appearing somewhere, which is what the activation's own
++	# journal line already was -- a fact nobody was told to do anything with.
++	local ctrl2=$alloc_work/docs-no-verdict-procedure
++	if ! mkdir -p -- "$ctrl2/.opencode/skills/factory" "$ctrl2/docs" ||
++		! grep -vF 'means fetch and re-read' "$HERE/../.opencode/skills/factory/SKILL.md" \
++			>"$ctrl2/.opencode/skills/factory/SKILL.md" ||
++		! grep -vF 'means fetch and re-read' "$HERE/../docs/factory.md" \
++			>"$ctrl2/docs/factory.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the second control copies could not be\n' \
++			'control: the procedure, not just the marker'
++		printf '          written.\n'
++		return 0
++	fi
++	if grep -qF 'means fetch and re-read' "$ctrl2/.opencode/skills/factory/SKILL.md" \
++		"$ctrl2/docs/factory.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant left the procedure in place, so the\n' \
++			'control: the procedure, not just the marker'
++		printf '          leg above was never aimed at the sentence it names.\n'
++		return 0
++	fi
++	if ! grep -qF 'REFRESH-BLIND' "$ctrl2/.opencode/skills/factory/SKILL.md"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant deleted the marker as well as the\n' \
++			'control: the procedure, not just the marker'
++		printf '          procedure, so a refusal here proves nothing about either one.\n'
++		return 0
++	fi
++	if alloc_docs_reference "$ctrl2"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it accepted documents that name the marker and\n' \
++			'control: the procedure, not just the marker'
++		printf '          tell nobody to act on it, so the ok above pins a word and not a rule.\n'
++		return 0
++	fi
+ 	printf '  ok    %-40s it refuses documents with the refresh deleted, so\n' \
+ 		'control: the refresh, not just the path'
+ 	printf '          the ok above pins the boundary, not just the path.\n'
++	printf '  ok    %-40s it refuses documents that keep the marker and drop\n' \
++		'control: the procedure, not just the marker'
++	printf '          the sentence telling a session to act on it.\n'
+ 	return 0
+ }
+ 
+@@ -10180,6 +10384,178 @@ alloc_boundary() { # <label> <repo> <log path> <prefix> <stale id> <fresh id> <w
+ 	return 0
+ }
+ 
++# ------------------------------------------------------------------ what the read says about itself
++#
++# Everything above asks the allocator for a number, and every one of those legs passes today on the
++# version that handed `D-0058` to two units 2260s apart (#303: `06b7c29` at 11:32:24-0500, the second
++# unit's `pre-D-0058` checkpoint `4537b9d` at 12:10:04-0500). That is not a hole in those legs:
++# both units were handed the *right* number for the refs they could see. What was missing is the
++# command saying that its union was not the world, so the legs below read stderr as well as stdout.
++#
++#   the marker  REFRESH-BLIND on stderr, naming the reason, and the id still on stdout at exit 0. A
++#               refusal is the wrong arm for a blind read, and `selftest.sh` already pins why: a
++#               session handed an allocator that will not answer goes back to numbering by eye (#253),
++#               which is the defect this script exists to end.
++#   the arms    coverage (can `refs/remotes` here learn a sibling at all?) and clock (when did this
++#               repository last hear from origin?). One control per arm deletes that arm from the arm
++#               list and the leg that pins it has to go silent -- which is also the proof that the
++#               other arm is not quietly carrying the leg.
++#   the limit   #303's own shape, 0 seconds after a clone: the sibling pushed after the last contact,
++#               so no offline read can see it and the marker is correctly ABSENT. Pinned as an ok with
++#               the id still a duplicate (`alloc_boundary` measures the same tree after a fetch:
++#               D-0002 before, D-0008 after) because a guard whose boundary is not pinned gets read as
++#               a guarantee by whoever finds it next.
++#   the bound   the aged fixture again, quiet under a generous FACTORY_ID_MAX_AGE -- the knob pinned by
++#               a difference in verdict rather than by a grep for its name.
++
++# shellcheck disable=SC2317  # reached through the command substitutions in the legs below
++alloc_run_one() { # <script> <repo> <path> <prefix> <max-age|-> -> the id; stderr in $alloc_err
++	local script=$1 repo=$2 path=$3 prefix=$4 maxage=$5
++	if [ "$maxage" = '-' ]; then
++		if [ -n "$prefix" ]; then
++			bash "$script" --repo "$repo" --prefix "$prefix" "$path" 2>"$alloc_err"
++		else
++			bash "$script" --repo "$repo" "$path" 2>"$alloc_err"
++		fi
++	else
++		if [ -n "$prefix" ]; then
++			env FACTORY_ID_MAX_AGE="$maxage" \
++				bash "$script" --repo "$repo" --prefix "$prefix" "$path" 2>"$alloc_err"
++		else
++			env FACTORY_ID_MAX_AGE="$maxage" \
++				bash "$script" --repo "$repo" "$path" 2>"$alloc_err"
++		fi
++	fi
++}
++
++# One blind shape. The marker has to be there, name the reason this leg is about, and not name the other
++# arm's reason -- a leg that fires for either reason pins neither.
++# shellcheck disable=SC2317  # reached from the legs below
++alloc_blind_leg() { # <label> <repo> <path> <prefix> <id> <says> <not-says> <max-age|-> <fact>
++	local label=$1 repo=$2 path=$3 prefix=$4 want=$5 says=$6 nosay=$7 maxage=$8 fact=$9
++	local got='' rc=0
++	if ! got=$(alloc_run_one "$alloc_script" "$repo" "$path" "$prefix" "$maxage"); then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the allocator refused:\n' "$label"
++		sed 's/^/          /' "$alloc_err"
++		return 0
++	fi
++	if [ "$got" != "$want" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the verdict moved the id: got %s, expected %s.\n' "$label" "$got" "$want"
++		printf '          A blind read still owes the caller the best number it has, and stdout is the\n'
++		printf '          only stream a caller captures. %s\n' "$fact"
++		return 0
++	fi
++	if ! grep -q 'REFRESH-BLIND' "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it answered %s and said nothing about the read:\n' "$label" "$got"
++		sed 's/^/          /' "$alloc_err"
++		printf '          That is #303 exactly: the number went out as though the union were the world.\n'
++		return 0
++	fi
++	if ! grep -qF -- "$says" "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it went blind without naming "%s":\n' "$label" "$says"
++		sed 's/^/          /' "$alloc_err"
++		printf '          A marker with no reason in it is a shrug, and a tick cannot fetch its way out\n'
++		printf '          of a shrug.\n'
++		return 0
++	fi
++	if [ -n "$nosay" ] && grep -qF -- "$nosay" "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the other arm is doing this leg'"'"'s work:\n' "$label"
++		sed 's/^/          /' "$alloc_err"
++		printf '          %s must not be in the verdict this leg is about.\n' "$nosay"
++		return 0
++	fi
++	pass=$((pass + 1))
++	printf '  ok    %-40s %s\n' "$label" "$fact"
++	return 0
++}
++
++# The clean shape: the id, no marker, and the provenance line that says how old the read was.
++# shellcheck disable=SC2317  # reached from the legs below
++alloc_clear_leg() { # <label> <repo> <path> <prefix> <id> <max-age|-> <fact>
++	local label=$1 repo=$2 path=$3 prefix=$4 want=$5 maxage=$6 fact=$7
++	local got='' rc=0
++	if ! got=$(alloc_run_one "$alloc_script" "$repo" "$path" "$prefix" "$maxage"); then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the allocator refused:\n' "$label"
++		sed 's/^/          /' "$alloc_err"
++		return 0
++	fi
++	if [ "$got" != "$want" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s got %s, expected %s.\n' "$label" "$got" "$want"
++		return 0
++	fi
++	if grep -q 'REFRESH-BLIND' "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it called a %s a blind read:\n' "$label" "$repo"
++		sed 's/^/          /' "$alloc_err"
++		printf '          A verdict that fires on a provably current tree is noise, and noise gets\n'
++		printf '          ignored -- which is why the ticket'"'"'s literal test (no\n'
++		printf '          refs/remotes/origin/<my branch>) was measured and not used: dispatch pushes no\n'
++		printf '          unit branch, so that arm is true of every allocation this harness has made.\n'
++		return 0
++	fi
++	if ! grep -q 'REFRESH' "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s it printed no provenance line at all:\n' "$label"
++		sed 's/^/          /' "$alloc_err"
++		printf '          Silence is what the read said when it was blind, so silence here cannot mean\n'
++		printf '          it was clear.\n'
++		return 0
++	fi
++	pass=$((pass + 1))
++	printf '  ok    %-40s %s\n' "$label" "$fact"
++	return 0
++}
++
++# A control for the two helpers above: the shipped script with one arm deleted from the arm list (or
++# with the verdict made unconditional), run against the SAME fixture. Either way the id must not move --
++# the plant narrows the verdict, not the arithmetic.
++# shellcheck disable=SC2317  # reached from the controls below
++alloc_verdict_control() { # <label> <dir> <sed> <repo> <path> <prefix> <id> <silent|loud> <fact>
++	local label=$1 dir=$2 expr=$3 repo=$4 path=$5 prefix=$6 want=$7 expect=$8 fact=$9
++	local bad got='' rc=0
++	bad=$(alloc_plant "$dir" "$expr" || true)
++	if [ -z "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the plant could not be written or did\n' "control: $label"
++		printf '          nothing change; the check has stopped pinning the read it names.\n'
++		return 0
++	fi
++	if [ -n "$prefix" ]; then
++		got=$(bash "$bad" --repo "$repo" --prefix "$prefix" "$path" 2>"$alloc_err") || rc=$?
++	else
++		got=$(bash "$bad" --repo "$repo" "$path" 2>"$alloc_err") || rc=$?
++	fi
++	if [ "$rc" != 0 ] || [ "$got" != "$want" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the planted allocator stopped answering\n' "control: $label"
++		printf '          %s: got %s at status %s, so there is nothing to compare the\n' \
++			"$want" "${got:-<nothing>}" "$rc"
++		printf '          leg above against.\n'
++		return 0
++	fi
++	if [ "$expect" = silent ] && grep -q 'REFRESH-BLIND' "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the planted allocator still called it blind, so the\n' "control: $label"
++		printf '          leg above was never decided by the arm this plant removes.\n'
++		return 0
++	fi
++	if [ "$expect" = loud ] && ! grep -q 'REFRESH-BLIND' "$alloc_err"; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s an unconditional verdict still left the clean tree\n' "control: $label"
++		printf '          quiet, so the ok above pins a fixture, not a reading.\n'
++		return 0
++	fi
++	printf '  ok    %-40s %s\n' "control: $label" "$fact"
++	return 0
++}
++
+ decision_ids() {
+ 	local base current multi repo wt bad alloc_empty alloc_nolog alloc_nopfx alloc_bleed
+ 	local alloc_notlog alloc_dirlog alloc_headonly alloc_open alloc_committed
+@@ -10578,6 +10954,108 @@ decision_ids() {
+ 		"$alloc_nopfx" factory/DECISIONS.md '' D-0001 \
+ 		'without the path rule it answers in D, the wrong log, for the file it is standing in'
+ 
++	# ------------------------------------- what the command says when its union is blind (#303)
++	#
++	# Every leg above asks for a number, and every one of them passed on the version that handed
++	# `D-0058` to two units 2260s apart on 11 Nov -- `06b7c29` (issue-296) wrote its entry at
++	# 11:32:24-0500; the second unit's `pre-D-0058` checkpoint `4537b9d` (issue-297, PR #300) is dated
++	# 12:10:04-0500, and its entry `1d3470b` followed at 12:14:46-0500, in a tree where
++	# `git show-ref | grep 297` answers nothing. Those legs are not wrong; both units were handed the
++	# right number for the refs they could see. What was missing was the command saying that its union
++	# was not the world. So these legs read
++	# stderr as well as stdout, one per arm, each on a fixture built to trip that arm alone, and each
++	# with a control that deletes the arm from the arm list to show the leg goes silent without it.
++	#
++	# The fixture is the incident rather than a caricature of it: a bare origin, a clone with a unit
++	# worktree (the shape `common.sh` cuts), and a second clone that writes `D-0007` and pushes it while
++	# the first is asleep. `git clone` is the detail that makes it #303 and not a general ref test: a
++	# clone writes no FETCH_HEAD at all (measured on git 2.53.0), and neither does `git worktree add`, so the
++	# clock that keeps a fresh unit tree quiet is the shared remote reflog -- the source that a clock
++	# built on FETCH_HEAD alone would have missed, calling every clean tree blind.
++	blind_root=$alloc_work/blind-read
++	blind_origin=$blind_root/origin.git
++	if ! mkdir -p -- "$blind_root"; then
++		printf '  SKIP  %-40s the blind-read fixture could not be\n' 'the blind-read legs'
++		printf '          written; every leg below is about a tree that does not exist.\n'
++		return 0
++	fi
++	git init -q --bare "$blind_origin" || return 0
++	git --git-dir="$blind_origin" config user.email fixture@invalid || return 0
++	git --git-dir="$blind_origin" config user.name fixture || return 0
++	git clone -q "$blind_origin" "$blind_root/main" >/dev/null 2>&1 || return 0
++	git -C "$blind_root/main" config user.email fixture@invalid || return 0
++	git -C "$blind_root/main" config user.name fixture || return 0
++	git -C "$blind_root/main" checkout -qb trunk || return 0
++	printf '## D-0001 · fixture trunk\n' >"$blind_root/main/DECISIONS.md" || return 0
++	git -C "$blind_root/main" add -A >/dev/null || return 0
++	git -C "$blind_root/main" commit -qm 'fixture: the trunk a queue runs from' || return 0
++	git -C "$blind_root/main" push -q -u origin trunk || return 0
++	# The tree a tick is actually started in, so the legs run where a tick runs and not where the clone
++	# was made.
++	git -C "$blind_root/main" worktree add -qb unit "$blind_root/unit" trunk >/dev/null 2>&1 || return 0
++	# The sibling: its own clone, an entry far above the trunk, delivered while nobody is looking.
++	git clone -q "$blind_origin" "$blind_root/other" >/dev/null 2>&1 || return 0
++	git -C "$blind_root/other" config user.email fixture@invalid || return 0
++	git -C "$blind_root/other" config user.name fixture || return 0
++	git -C "$blind_root/other" checkout -qb issue-z origin/trunk || return 0
++	printf '\n## D-0007 · an entry pushed from a second clone\n' >>"$blind_root/other/DECISIONS.md" ||
++		return 0
++	git -C "$blind_root/other" add -A >/dev/null || return 0
++	git -C "$blind_root/other" commit -qm 'fixture: a sibling pushed while the first machine slept' ||
++		return 0
++	git -C "$blind_root/other" push -q origin issue-z || return 0
++
++	# The residual, pinned on the shape that produces it rather than argued in prose. This clone is
++	# seconds old and origin already holds `D-0007`: the number is a duplicate and the marker is
++	# correctly absent, because between the last contact and this read anything could have been pushed
++	# and no offline read can tell that from "nothing new anywhere". `alloc_boundary` above measures the
++	# same tree after a fetch -- `D-0002` before, `D-0008` after -- which is what the marker points a
++	# tick at, and `FACTORY_ID_MAX_AGE` is how wide a window the command refuses to be silent about.
++	alloc_clear_leg 'a current read says so, quietly' "$blind_root/unit" DECISIONS.md D D-0002 - \
++		'no marker on a 0s read and D-0002 while origin holds D-0007: the bound is a risk window, not a promise'
++	# The control for the leg above, planted the other way round: a verdict made unconditional has to
++	# call this same clean tree blind. If it does not, the ok above is a fixture agreeing and not a
++	# reading -- the shape H-0069 counts quiet SKIPs for.
++	alloc_verdict_control 'the clean read is a reading, not silence' "$alloc_work/ctrl-blind-always" \
++		's|if \[ -n "\$blind_why" \]; then|if [ -n planted ]; then|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 loud \
++		'make the verdict unconditional and the clean tree is called blind too'
++
++	# Coverage: the shape `factory/factory.sh` journals once per activation as REFRESH-BLIND (H-0071)
++	# while the command answering inside the unit said nothing at all.
++	git -C "$blind_root/main" config remote.origin.fetch \
++		'+refs/heads/trunk:refs/remotes/origin/trunk' || return 0
++	alloc_blind_leg 'a narrow refspec is refused as blind' "$blind_root/unit" DECISIONS.md D D-0002 \
++		'fetches only' 'last refreshed' - \
++		'the refspec is named and the widen command printed, and the id is still D-0002'
++	alloc_verdict_control 'a narrow refspec is refused as blind' "$alloc_work/ctrl-no-coverage-arm" \
++		's|for arm in coverage clock|for arm in clock|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 silent \
++		'drop the coverage arm and the same tree reads clear, so the leg above is the arm'
++	git -C "$blind_root/main" config remote.origin.fetch \
++		'+refs/heads/*:refs/remotes/origin/*' || return 0
++
++	# The clock: nothing wrong with the clone, the refs are just old. This is the shape #303 was -- a
++	# sibling wrote and pushed an entry in a window nobody in this tree had looked at since.
++	find "$blind_root/main/.git/logs/refs/remotes" -type f -exec touch -d '2 hours ago' {} + || return 0
++	alloc_blind_leg 'a stale union is refused as blind' "$blind_root/unit" DECISIONS.md D D-0002 \
++		'last refreshed' 'fetches only' - \
++		'2h past the 300s bound, with the age and the exact fetch to run in the sentence'
++	alloc_verdict_control 'a stale union is refused as blind' "$alloc_work/ctrl-no-clock-arm" \
++		's|for arm in coverage clock|for arm in coverage|' \
++		"$blind_root/unit" DECISIONS.md D D-0002 silent \
++		'drop the clock arm and the same aged tree reads clear, so the leg above is the arm'
++	# The bound is a knob, pinned on the fixture from the two legs above with nothing about the tree
++	# changed -- a widening of the bound, and the verdict is what moves.
++	alloc_clear_leg 'the bound is the knob, not the fixture' "$blind_root/unit" DECISIONS.md D D-0002 \
++		86400 'the aged tree reads clear at FACTORY_ID_MAX_AGE=86400, so the bound is what fired'
++	# The third coverage shape, on a checkout with no remote at all: both arms agree here (there is no
++	# origin and no record of ever contacting one), so the leg asks only for the reason a person can act
++	# on first. `$alloc_bleed` is the fixture the cross-repo leg above already answers at D-0004.
++	alloc_blind_leg 'a clone with no origin is refused as blind' "$alloc_bleed" DECISIONS.md D D-0004 \
++		'no origin remote' '' - \
++		'a checkout that has never had a sibling to learn from says so instead of answering quietly'
++
+ 	return 0
+ }
+ decision_ids

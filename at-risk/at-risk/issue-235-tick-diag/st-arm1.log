@@ -1,0 +1,257 @@
+factory/selftest.sh: the dirt verdict, on a throwaway repo and one of its linked worktrees
+  ok    [primary] nothing at all           CLEAN   naive:CLEAN  
+  ok    [primary] nothing at all           halt:PROCEED  tick:0 merge:0 
+  ok    [primary] fingerprint is planted   planted /tmp/plock-factoryselftest-8Wg3xW/repo tracked.txt
+  ok    [primary] touch planted too        planted /tmp/plock-factoryselftest-8Wg3xW/repo sub/nested.txt
+  ok    [primary] stat-only, same bytes    CLEAN   naive:CLEAN  
+  ok    [primary] stat-only, same bytes    halt:PROCEED  tick:0 merge:0 
+        note: `status --porcelain` says clean here too (git 2.53.0), so this leg pins
+        the behaviour on this git rather than proving the old shape failed.
+  ok    [primary] one byte changed         DIRTY   naive:DIRTY  modified: tracked.txt 
+  ok    [primary] one byte changed         halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] staged only              DIRTY   naive:CLEAN  staged-but-uncommitted: tracked.txt 
+  ok    [primary] staged only              halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] an untracked file        DIRTY   naive:DIRTY  untracked: untracked.txt 
+  ok    [primary] an untracked file        halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] three named are all there are finding_uncapped /tmp/plock-factoryselftest-8Wg3xW/repo
+  ok    [primary] five untracked, three named DIRTY   naive:DIRTY  untracked: extra-1.txt extra-2.txt extra-3.txt (+2 more, 5 in all)
+  ok    [primary] five untracked, three named halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] only an ignored file     CLEAN   naive:CLEAN  
+  ok    [primary] only an ignored file     halt:PROCEED  tick:0 merge:0 
+  ok    [primary] a tracked file deleted   DIRTY   naive:DIRTY  modified: sub/nested.txt 
+  ok    [primary] a tracked file deleted   halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] the finding is one line  finding_one_line /tmp/plock-factoryselftest-8Wg3xW/repo
+  ok    [primary] the exec bit flipped     DIRTY   naive:DIRTY  modified: keepme.txt 
+  ok    [primary] the exec bit flipped     halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] a file replaced by a link DIRTY   naive:DIRTY  modified: keepme.txt 
+  ok    [primary] a file replaced by a link halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] a conflicted index       DIRTY   naive:DIRTY  staged-but-uncommitted: keepme.txt ; modified: keepme.txt ; unmerged: keepme.txt 
+  ok    [primary] a conflicted index       halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] an unreadable file       UNKNOWN naive:DIRTY  its tracked files could not be read (git diff exited 128; git said: error: open("keepme.txt"): Permission denied)
+  ok    [primary] an unreadable file       halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] work inside an unreadable dir UNKNOWN naive:CLEAN  its untracked files could not be read (git ls-files --others exited 0; git said: warning: could not open directory 'drafts/': Permission denied)
+  ok    [primary] work inside an unreadable dir halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] the reason names the directory verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo drafts/
+  ok    [primary] an edit inside an unreadable dir UNKNOWN naive:CLEAN  its tracked files could not be read (git diff exited 0; git said: sub/nested.txt: Permission denied)
+  ok    [primary] an edit inside an unreadable dir halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [primary] the reason names the edited file verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo nested.txt
+  ok    [primary] visible work and an unreadable dir DIRTY   naive:DIRTY  untracked: loose-visible.txt  (git said: warning: could not open directory 'drafts/': Permission denied)
+  ok    [primary] the finding keeps the warning verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo git said:
+  ok    [primary] an edit and an unreadable dir DIRTY   naive:DIRTY  modified: tracked.txt  (git said: sub/nested.txt: Permission denied); its untracked files were only partly read (git ls-files --others exited 0; git said: warning: could not open directory 'sub/': Permission denied)
+  ok    [primary] the edit is not downgraded verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo tracked.txt
+  ok    [primary] the part that was missed is said verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo only partly read
+  ok    [primary] staged work and an unreadable dir DIRTY   naive:CLEAN  staged-but-uncommitted: tracked.txt ; its tracked files were only partly read (git diff exited 0; git said: sub/nested.txt: Permission denied); its untracked files were only partly read (git ls-files --others exited 0; git said: warning: could not open directory 'sub/': Permission denied)
+  ok    [primary] the tracked read is said to be partial verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo tracked files were only partly read
+  ok    [primary] no scratch file, no verdict no_capture_says_unknown /tmp/plock-factoryselftest-8Wg3xW/repo
+  ok    [worktree] nothing at all          CLEAN   naive:CLEAN  
+  ok    [worktree] nothing at all          halt:PROCEED  tick:0 merge:0 
+  ok    [worktree] fingerprint is planted  planted /tmp/plock-factoryselftest-8Wg3xW/wt tracked.txt
+  ok    [worktree] touch planted too       planted /tmp/plock-factoryselftest-8Wg3xW/wt sub/nested.txt
+  ok    [worktree] stat-only, same bytes   CLEAN   naive:CLEAN  
+  ok    [worktree] stat-only, same bytes   halt:PROCEED  tick:0 merge:0 
+  ok    [worktree] one byte changed        DIRTY   naive:DIRTY  modified: tracked.txt 
+  ok    [worktree] one byte changed        halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] staged only             DIRTY   naive:CLEAN  staged-but-uncommitted: tracked.txt 
+  ok    [worktree] staged only             halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] an untracked file       DIRTY   naive:DIRTY  untracked: untracked.txt 
+  ok    [worktree] an untracked file       halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] three named are all there are finding_uncapped /tmp/plock-factoryselftest-8Wg3xW/wt
+  ok    [worktree] five untracked, three named DIRTY   naive:DIRTY  untracked: extra-1.txt extra-2.txt extra-3.txt (+2 more, 5 in all)
+  ok    [worktree] five untracked, three named halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] only an ignored file    CLEAN   naive:CLEAN  
+  ok    [worktree] only an ignored file    halt:PROCEED  tick:0 merge:0 
+  ok    [worktree] a tracked file deleted  DIRTY   naive:DIRTY  modified: sub/nested.txt 
+  ok    [worktree] a tracked file deleted  halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] the finding is one line finding_one_line /tmp/plock-factoryselftest-8Wg3xW/wt
+  ok    [worktree] the exec bit flipped    DIRTY   naive:DIRTY  modified: keepme.txt 
+  ok    [worktree] the exec bit flipped    halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] a file replaced by a link DIRTY   naive:DIRTY  modified: keepme.txt 
+  ok    [worktree] a file replaced by a link halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] a conflicted index      DIRTY   naive:DIRTY  staged-but-uncommitted: keepme.txt ; modified: keepme.txt ; unmerged: keepme.txt 
+  ok    [worktree] a conflicted index      halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] an unreadable file      UNKNOWN naive:DIRTY  its tracked files could not be read (git diff exited 128; git said: error: open("keepme.txt"): Permission denied)
+  ok    [worktree] an unreadable file      halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] work inside an unreadable dir UNKNOWN naive:CLEAN  its untracked files could not be read (git ls-files --others exited 0; git said: warning: could not open directory 'drafts/': Permission denied)
+  ok    [worktree] work inside an unreadable dir halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] the reason names the directory verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt drafts/
+  ok    [worktree] an edit inside an unreadable dir UNKNOWN naive:CLEAN  its tracked files could not be read (git diff exited 0; git said: sub/nested.txt: Permission denied)
+  ok    [worktree] an edit inside an unreadable dir halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    [worktree] the reason names the edited file verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt nested.txt
+  ok    [worktree] visible work and an unreadable dir DIRTY   naive:DIRTY  untracked: loose-visible.txt  (git said: warning: could not open directory 'drafts/': Permission denied)
+  ok    [worktree] the finding keeps the warning verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt git said:
+  ok    [worktree] an edit and an unreadable dir DIRTY   naive:DIRTY  modified: tracked.txt  (git said: sub/nested.txt: Permission denied); its untracked files were only partly read (git ls-files --others exited 0; git said: warning: could not open directory 'sub/': Permission denied)
+  ok    [worktree] the edit is not downgraded verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt tracked.txt
+  ok    [worktree] the part that was missed is said verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt only partly read
+  ok    [worktree] staged work and an unreadable dir DIRTY   naive:CLEAN  staged-but-uncommitted: tracked.txt ; its tracked files were only partly read (git diff exited 0; git said: sub/nested.txt: Permission denied); its untracked files were only partly read (git ls-files --others exited 0; git said: warning: could not open directory 'sub/': Permission denied)
+  ok    [worktree] the tracked read is said to be partial verdict_names /tmp/plock-factoryselftest-8Wg3xW/wt tracked files were only partly read
+  ok    [worktree] no scratch file, no verdict no_capture_says_unknown /tmp/plock-factoryselftest-8Wg3xW/wt
+  ok    refusal alone: refresh             UNKNOWN naive:CLEAN  its state could not be read (git update-index --refresh exited 128; git said: shim: update-index --refresh said something and exited 128)
+  ok    refusal alone: refresh             halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    refusal alone: staged              UNKNOWN naive:CLEAN  its staged state could not be read (git diff --cached exited 128; git said: shim: diff --cached --quiet said something and exited 128)
+  ok    refusal alone: staged              halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    refusal alone: tracked             UNKNOWN naive:DIRTY  its tracked files could not be read (git diff exited 128; git said: shim: diff --quiet said something and exited 128)
+  ok    refusal alone: tracked             halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    refusal alone: unmerged            UNKNOWN naive:CLEAN  its index could not be read (git ls-files --unmerged exited 128; git said: shim: ls-files --unmerged said something and exited 128)
+  ok    refusal alone: unmerged            halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    refusal alone: untracked           UNKNOWN naive:CLEAN  its untracked files could not be read (git ls-files --others exited 128; git said: shim: ls-files --others --exclude-standard said something and exited 128)
+  ok    refusal alone: untracked           halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    refusal control: inert shim        CLEAN   naive:CLEAN  
+  ok    warns alone: refresh               UNKNOWN naive:CLEAN  its state could not be read (git update-index --refresh exited 1; git said: shim: update-index --refresh said something and exited 1)
+  ok    warns alone: refresh               halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    warns alone: staged                UNKNOWN naive:CLEAN  its staged state could not be read (git diff --cached exited 0; git said: shim: diff --cached --quiet said something and exited 0)
+  ok    warns alone: staged                halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    warns alone: tracked               UNKNOWN naive:CLEAN  its tracked files could not be read (git diff exited 0; git said: shim: diff --quiet said something and exited 0)
+  ok    warns alone: tracked               halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    warns alone: unmerged              UNKNOWN naive:CLEAN  its index could not be read (git ls-files --unmerged exited 0; git said: shim: ls-files --unmerged said something and exited 0)
+  ok    warns alone: unmerged              halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    warns alone: untracked             UNKNOWN naive:CLEAN  its untracked files could not be read (git ls-files --others exited 0; git said: shim: ls-files --others --exclude-standard said something and exited 0)
+  ok    warns alone: untracked             halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    warns control: inert shim          CLEAN   naive:CLEAN  
+  ok    a directory that is no repo        UNKNOWN naive:DIRTY  its state could not be read (git update-index --refresh exited 128; git said: fatal: not a git repository (or any parent up to mount point /))
+  ok    a directory that is no repo        halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    a tree with no readable repo       UNKNOWN its state could not be read (git update-index --refresh exited 128; git said: fatal: not a git repository: '/tmp/plock-factoryselftest-8Wg3xW/poison-a/tree/.git')
+        THE EXPRESSION THIS REPLACES ANSWERED CLEAN HERE: `status --porcelain`
+        exited 128 with no output and `2>/dev/null` hid the reason, so the tick
+        would have worked in this tree. This is the direction that costs the work.
+  ok    a GIT_DIR pair from elsewhere      UNKNOWN its state could not be read (git update-index --refresh exited 128; git said: fatal: this operation must be run in a work tree)
+        THE EXPRESSION THIS REPLACES ANSWERED CLEAN HERE: `status --porcelain`
+        exited 128 with no output and `2>/dev/null` hid the reason, so the tick
+        would have worked in this tree. This is the direction that costs the work.
+        `diff --cached` answered clean while `ls-files --others` exited 128: a read
+        that cannot open this tree still reports on it, and the verdict took none of
+        it. The exit statuses are what refuse here, not the diff itself.
+  ok    an exclude file git refused        UNKNOWN naive:CLEAN  its staged state could not be read (git diff --cached exited 128; git said: fatal: cannot use /tmp/plock-factoryselftest-8Wg3xW/excludes-is-a-directory as an exclude file)
+  ok    an exclude file git refused        halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+        exit status of each read the verdict makes: refresh=0 cached=128 diff=0 unmerged=0 others=128
+        `status --porcelain` exited 128 printing nothing: the replaced expression and
+        the diff-plus-untracked prescription both answer CLEAN on a tree whose state
+        git would not report. Only a verdict that checks statuses refuses.
+  ok    an exclude file git warned about   UNKNOWN naive:DIRTY  its staged state could not be read (git diff --cached exited 0; git said: warning: unable to access '/tmp/plock-factoryselftest-8Wg3xW/excludes-is-a-loop': Too many levels of symbolic links)
+  ok    an exclude file git warned about   halt:HALT     tick:4 merge:2 a working tree was found with uncommitted work: /tmp/plock-f
+  ok    the reason names the exclude file  verdict_names /tmp/plock-factoryselftest-8Wg3xW/repo excludes-is-a-loop
+        git said `warning: unable to access '/tmp/plock-factoryselftest-8Wg3xW/excludes-is-a-loop': Too many levels of symbolic links`, and the halt now says it back: the operator can see which file
+        to fix. It no longer tells them to commit a file they had ignored, because #232
+        made "answered 0 with a warning" a refusal rather than a finding.
+  ok    no refresh git refuses             every shipped refresh is the spelling git accepts
+        control: the same check does see the spelling when it is planted, so the
+        clean answer above is the check working and not the check being blind.
+  ok    no scan can kill the step          a scan with nothing to find answers 0 and the step goes on
+  ok    no stat-question dirt test         every halting path asks the content verdict
+        control: the expression this branch deleted is refused when it is planted in a
+        shipped script, so the ok above is the check working and not the check being blind.
+        control: the same expression inside a comment is not refused, so the guard
+        reads code and not prose.
+  ok    the step is wired into make verify invoked from the verify recipe
+        control: the same scan says the step is gone once its line is deleted, so
+        the ok above is the check working and not the check being blind.
+  ok    both halts share the guard         every call site is `… || return %s`, one decision in common.sh
+        control: a planted call site that drops the return and a planted second copy
+        of the predicate are both flagged, so the ok above is the check working.
+            no row with key 232; the pass printed:
+  FAIL  #232 delivered by #234                   claim_class_is 232 delivered
+            no row with key 228; the pass printed:
+  FAIL  #228 delivered by #231                   claim_class_is 228 delivered
+            no row with key 222; the pass printed:
+  FAIL  #222 not delivered: REOPENED             claim_class_is 222 unclaimed
+            no row with key 213; the pass printed:
+  FAIL  #213 not delivered: bundled              claim_class_is 213 unclaimed
+            no row with key 204; the pass printed:
+  FAIL  #204 not delivered: bundled              claim_class_is 204 unclaimed
+            no row with key 199; the pass printed:
+  FAIL  #199 not delivered: bundled              claim_class_is 199 unclaimed
+            no row with key 149; the pass printed:
+  FAIL  #149 not delivered: no verb              claim_class_is 149 unclaimed
+            no row with key 235; the pass printed:
+  FAIL  #235 has nothing merged for it           claim_class_is 235 unclaimed
+            no row with key 212; the pass printed:
+  FAIL  #212 has nothing merged for it           claim_class_is 212 unclaimed
+            key 232 detail is: 
+  FAIL  the row names PR #234                    claim_detail_has 232 PR #234
+            key 232 detail is: 
+  FAIL  the row names the merge instant          claim_detail_has 232 2026-11-08T14:26:31Z
+            key 232 detail is: 
+  FAIL  the row says which window it read        claim_detail_has 232 window 100)
+            no row with key 232; the pass printed:
+  FAIL  unreadable merged list delivers nothing  claim_class_is 232 unclaimed
+            stderr was: factory: missing on PATH: opencode. Nothing was started.|
+  FAIL  …and names the half that failed        claim_err_has merged pull requests unreadable
+            no row with key 232; the pass printed:
+  FAIL  window 1 delivers the row it sees        claim_class_is 232 delivered
+            no row with key 228; the pass printed:
+  FAIL  window 1 loses the claim past it         claim_class_is 228 unclaimed
+            key 232 detail is: 
+  FAIL  window 1 prints the window it used       claim_detail_has 232 window 1)
+            no row with key 232; the pass printed:
+  FAIL  a comment after the merge re-queues it   claim_class_is 232 unclaimed
+            no row with key 228; the pass printed:
+  FAIL  …and leaves its neighbour delivered    claim_class_is 228 delivered
+            no row with key 232; the pass printed:
+  FAIL  an unreadable updatedAt refuses          claim_class_is 232 unclaimed
+            no row with key 232; the pass printed:
+  FAIL  `Part of #232` is partial, not delivered claim_class_is 232 unclaimed
+            no row with key 232; the pass printed:
+  FAIL  a merge into a branch delivers nothing   claim_class_is 232 unclaimed
+            no row with key 222; the pass printed:
+  FAIL  #222 delivered once REOPENED is gone     claim_class_is 222 delivered
+            key 222 detail is: 
+  FAIL  …on the body that says it is unfinished claim_detail_has 222 Refs #222
+            no row with key 222; the pass printed:
+  FAIL  a COMPLETED reason is not a rejection    claim_class_is 222 delivered
+            no row with key 213; the pass printed:
+  FAIL  one reference from #229 delivers #213    claim_class_is 213 delivered
+            no row with key 213; the pass printed:
+  FAIL  the same issue twice is one claim        claim_class_is 213 delivered
+            no row with key 213; the pass printed:
+  FAIL  two issues is a cross-reference          claim_class_is 213 unclaimed
+            no row with key 213; the pass printed:
+  FAIL  an open mention does not claim #213      claim_class_is 213 unclaimed
+  ok    …while the verb in it claims #212      claim_no_row 212
+  ok    an open closing reference outranks #234  claim_no_row 232
+            no row with key 236; the pass printed:
+  FAIL  …and that PR is still polled itself    claim_class_is 236 needs_reviewer
+  ok    an open `Refs #232` outranks #234        claim_no_row 232
+            key 232 detail is: 
+  FAIL  the newest claim is the one named        claim_detail_has 232 PR #240
+            no row with key 235; the pass printed:
+  FAIL  a merge with no date is no evidence      claim_class_is 235 unclaimed
+  ok    an unreadable queue prints no issue rows claim_rows_say_nothing_about issue
+  ok    …and the merged claims went with them  bash -c ! grep -q delivered "$1" _ /tmp/plock-factoryselftest-8Wg3xW/claims/rows
+            no row with key 235; the pass printed:
+  FAIL  a comma list claims its first number     claim_class_is 235 unclaimed
+            no row with key 213; the pass printed:
+  FAIL  …and its last number too               claim_class_is 213 unclaimed
+            nothing in the table mentions 235; the pass printed:
+  FAIL  …and neither row is dropped            claim_rows_for 235 213
+            no row with key 235; the pass printed:
+  FAIL  an `and` between numbers is a list       claim_class_is 235 unclaimed
+            no row with key 213; the pass printed:
+  FAIL  …on both sides of the word             claim_class_is 213 unclaimed
+  ok    an open list claims its first issue      claim_no_row 212
+  ok    …and its second, on the same line      claim_no_row 213
+            no row with key 232; the pass printed:
+  FAIL  a second sentence is not a list          claim_class_is 232 delivered
+            no row with key 232; the pass printed:
+  FAIL  a second line is not a list              claim_class_is 232 delivered
+            no row with key 219; the pass printed:
+  FAIL  #219 refused on Part of and on the list  claim_class_is 219 unclaimed
+  ok    the plant is past one argument           bash -c [ "$(wc -c <"$1")" -gt 131072 ] _ /tmp/plock-factoryselftest-8Wg3xW/claims/fixture/pr-merged.json
+            no row with key 232; the pass printed:
+  FAIL  a payload past 128 Ki still delivers     claim_class_is 232 delivered
+  ok    …and nothing was refused on the way    bash -c ! grep -q refused "$1" _ /tmp/plock-factoryselftest-8Wg3xW/claims/stderr
+            no row with key 232; the pass printed:
+  FAIL  a payload that is not JSON delivers nothing claim_class_is 232 unclaimed
+            stderr was: factory: missing on PATH: opencode. Nothing was started.|
+  FAIL  …and says the scan refused             claim_err_has merged-claim scan refused
+            no pr row for 237 at all; the pass printed:
+  FAIL  …and the pull-request rows survive     claim_table_has pr 237 needs_reviewer
+            no issue row for 235 at all; the pass printed:
+  FAIL  …and an unrelated issue is still listed claim_table_has issue 235 unclaimed
+  ok    the delivered arm only reports           delivered_arm_reports_only
+        control: the same scan over a copy whose arm calls start_tick says no, so the
+        ok above is the check working and not the check being blind.
+  ok    every class has a dispatch arm           every class triage.sh can print has an arm; `delivered` starts no tick
+        control: a class planted in triage.sh with no arm beside it is reported,
+        so the ok above is the check working and not the check being blind.
+        control: deleting the `delivered)` arm is reported too -- it is five lines
+        out of a two-hundred-line dispatcher and nothing else would notice.
+factory/selftest.sh: 131 passed, 45 failed

@@ -1,0 +1,235 @@
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index 32406ea..1da95b0 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -1695,3 +1695,62 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   the files as committed: `bash factory/selftest.sh` moved from `284 passed, 0 failed` to
+   `286 passed, 0 failed`; `make check-shell` reported 28 scripts; the plant and its reversal are
+   recorded above.
++
++## H-0073 · A mirror refusal keeps its reason, and a render that wrote nothing stops being a rescue
++
++- Question: `factory_tree_quarantine` renders the mirror inside a capture, as
++  `err=$(git stash show -p --binary --include-untracked "$sha" >"$tmp" 2>&1)`. That order points stderr
++  at the FILE -- the copy the arm deletes three lines later -- so `err` is always empty and the refusal
++  prints `… :: ` with nothing after the colon. H-0063 shipped it that way knowing: its entry and #250's
++  body both disclose the empty reason as "known and disclosed, not fixed here". Is the reason worth
++  recovering, and by which shape, without losing the payload or the emptiness guard?
++- Options: capture stderr into its own file and read it back with `factory_git_said`, as
++  `factory_tree_dirt` and `factory_tree_stop` already do | reorder the redirects so stderr reaches the
++  capture and stdout reaches the file | read the reason out of `$tmp` itself before the arm deletes it |
++  leave the code alone and pin the dangling `::` shape with a text scan over the shipped file | reorder
++  the redirects and split the conjoined guard into the two causes it conflates
++- Chose: reorder the redirects and split the conjoined guard into the two causes it conflates
++- Why: the merged stream is not only losing a sentence, it is capable of forging the rescue. Measured
++  10 Nov against the shipped function with a fixture repo and a `git` that answers `stash show -p` with
++  a sentence on stderr and exit 0 -- a read that succeeds and complains, exactly #232's shape: stdout
++  empty, so `$tmp` should be empty; stderr merged, so `$tmp` holds the warning; `[ ! -s "$tmp" ]`
++  therefore PASSES, the function returns 0, the tree is cleaned, and the journal advertises
++  `TREE-QUARANTINED … mirror=/…/repo-quarantine-….patch` for a file whose bytes are a complaint and not
++  a patch. The new leg says it in its own words: `it wrote a mirror anyway, so a refusal is not the
++  honest arm; a refusal changed the tree: 2 path(s) before, 0 after`. That is H-0063's hazard -- a
++  mirror that restores nothing -- arriving through the merge instead of through a binary, and the size
++  guard cannot see it because the bytes it counts are the wrong bytes. With the order reversed, stderr
++  goes to the command substitution's pipe where the printf can quote it and stdout goes to the file
++  where only the patch belongs; nothing else about the read changes, and a rendering that works still
++  writes the same bytes. Why the four alternatives lose. **An errfile of its own** is the option the
++  tie-break order names first (it is what the surrounding code already takes, twice), and it is the one
++  that lost: it buys a second scratch file whose removal has to be remembered on every exit of the arm,
++  and `quarantine-error.$$` leaked one file per pass for exactly that reason until H-0064 found it. The
++  reorder adds no file and leaves the arm shaped like the `git stash failed` arm two screens above,
++  which already captures with `err=$(git … 2>&1)`. **Reading the reason out of `$tmp`** works only when
++  git wrote something, and it cannot tell git's sentence from the first line of a half-written patch --
++  reason and payload share one file, which is the defect being fixed. **The text scan** pins the symptom
++  (`:: ` at end of line) and not the property; the leg that asks the journal for git's own words goes
++  red on the redirect order AND on a deleted printf, and the scan goes red on neither of the two.
++  **One conjoined guard** keeps reporting a refusal that exited 0 with no bytes using a sentence about
++  not being able to write, and the two causes need different repairs -- a git that refused, and a stash
++  that renders nothing. What lost, as measured: the reordered form rests on a redirect rule (`2>&1`
++  binds whatever stdout points at at that moment) that reads like a typo to the next person, so the
++  comment says so out loud and `git refuses to render` is the leg that reddens the day it is tidied
++  back; the empty-render sentence no longer prints the patch path, because the arm deletes that file and
++  a path to nothing is not diagnosis (the box is named by the successful arm's line); and
++  `factory_git_said` keeps only the FIRST line of the refusal, so when the arm unhooks, `factory_tree_unstash`'s
++  sentence -- where the work actually is -- is still dropped from the journal. That last one predates
++  this commit and is written here because the measurement walked into it.
++- Checkpoint: 36da88346e342af5edd14cd0230398ca85b8ab26
++- Effect: `factory/common.sh` -- the render arm is two arms: `rendering stash <sha9> failed :: <git's
++  own line>` and `stash <sha9> rendered an empty mirror :: git exited 0 and wrote no bytes[; it said:
++  …]`, with `why=""` added to the function's locals. `factory/selftest.sh` -- `expect_quarantine` gains
++  a seventh argument, WHY, asserted in the HALT arm as substrings the `TREE-QUARANTINE-REFUSED` line has
++  to carry (commas split, not spaces: the sentences carry spaces); `no mirror, so no clean` now names
++  `cannot be created`, which it did not use to; new helper `q_arm` plants the dirt, installs one poisoned
++  subcommand through `shim_install`, runs the expectation and puts `PATH` back; three legs run in both
++  trees -- `git refuses to render`, `the render comes back empty`, `an inert shim still quarantines`.
++  Measured, in order: new legs against the UNFIXED `common.sh` -> `290 passed, 4 failed`, the render
++  legs failing one for a refusal line that names no cause and one for the forged mirror above; after the
++  fix -> `292 passed, 0 failed`; `make verify` ends `verify: OK`.
+diff --git a/factory/common.sh b/factory/common.sh
+index 4d92846..ace23b4 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -1296,6 +1296,7 @@ factory_tree_halt() {
+ factory_tree_quarantine() {
+ 	local unit=$1 tree=$2
+ 	local dirt_rc=0 err="" sha="" subject="" patch="" tmp="" restore="" confirm="" confirm_rc=0
++	local why=""
+ 
+ 	if [ -z "$unit" ] || [ -z "$tree" ]; then
+ 		printf 'quarantine refused: wants a unit and a tree, got %s/%s\n' "${unit:-nothing}" "${tree:-nothing}" >&2
+@@ -1385,9 +1386,30 @@ factory_tree_quarantine() {
+ 	fi
+ 	patch="$FACTORY_AT_RISK/$(basename -- "$tree")-quarantine-$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:9}.patch"
+ 	tmp="$patch.tmp.$$"
+-	if ! err=$(git -C "$tree" stash show -p --binary --include-untracked "$sha" >"$tmp" 2>&1) || [ ! -s "$tmp" ]; then
+-		printf 'quarantine refused: no mirror could be written to %s :: %s\n' "$patch" \
+-			"$(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-140)" >&2
++	# Redirect ORDER is the sentence. `>"$tmp" 2>&1` points stderr at the FILE -- the copy this arm
++	# deletes two lines later -- and leaves the capture empty, so every mirror refusal printed `… :: `
++	# with nothing after the colon. Measured 10 Nov against the shipped function, with `git stash show`
++	# refusing: the journal read `no mirror could be written to /…/repo-quarantine-….patch :: `. The
++	# worse half is the other direction: with stderr merged into the mirror, a read that exits 0 while
++	# writing nothing to stdout still fills `$tmp` with its warning, the `[ ! -s ]` guard calls that a
++	# patch, and the run journals a mirror that restores nothing -- H-0063's hazard, arriving through the
++	# merge instead of through a binary. `2>&1 >"$tmp"` sends stderr to this command substitution's pipe,
++	# where the printf can quote it, and stdout to the file, where only the patch belongs.
++	if ! err=$(git -C "$tree" stash show -p --binary --include-untracked "$sha" 2>&1 >"$tmp"); then
++		printf 'quarantine refused: rendering stash %s failed :: %s\n' "${sha:0:9}" \
++			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
++		rm -f -- "$tmp"
++		restore=$(factory_tree_unstash "$tree" "$sha")
++		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
++		return 2
++	elif [ ! -s "$tmp" ]; then
++		# A different cause, and it used to share one sentence with the arm above: git answered with its
++		# success status and produced no bytes. That is a stash that holds nothing this rendering can
++		# carry, not a git that refused, and the fix for the two is not the same command. Say which.
++		why='git exited 0 and wrote no bytes'
++		[ -z "$err" ] ||
++			why="$why; it said: $(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-120)"
++		printf 'quarantine refused: stash %s rendered an empty mirror :: %s\n' "${sha:0:9}" "$why" >&2
+ 		rm -f -- "$tmp"
+ 		restore=$(factory_tree_unstash "$tree" "$sha")
+ 		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index d21565b..89be056 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -1562,14 +1562,21 @@ q_journal_has() { # needle -> 0 when the fixture journal carries it
+ 	grep -qF -- "$1" "$FACTORY_LOG/supervisor.log"
+ }
+ 
+-# expect_quarantine LABEL TREE WANT [UNIT] [NEEDLES] [ATTEMPT]
++# expect_quarantine LABEL TREE WANT [UNIT] [NEEDLES] [ATTEMPT] [WHY]
+ #   NEEDLES is a comma-separated list of paths the mirror has to contain -- the edit-and-untracked leg
+ #   asks for both, the untracked-only leg for one. Hard-coding both in the arm made that leg fail for
+ #   the wrong reason: it is the leg whose whole subject is a tree with nothing tracked to diff.
+ #   ATTEMPT is the value the streak counter is expected to hold afterwards.
+-expect_quarantine() { # label tree want [unit] [needles] [attempt]
++#   WHY is for the HALT expectation only: a comma-separated list of substrings the journal's
++#   `TREE-QUARANTINE-REFUSED` line has to carry, and therefore the name of the ARM that refused. With
++#   nothing here a HALT leg asserts only that some refusal happened, and five of the six refusal arms
++#   in `factory_tree_quarantine` catch each other's fall -- measured 10 Nov: making the
++#   `cannot be created` arm inert left `no mirror, so no clean` printing ok, because the render arm two
++#   lines below refused instead. Commas split, not spaces: the sentences carry spaces on purpose.
++expect_quarantine() { # label tree want [unit] [needles] [attempt] [why]
+ 	local label=$1 tree=$2 want=$3 unit=${4:-selftest} needles=${5:-tracked.txt} want_n=${6:-1}
+-	local rc=0 out="" before="" after_mirrors=0 before_mirrors=0 bad="" m="" want_rc=0 needle
++	local why=${7:-}
++	local rc=0 out="" before="" after_mirrors=0 before_mirrors=0 bad="" m="" want_rc=0 needle rest=""
+ 
+ 	before=$(q_dirt "$tree")
+ 	before_mirrors=$(q_mirror_count)
+@@ -1609,6 +1616,16 @@ expect_quarantine() { # label tree want [unit] [needles] [attempt]
+ 		[ -e "$FACTORY_HALT" ] || bad="${bad:+$bad; }no HALT file, so factory_halted() would not stop the pass"
+ 		q_journal_has 'TREE-QUARANTINE-REFUSED' ||
+ 			bad="${bad:+$bad; }the journal never says the quarantine was refused, so the halt looks like the old one"
++		# Which arm refused, in its own words. The generic marker above says only that the function
++		# stopped, and five of the six refusal arms refuse with the same shape -- so without this the
++		# leg cannot tell that the arm it was written for was deleted and a later one caught the fall.
++		rest=$why
++		while [ -n "$rest" ]; do
++			needle=${rest%%,*}
++			if [ "$needle" = "$rest" ]; then rest=''; else rest=${rest#*,}; fi
++			q_journal_has "$needle" ||
++				bad="${bad:+$bad; }the refusal line names no '$needle', so any refusal would satisfy this leg"
++		done
+ 		[ "$after_mirrors" = "$before_mirrors" ] ||
+ 			bad="${bad:+$bad; }it wrote a mirror anyway, so a refusal is not the honest arm"
+ 		[ "$(q_dirt "$tree")" = "$before" ] ||
+@@ -1663,6 +1680,33 @@ expect_quarantine() { # label tree want [unit] [needles] [attempt]
+ 	return 0
+ }
+ 
++# A refusal arm, planted rather than hoped for. `shim_install` (near the top of this file, written for
++# #228's five unreadable reads) answers exactly one git invocation and hands every other argument list
++# to the real binary. Three of `factory_tree_quarantine`'s refusal arms have no on-disk shape that
++# reaches them -- git will `stash push` into any tree a fixture can build -- so the failure is made
++# rather than searched for. The plant is inside the helper on purpose: a leg that asserts a refusal
++# must not be able to pass on the dirt the previous leg left behind.
++#
++# `want` routes NEEDLES twice: HALT asks the journal for the refusing arm's own words, QUARANTINE asks
++# the mirror for the paths the patch has to carry. The control is the same helper with a match naming
++# nothing git ever runs, because three refusals prove nothing unless an inert shim is shown quarantining
++# -- otherwise every one of them is satisfied by a shim that stops everything it sees.
++q_arm() { # label tree want match exit needles
++	local label=$1 tree=$2 want=$3 match=$4 code=$5 needles=$6 shim="" saved=$PATH
++	q_reset "$tree"
++	q_dirty "$tree"
++	shim=$(shim_install "$match" "$code")
++	PATH="$shim:$PATH"
++	hash -r
++	case "$want" in
++	HALT) expect_quarantine "$label" "$tree" HALT selftest '' 1 "$needles" ;;
++	*) expect_quarantine "$label" "$tree" QUARANTINE selftest "$needles" 1 ;;
++	esac
++	PATH=$saved
++	hash -r
++	return 0
++}
++
+ echo "factory/selftest.sh: the quarantine that replaced the halt, and the notice the halt never sent"
+ q_dry_saved=$DRY_RUN
+ 
+@@ -1730,9 +1774,40 @@ for tree in "$repo" "$wt"; do
+ 	# worked and proved nothing about the refusal arm.
+ 	: >"$work/blocker"
+ 	FACTORY_AT_RISK=$work/blocker/underneath \
+-		expect_quarantine "[$where] no mirror, so no clean" "$tree" HALT
++		expect_quarantine "[$where] no mirror, so no clean" "$tree" HALT selftest '' 1 'cannot be created'
+ 	q_reset "$tree"
+ 	FACTORY_AT_RISK=$work/at-risk
++
++	# --------------------------------------------- the refusal arms no on-disk state can reach (H-0073)
++	#
++	# Two measurements, both taken on 10 Nov against the code as shipped, both of them the reason these
++	# legs exist rather than those.
++	#
++	# (1) With the `git stash failed` guard taken out and the `git stash push` call left in place -- the
++	# exact deletion this repository's own rule calls a retired arm -- the suite reported
++	# `286 passed, 0 failed`. Issue #248's second acceptance leg, "make the stash fail… and assert BOTH
++	# halves: the tree is still dirty AND the halt is written", had never been written at all: nothing in
++	# the file reaches an arm whose failure only git can produce. That is what the shim is for, and the
++	# render legs below are the first two arms it plants.
++	#
++	# (2) With the `cannot be created` arm above made inert, that leg still printed `ok`, because the
++	# render arm two lines below caught the fall and refused with its own sentence. A HALT leg that
++	# asserts only `TREE-QUARANTINE-REFUSED` therefore measures "something refused", not "the arm I came
++	# for refused" -- which is why every leg here, including the one above, now names its arm.
++	#
++	# The two render legs are also the pair that pins the refusal's REASON. The arm used to run
++	# `git stash show -p … >"$tmp" 2>&1` inside a capture: stderr pointed at the file the arm deletes,
++	# the captured variable was always empty, and every mirror refusal printed `… :: ` and nothing after
++	# the colon (measured against the shipped function: `no mirror could be written to
++	# /…/repo-quarantine-….patch :: `). The first leg asks for git's own sentence in the journal line and
++	# goes red the day the redirect order is put back; the second distinguishes the half where git
++	# SUCCEEDED and produced no bytes, which is a different cause and was reported with one sentence.
++	q_arm "[$where] git refuses to render" "$tree" HALT 'stash show -p' 128 \
++		'rendering stash,shim: stash show -p'
++	q_arm "[$where] the render comes back empty" "$tree" HALT 'stash show -p' 0 \
++		'rendered an empty mirror'
++	q_arm "[$where] an inert shim still quarantines" "$tree" QUARANTINE 'definitely-not-a-git-subcommand' 128 \
++		'tracked.txt,scratch-notes.txt'
+ done
+ 
+ # The mirror has to land in the fixture box and nowhere else. `FACTORY_AT_RISK` defaults to a real

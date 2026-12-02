@@ -1,0 +1,1311 @@
+diff --git a/factory/DECISIONS.md b/factory/DECISIONS.md
+index b67436f..f021abb 100644
+--- a/factory/DECISIONS.md
++++ b/factory/DECISIONS.md
+@@ -3865,7 +3865,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   legs, which is the measurement option 3 could not offer; (C) `main`'s projection neutralised in the
+   CLAIM shim (`gh_json_payload "$file" "$json"` -> `cat`) -> `434 passed, 3 failed`, failing
+   `the shim answers only the fields named`, `a field the fixture lacks is refused`, `a read one field
+-  short delivers nothing` (`factory/selftest.sh:6151`, `:5052`, `:5058`) -- `main`'s legs are live and
++  short delivers nothing` (`factory/selftest.sh:6780`, `:5052`, `:5058`) -- `main`'s legs are live and
+   aimed at the merged fixture; (D) the same in the PROCESS shim (`"$jsonf"`) -> `436 passed, 1 failed`,
+   `…and the process shim obeys it too` (`:5051`), which is what proves `main`'s auto-merged
+   `install_gh_fields "$proc_fix"` and `. "$here/fields.sh"` survived a region neither side conflicted
+@@ -5983,7 +5983,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   entry, so a unit that reads exit 1 as fatal loses the `Awaiting:` record. But the mechanism the ticket
+   blames does not exist. `grep -rn -- --add-label .` over the whole repository returns exactly one line,
+   `.opencode/skills/factory/SKILL.md:225`, prose; `factory/factory.sh:725` is prose inside the instruction string and
+-  `factory/selftest.sh:7318` is a scan for the literal string, so nothing in `factory/` executes a label
++  `factory/selftest.sh:7947` is a scan for the literal string, so nothing in `factory/` executes a label
+   call and no `set -e` is anywhere near it. The exit lands on a model, which can carry on — this entry is
+   that carry-on. The free repair is the reorder: commit the record, then apply the label, then read the
+   label back. It names no label and picks neither option, which is why it is a recommendation on #311
+@@ -5994,7 +5994,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   reaches, because a label is repository configuration and its undo is `gh label delete`, which is a
+   delete. 6 was reached for and refuses to answer — the name appears in five governing places
+   (`AGENTS.md:38`, `.opencode/skills/factory/SKILL.md:225`, `.opencode/skills/factory/SKILL.md:402`, `docs/factory.md:394`, `factory/factory.sh:725`) and
+-  one leg (`factory/selftest.sh:7318`, whose `*needs-human*) return 0 ;;` arm fails with the sentence at
++  one leg (`factory/selftest.sh:7947`, whose `*needs-human*) return 0 ;;` arm fails with the sentence at
+   `:6218`), so "what the surrounding code already does" and "what the surrounding code says" are the same
+   sentence in five files with no precedent either side.
+ 
+@@ -6044,7 +6044,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ - Awaiting: a person, to run one of two commands and say which. Option 1 is #311's own line, verbatim:
+   `gh label create needs-human --color B60205 --description "A decision only a human may make:
+   dependency, security or tamper-resistance semantics, publishing, deleting data"`. Option 2 is a branch
+-  renaming the five mentions and `factory/selftest.sh:7301-7322` to a label that exists — `blocked`,
++  renaming the five mentions and `factory/selftest.sh:7930-7951` to a label that exists — `blocked`,
+   whose own description ("the blocking artifact is named on the issue") an escalation comment does
+   satisfy, at the cost of one label carrying two meanings. Also owed, and independent of which is chosen:
+   whether the `.opencode/skills/factory/SKILL.md:222-228` reorder (record first, label second, read back) and a workable verb at
+@@ -6068,7 +6068,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `.opencode/skills/factory/SKILL.md`, both above the line cited -- and not any edit to what this entry
+   recorded. The other thirteen re-read true: `.opencode/skills/factory/SKILL.md:225`, the `:222-228` block and `:229` (all fifteen
+   of #310's inserted `SKILL.md` lines sit below :228), `docs/factory.md:394`, `factory/factory.sh:725`,
+-  `factory/selftest.sh:7318` and `:6218` (that file gains 86 lines on that branch, all at 6492 and after),
++  `factory/selftest.sh:7947` and `:6218` (that file gains 86 lines on that branch, all at 6492 and after),
+   the `:6199-6220` block, `factory/common.sh:151`, `factory/triage.sh:267`, `triage.sh:62-64`,
+   `./DECISIONS.md:2112-2114` and `./DECISIONS.md:2221-2231`; and `git diff 65e980b..origin/main` and
+   `git diff 65e980b..HEAD` are both EMPTY for `DECISIONS.md`, `docs/factory.md`, `factory/factory.sh`,
+@@ -6085,7 +6085,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   (`factory/escalation-label.sh` prints it; `factory/common.sh` is the" and the `Chose: escalated`
+   clause sits at `:46-48`; `docs/factory.md:394` and `factory/factory.sh:725` did NOT shift at all, the
+   coordinate still names the same sentence and only the words changed, `needs-human` becoming
+-  `the escalation label (…)` and `${FACTORY_ESCALATION_LABEL}`; the arm `factory/selftest.sh:7318`
++  `the escalation label (…)` and `${FACTORY_ESCALATION_LABEL}`; the arm `factory/selftest.sh:7947`
+   named is `*FACTORY_ESCALATION_LABEL*) return 0 ;;` at `:6217`, whose failure sentence is three lines
+   at `:6219-6221`, and the leg block `:6199-6220` is `:6200-6223`. The `SKILL.md` ones are shifts of
+   +30 from `H-0140`'s reordered escalation step and one rewrite: `:225` (`--add-label needs-human`) is
+@@ -6279,7 +6279,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   sentence: no behaviour depended on it, and the procedure already covers the case, so this is not a
+   new rule -- it is that "no shared file" has to include the two logs or it says nothing. Same entry,
+   one more measured slip: `H-0140`'s `Why:` says "The census reads a list of seven files", and the
+-  array at `factory/selftest.sh:7432-7434` holds **eight** paths (`common.sh`,
++  array at `factory/selftest.sh:8061-8063` holds **eight** paths (`common.sh`,
+   `escalation-label.sh`, `factory.sh`, `triage.sh`, `selftest.sh`, `AGENTS.md`, `docs/factory.md`,
+   `SKILL.md`); the leg's behaviour is right and its prose count is one short.
+ 
+@@ -6293,7 +6293,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `.opencode/skills/factory/SKILL.md:402` is now blank (the never-invent-a-name rule sits at `:434`), `docs/factory.md:394` no
+   longer spells a name but names the reader, and two still land -- `factory/factory.sh:725` is still
+   the pull-request-side label sentence with `${FACTORY_ESCALATION_LABEL}` where the word was, and
+-  `factory/selftest.sh:7318` is still the `case "$arm"` line, whose arm `H-0140` repinned from
++  `factory/selftest.sh:7947` is still the `case "$arm"` line, whose arm `H-0140` repinned from
+   `*needs-human*)` to `*FACTORY_ESCALATION_LABEL*)` at `:6217` and whose failure sentence moved to
+   `:6219-6221`. Nothing legs those numbers: the legs match text, not offsets, and `esc_one_home`'s
+   census deliberately excludes both decision logs -- which is what lets main's entry spell the old name
+@@ -6595,7 +6595,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `factory/factory.sh` and `factory/common.sh` shifted them, e.g. `factory/common.sh:923` now at 941),
+   21 belong to main's (`H-0139` ×11, `H-0142` ×10 -- this branch's +12 lines in `SKILL.md`, +71 in
+   `docs/factory.md` and +480 in `factory/selftest.sh` shifted them, e.g. `.opencode/skills/factory/SKILL.md:225` now at 237,
+-  `docs/factory.md:961` now at 1027, `factory/selftest.sh:7432` now at 6485). Same instrument, whole
++  `docs/factory.md:961` now at 1027, `factory/selftest.sh:8061` now at 6485). Same instrument, whole
+   tree: the merged tree carries 329 citations, 286 on this branch's parent and 320 on main's, and
+   **none on any of the three points past the end of the file it names** -- the merge moves lines, it
+   does not delete targets. That is the extent of what a mechanical check can say; whether a moved line
+@@ -7811,9 +7811,9 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   check performed at the cited revision therefore passes the exact class of failure the issue was filed
+   about, and refuses only entries that were false the day they were written -- a weaker question, asked of
+   a tree nobody is reading. It also needs git, and this log already refuses that: `gate_reads_no_refs`
+-  `factory/selftest.sh:13202` "0 when that gate asks git for nothing but object lookups" exists so CI, the
++  `factory/selftest.sh:13831` "0 when that gate asks git for nothing but object lookups" exists so CI, the
+   review loop and the merge commit answer identically, and its refusal is
+-  `factory/selftest.sh:13211` "the gate asks git for a subcommand that is not cat-file" (H-0056). Checking
++  `factory/selftest.sh:13840` "the gate asks git for a subcommand that is not cat-file" (H-0056). Checking
+   the tree is the only place left where the drift class is visible, and it is hermetic. Dropping the number
+   entirely keeps the truth and loses the affordance that makes an entry re-runnable in ten seconds; 517
+   pointers would still say nothing about themselves. What lost: those 517 old citations are refused
+@@ -8436,7 +8436,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Refers: H-0142, H-0143, H-0144, H-0155, H-0159, H-0161
+ 
+-- Why: Option 3 is not a move a unit has and not one this repository survives: force-push is denied to a tick by `.opencode/opencode.jsonc`, and `AGENTS.md` records that `allow_squash_merge` and `allow_rebase_merge` are both false here, so the only merge available is a merge commit whose history is permanent. A conflict therefore has to be resolved forward, and the whole question is what the resolution is and how it is proved. Option 1 is refused on the standing ground -- a conflict hunk is git's guess about alignment (`H-0142`'s cut, kept by `H-0145`, `H-0152`, `H-0161`) -- and the guess was measured here rather than quoted: git put this branch's whole 18-line `H-0155` block on one side of `main`'s five-entry block (`H-0154`, `H-0157`, `H-0158`, `H-0159`, `H-0161`, 422 lines) in ONE hunk at line 7281, which offers exactly two orders and calls neither of them a verdict. The order is the gate's: `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" refuses an entry whose number sits below its predecessor's, so `H-0155` fits in one place only, between `H-0154` (`main`'s heading 7281) and `H-0157` (7331). Both orders were run, not asserted: the splice below answers `155 entries across 1 log(s)` and exit 0, while the same bytes with this branch's block appended after `main`'s last heading answer `:7736: H-0155 is out of order (H-0161 came before it); the log is a history and a history that jumps around cannot be bisected` and exit 1. Option 4 is refused by tie-break 3 -- a refusal to proceed on input that is missing beats a quieter file -- applied to a merge, where the missing input is somebody else's sentence. It is also wrong on its own facts: the paragraph is where `triage.sh --help` explains the `detail` column, `main`'s sentence explains the two marks that do NOT change the class and this branch's explains the one class whose detail names the label it read, they qualify different values of the same column, and the paragraph carries both. Option 5 is refused because `H-0143` and `H-0144` measured it twice already: rewriting coordinates in place deletes lines the other side wrote, which poisons the zero-deletion census that is the only evidence a splice kept both intents, and it re-dates a measurement in place -- a coordinate is a measurement at a head. What option 5 would have cost here, measured with the throwaway instrument in `/tmp/opencode/cite-instrument.py` (precedent `H-0145`, `H-0152`, `H-0161`; #318 still owns the shipped checker): of this branch's citations, 163 rows over 101 unique probes aim at a file this merge changes and 62 of those probes now land on different text; of `main`'s, 151 rows over 95 probes with 73 moved; **none of the 135 lost its target text**, and 11 and 16 of them respectively name text that occurs more than once and so cannot be re-pointed by text at all -- exactly what `H-0145` found. Tie-breaks, in order. 1 silent: nothing here touches `go.mod`. 2 (`*bool` ambiguity) does not apply to harness prose. 3 decides option 4, above. 4 (fewest files): the splice touches the two files that collided; option 5 touches both logs and 135 probes. 5 (reversible by `git revert`) separates nothing -- every option here is one merge commit. 6 (convention) is the blob cut the last five conflicts used. What it cost, stated plainly. **(a)** This is the first collision on this hazard where a line diff cannot be the evidence, because both sides wrote into the same paragraph: the merged text keeps `main`'s words in order with only its last line extended by this branch's sentence, and keeps this branch's sentence verbatim re-wrapped across two lines, so `diff` reports one modified line where two pure additions would read better to a reviewer. The replacement evidence is the word walk quoted in the `Effect:`. **(b)** Fresh coordinates: every one of the 24 rows / 18 unique probes written on a line added since the base belongs to `main` -- this branch's added lines carry no qualified `path:line` at all, so nothing this unit wrote can be moved by this merge. Of `main`'s 18, 3 unchanged, 13 moved with their text still in the file, 1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree, and 1 (the `README.md` row naming line 588) pointed past the end of its file where it was written -- the known `README.md` family. Whole-tree, the four logs carry 425 tokens / 8 past EOF on the base and on this branch and 449 / 11 on `main`; the merged tree reads 449 / 11 with this entry not yet written and 452 / 11 with it -- the merge itself adds neither a token nor a broken pointer, the three tokens this entry mints all resolve against the tree that ships them, and `main`'s three broken ones arrived with `main`. **(c)** A leg of `factory/selftest.sh` cannot pass while a conflict is unresolved, and its message contradicts itself when it fires: `index_exec_problems` (`factory/selftest.sh:15384-15391` "the names git does not hold at 100755") reads the mode with `git ls-files -s -- factory/$f | awk '{print $1}'`, an unmerged path has three stage entries and no stage 0, so `$mode` is the three-line string `100755\n100755\n100755`, the `[ "$mode" = "100755" ]` test fails, and the leg prints `not 100755 in the index: triage.sh(100755`. Measured on the two runs of one identical tree (`/tmp/selftest-merged.log`, whose `FAIL` row runs 817-819 because the mode string breaks its own `%-40s` column and glues the explanation to the third row, summary at 861): `630 passed, 1 failed` with the conflict still in the index, `631 passed, 0 failed` after `git add` (`/tmp/selftest-merged2.log`), the file's mode never having been anything but 0755. Reproduced independently of that tree, in a throwaway clone at `aac8218` with a synthetic one-line conflict in `factory/triage.sh` and the predicate sourced straight out of the file (there the function sits at line 13254): `RESULT[triage.sh(100755$ 100755$ 100755)]` under `cat -A`. So the first thing a conflict-resolution tick meets is a red line it did not cause, worded as a claim about a mode that is correct. This is the THIRD recorded sighting of it and the first to be filed: `H-0090` left it as "a trap for whoever next merges into a conflicted tree… the gate has to be run after `git add`", and `H-0111` recorded `407 passed, 1 failed` on the same leg for the same reason; both treated it as procedure, neither as a defect, which is why a leg that is red when the tree is clean has now cost three conflict ticks. Filed as #368 -- read back `OPEN` with this title and a 4814-byte body one trailing newline from the source -- rather than repaired inside a conflict commit; the repair is one stage-0 read plus an `unmerged` verdict word. **(d)** Nothing was re-pointed, so the record both sides wrote is now internally wrong in the way (b) measures, by decision and not by oversight.
++- Why: Option 3 is not a move a unit has and not one this repository survives: force-push is denied to a tick by `.opencode/opencode.jsonc`, and `AGENTS.md` records that `allow_squash_merge` and `allow_rebase_merge` are both false here, so the only merge available is a merge commit whose history is permanent. A conflict therefore has to be resolved forward, and the whole question is what the resolution is and how it is proved. Option 1 is refused on the standing ground -- a conflict hunk is git's guess about alignment (`H-0142`'s cut, kept by `H-0145`, `H-0152`, `H-0161`) -- and the guess was measured here rather than quoted: git put this branch's whole 18-line `H-0155` block on one side of `main`'s five-entry block (`H-0154`, `H-0157`, `H-0158`, `H-0159`, `H-0161`, 422 lines) in ONE hunk at line 7281, which offers exactly two orders and calls neither of them a verdict. The order is the gate's: `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" refuses an entry whose number sits below its predecessor's, so `H-0155` fits in one place only, between `H-0154` (`main`'s heading 7281) and `H-0157` (7331). Both orders were run, not asserted: the splice below answers `155 entries across 1 log(s)` and exit 0, while the same bytes with this branch's block appended after `main`'s last heading answer `:7736: H-0155 is out of order (H-0161 came before it); the log is a history and a history that jumps around cannot be bisected` and exit 1. Option 4 is refused by tie-break 3 -- a refusal to proceed on input that is missing beats a quieter file -- applied to a merge, where the missing input is somebody else's sentence. It is also wrong on its own facts: the paragraph is where `triage.sh --help` explains the `detail` column, `main`'s sentence explains the two marks that do NOT change the class and this branch's explains the one class whose detail names the label it read, they qualify different values of the same column, and the paragraph carries both. Option 5 is refused because `H-0143` and `H-0144` measured it twice already: rewriting coordinates in place deletes lines the other side wrote, which poisons the zero-deletion census that is the only evidence a splice kept both intents, and it re-dates a measurement in place -- a coordinate is a measurement at a head. What option 5 would have cost here, measured with the throwaway instrument in `/tmp/opencode/cite-instrument.py` (precedent `H-0145`, `H-0152`, `H-0161`; #318 still owns the shipped checker): of this branch's citations, 163 rows over 101 unique probes aim at a file this merge changes and 62 of those probes now land on different text; of `main`'s, 151 rows over 95 probes with 73 moved; **none of the 135 lost its target text**, and 11 and 16 of them respectively name text that occurs more than once and so cannot be re-pointed by text at all -- exactly what `H-0145` found. Tie-breaks, in order. 1 silent: nothing here touches `go.mod`. 2 (`*bool` ambiguity) does not apply to harness prose. 3 decides option 4, above. 4 (fewest files): the splice touches the two files that collided; option 5 touches both logs and 135 probes. 5 (reversible by `git revert`) separates nothing -- every option here is one merge commit. 6 (convention) is the blob cut the last five conflicts used. What it cost, stated plainly. **(a)** This is the first collision on this hazard where a line diff cannot be the evidence, because both sides wrote into the same paragraph: the merged text keeps `main`'s words in order with only its last line extended by this branch's sentence, and keeps this branch's sentence verbatim re-wrapped across two lines, so `diff` reports one modified line where two pure additions would read better to a reviewer. The replacement evidence is the word walk quoted in the `Effect:`. **(b)** Fresh coordinates: every one of the 24 rows / 18 unique probes written on a line added since the base belongs to `main` -- this branch's added lines carry no qualified `path:line` at all, so nothing this unit wrote can be moved by this merge. Of `main`'s 18, 3 unchanged, 13 moved with their text still in the file, 1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree, and 1 (the `README.md` row naming line 588) pointed past the end of its file where it was written -- the known `README.md` family. Whole-tree, the four logs carry 425 tokens / 8 past EOF on the base and on this branch and 449 / 11 on `main`; the merged tree reads 449 / 11 with this entry not yet written and 452 / 11 with it -- the merge itself adds neither a token nor a broken pointer, the three tokens this entry mints all resolve against the tree that ships them, and `main`'s three broken ones arrived with `main`. **(c)** A leg of `factory/selftest.sh` cannot pass while a conflict is unresolved, and its message contradicts itself when it fires: `index_exec_problems` (`factory/selftest.sh:16013-16020` "the names git does not hold at 100755") reads the mode with `git ls-files -s -- factory/$f | awk '{print $1}'`, an unmerged path has three stage entries and no stage 0, so `$mode` is the three-line string `100755\n100755\n100755`, the `[ "$mode" = "100755" ]` test fails, and the leg prints `not 100755 in the index: triage.sh(100755`. Measured on the two runs of one identical tree (`/tmp/selftest-merged.log`, whose `FAIL` row runs 817-819 because the mode string breaks its own `%-40s` column and glues the explanation to the third row, summary at 861): `630 passed, 1 failed` with the conflict still in the index, `631 passed, 0 failed` after `git add` (`/tmp/selftest-merged2.log`), the file's mode never having been anything but 0755. Reproduced independently of that tree, in a throwaway clone at `aac8218` with a synthetic one-line conflict in `factory/triage.sh` and the predicate sourced straight out of the file (there the function sits at line 13254): `RESULT[triage.sh(100755$ 100755$ 100755)]` under `cat -A`. So the first thing a conflict-resolution tick meets is a red line it did not cause, worded as a claim about a mode that is correct. This is the THIRD recorded sighting of it and the first to be filed: `H-0090` left it as "a trap for whoever next merges into a conflicted tree… the gate has to be run after `git add`", and `H-0111` recorded `407 passed, 1 failed` on the same leg for the same reason; both treated it as procedure, neither as a defect, which is why a leg that is red when the tree is clean has now cost three conflict ticks. Filed as #368 -- read back `OPEN` with this title and a 4814-byte body one trailing newline from the source -- rather than repaired inside a conflict commit; the repair is one stage-0 read plus an `unmerged` verdict word. **(d)** Nothing was re-pointed, so the record both sides wrote is now internally wrong in the way (b) measures, by decision and not by oversight.
+ 
+ - Checkpoint: 0b1e5e931a7aeeedba4392a8cfdd8a04b1f8ef18
+ 
+@@ -8444,15 +8444,15 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ ## H-0169 · The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first
+ 
+-- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:198`, `factory/common.sh:990`, `factory/factory.sh:1517`, `factory/selftest.sh:4920`, `factory/selftest.sh:4989`, `factory/selftest.sh:5057`, `factory/selftest.sh:5189`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
++- Id: this entered the harness log as `H-0157` on `issue-302`, allocated by `factory/next-decision-id.sh` at `7f3edbd`, 2026-11-13T19:26:33-05:00. That number is published on `main` as *A ref with no pull request is refused by its name and by its bytes, and neither judgement is allowed to invent a class*, written on `issue-284` at `9ef0645` (2026-11-13T19:44:07-05:00, seventeen minutes and thirty-four seconds after this entry's allocator ran) and merged by #358 at `aac8218`. A merged entry's id never moves -- `allow_squash_merge` and `allow_rebase_merge` are both off, so that entry's ancestors are permanent history and moving it would be a force-push, denied here -- so this one, unmerged, is the one that can yield, and `docs/factory.md` (*When two branches take the same number, the side that has not merged yields*) keys the rule on merge status rather than on who was first. This side holds the EARLIER allocation and yields anyway, and that is the rule working: #358 merged and #356 has not. It took `H-0169`, the answer the allocator printed on the merged tree: `H-0167` is carried by `issue-344` and `H-0168` by `issue-313`, both local and remote, so 169 is the first id free on every ref this clone can see. The two decisions share nothing but the digit -- this one is *The ranking key reads the clock once per row, so a second boundary between two reads calls the later stamp the older one and dispatches the young unit first* -- and neither cites the other, so nothing but the heading had to move. Seven citations of the retired number moved with it, and the coordinates here are the merged tree's, not the pre-merge ones the checkpoint named: `docs/factory.md:198`, `factory/common.sh:990`, `factory/factory.sh:1517`, `factory/selftest.sh:5549`, `factory/selftest.sh:5618`, `factory/selftest.sh:5686`, `factory/selftest.sh:5818`. `main`'s own `H-0157` heading, and every citation of it in `H-0161`, `H-0163` and `H-0166`, is untouched, because those point at the other decision -- which is why the renumber is a search on this branch's five files and not a sweep over the tree. What the renumber cannot reach is this branch's own history: `7f3edbd`'s subject still reads `pre-H-0157` and `6ff3287` still carries `Decision: H-0157`, because rewriting a pushed branch is the denied force-push, and this pull request's body carried the old number until it was rewritten at this push. A reader who greps the history for `H-0157` therefore finds two entries, and this paragraph is the reason they are not the same one.
+ - Question: `…then starts a tick for unit B` went red on PR #356's verify job (CI run 43532152285, 14 Nov, `factory/selftest.sh: 563 passed, 1 failed`) printing `quarantine at line 14, tick at line 10` -- the fixture's clean unit B was dispatched BEFORE the quarantined unit A, so the leg's own premise could not hold. The same leg was red on CI run 43105189339 (11 Nov, `520 passed, 1 failed`, `quarantine at line 12, tick at line 8`), and #335 measured the identical inversion twice on one commit on a loaded box (`551 passed, 1 failed`, then `552 passed, 0 failed`). `H-0135` fixed the direction of this key eight days ago and planted both polarities, so why does a fixture with planted ages still land on its head, and what is the smallest change that makes the order a property of `first-seen` rather than of the wall clock?
+ - Options: plant `first-seen` in the legs that do not plant it, as #335 proposed | make the affected assertions order-independent -- require that the pass stops after the dirty unit wherever it sorted | give the ranking pass one clock reading and measure every age against it, then pin the site | escalated: #335 owns this mechanism and is open, so post the measurement there and change nothing
+ - Chose: give the ranking pass one clock reading and measure every age against it, then pin the site
+-- Why: the mechanism first, because both written accounts of it are wrong and the wrong one is load-bearing. `docs/factory.md` said the boundary fell between the two `first-seen` STAMPS -- "stamped 900, did the worktree lookup and the `gh` shims, and stamped 901 in the next second" -- and #335's body says 901's stamp "landed a whole second before 900's". Neither can invert the queue: the stamping loop at `factory/factory.sh:1112-1114` runs to completion before the ranking loop at `:1241-1247` reads a single age, so a stamp written a second later is a second YOUNGER at every read, which is the order `H-0007` wants. The boundary is between the two READS. `factory_age` called `date -u +%s` inside itself and the ranking loop called it once per row, so for two stamps inside one second the first row answered `0s` and the second `1s` whenever a boundary fell in the interval between the calls, and the sort at `:1304` then ranked the younger unit first. #335's own journal is that arithmetic verbatim: `NEXT unclaimed 901 age=1s` above `NEXT unclaimed 900 age=0s`, for a pair its body confirms was stamped 900-then-901 in one pass, both at 22:05:16Z. The interval that carries the boundary is measured in the fixture comment added with the #307 fix -- the two reads plus the shipped rank and re-serialise, 10.5ms a trial, with 2 ties in 300 trials at a 2s/1s pair and 0 in 300 at 3s/1s (`factory/selftest.sh:4635-4648`) -- which is the ~1-in-200 the dispatcher comment quotes ("0 of 40 unseeded fixture runs on this box crossed it; that CI run did"), and consistent with the four standalone `bash factory/selftest.sh` runs in this session -- one on the unrepaired tree, three after the repair -- every one of them reading 0 failed. That comment calls the same exposure a fairness problem; for two stamps in one second it is a correctness one, because a straddle is not a tie, it is a REVERSAL.
++- Why: the mechanism first, because both written accounts of it are wrong and the wrong one is load-bearing. `docs/factory.md` said the boundary fell between the two `first-seen` STAMPS -- "stamped 900, did the worktree lookup and the `gh` shims, and stamped 901 in the next second" -- and #335's body says 901's stamp "landed a whole second before 900's". Neither can invert the queue: the stamping loop at `factory/factory.sh:1112-1114` runs to completion before the ranking loop at `:1241-1247` reads a single age, so a stamp written a second later is a second YOUNGER at every read, which is the order `H-0007` wants. The boundary is between the two READS. `factory_age` called `date -u +%s` inside itself and the ranking loop called it once per row, so for two stamps inside one second the first row answered `0s` and the second `1s` whenever a boundary fell in the interval between the calls, and the sort at `:1304` then ranked the younger unit first. #335's own journal is that arithmetic verbatim: `NEXT unclaimed 901 age=1s` above `NEXT unclaimed 900 age=0s`, for a pair its body confirms was stamped 900-then-901 in one pass, both at 22:05:16Z. The interval that carries the boundary is measured in the fixture comment added with the #307 fix -- the two reads plus the shipped rank and re-serialise, 10.5ms a trial, with 2 ties in 300 trials at a 2s/1s pair and 0 in 300 at 3s/1s (`factory/selftest.sh:5264-5277`) -- which is the ~1-in-200 the dispatcher comment quotes ("0 of 40 unseeded fixture runs on this box crossed it; that CI run did"), and consistent with the four standalone `bash factory/selftest.sh` runs in this session -- one on the unrepaired tree, three after the repair -- every one of them reading 0 failed. That comment calls the same exposure a fairness problem; for two stamps in one second it is a correctness one, because a straddle is not a tie, it is a REVERSAL.
+ -
+ - The third option is the only one that removes the interval. `factory_age_at` (`factory/common.sh:968`) now takes the reading as its first argument and refuses a missing or non-numeric one -- falling back to `date` inside the primitive would put the per-row read back where the bug was -- and `factory_age` stays as the threshold form, `factory_age_at "$(date -u +%s)" "$1" "$2"` (`:984`), for the call sites that ask whether one stamp is older than a bound (`last-poke`, `stuck-since`, `conflict-at`, `last-ask-note`, `halt-notice`); a straddled reading cannot reorder anything there because nothing sorts on those answers. The ranking loop takes `rank_now=$(date -u +%s)` once, after the stamping loop, and every `age2` is measured against it -- which is what the comment above that sort has promised since `H-0007` ("rows with the same age tie on the age key and the number decides"), a sentence the per-row read made false whenever the two stamps shared a second. Taken BEFORE the stamping loop the snapshot would clamp this pass's own new stamps to 0 and throw a real age gap away, so its position is part of the repair and the second cell of the first leg pins it.
+ -
+-- Options 1, 2 and 4 each leave the interval in place. Planting ages (#335's proposal 1) cannot help a leg that does not plant: `…then starts a tick for unit B` and #335's guard control (`proc_guard_is_the_difference`, `factory/selftest.sh:5402` here and `:4061` when that issue was filed) both read the unstamped fixture, so both stay coin flips -- which is what run 43532152285 proves, three days after `H-0135` planted the polarities. Option 2 was refused on what the assertion is for: "A ticked whenever A got quarantined, wherever it sorted" is true of the broken order too, and run 43532152285 is precisely the run where that would have printed an ok over a pass that dispatched the clean unit first; the leg exists to pin "the quarantine stopped the pass before the healthy unit", and the run's own journal says why -- `…and gives the rescued unit its turn` PASSED beside it, so A did tick after line 14 and only B's position moved. Option 4 held the measurement for two `gh` reads and then went: #335 reserves a diagnosis ("the second boundary between them is a coin toss under CPU load"), not a repair, and none of the four reserved classes is anywhere in this. Nor is this branch's diff implicated: `git diff --name-only origin/main...HEAD` at the red head is `DECISIONS.md` plus seven `testing/capture` and `scripts/attack-capture-self-test.py` paths, no `factory/` file and no `.go` file -- `check-mutations` printed an empty name list and `grep -l` over `scripts/mutations/*.json` for `common.sh`, `factory.sh` and `selftest.sh` answers nothing, so the pre-existing flake had to be fixed where it lives. Tie-break 1 is silent (no `go.mod` change, stdlib only, #856); tie-break 2 does not apply -- nothing here decides a lockout, and the sentinel's direction is untouched (an unstamped unit still answers 999999999, still first, still what that comment has always promised); tie-break 3 is the refusal kept inside `factory_age_at` rather than a silent default; tie-break 4 is what chose the argument over hoisting `date` into the loop body -- three files plus the guide, against a new shared helper and the threshold call sites it would drag in. Tie-break 6 is the house pattern, read before writing: `q_halt_now=$(date -u +%s)` at `factory/selftest.sh:5837` takes one reading and computes both of a leg's offsets against it precisely so the leg cannot straddle, and `factory.sh:1257` and `:1303` re-read `now` per iteration on purpose because a pass *budget* is supposed to notice the clock moving -- this harness already separates an instant that must track the clock from one that must not, and the ranking was the site that had not been told which one it was.
++- Options 1, 2 and 4 each leave the interval in place. Planting ages (#335's proposal 1) cannot help a leg that does not plant: `…then starts a tick for unit B` and #335's guard control (`proc_guard_is_the_difference`, `factory/selftest.sh:6031` here and `:4061` when that issue was filed) both read the unstamped fixture, so both stay coin flips -- which is what run 43532152285 proves, three days after `H-0135` planted the polarities. Option 2 was refused on what the assertion is for: "A ticked whenever A got quarantined, wherever it sorted" is true of the broken order too, and run 43532152285 is precisely the run where that would have printed an ok over a pass that dispatched the clean unit first; the leg exists to pin "the quarantine stopped the pass before the healthy unit", and the run's own journal says why -- `…and gives the rescued unit its turn` PASSED beside it, so A did tick after line 14 and only B's position moved. Option 4 held the measurement for two `gh` reads and then went: #335 reserves a diagnosis ("the second boundary between them is a coin toss under CPU load"), not a repair, and none of the four reserved classes is anywhere in this. Nor is this branch's diff implicated: `git diff --name-only origin/main...HEAD` at the red head is `DECISIONS.md` plus seven `testing/capture` and `scripts/attack-capture-self-test.py` paths, no `factory/` file and no `.go` file -- `check-mutations` printed an empty name list and `grep -l` over `scripts/mutations/*.json` for `common.sh`, `factory.sh` and `selftest.sh` answers nothing, so the pre-existing flake had to be fixed where it lives. Tie-break 1 is silent (no `go.mod` change, stdlib only, #856); tie-break 2 does not apply -- nothing here decides a lockout, and the sentinel's direction is untouched (an unstamped unit still answers 999999999, still first, still what that comment has always promised); tie-break 3 is the refusal kept inside `factory_age_at` rather than a silent default; tie-break 4 is what chose the argument over hoisting `date` into the loop body -- three files plus the guide, against a new shared helper and the threshold call sites it would drag in. Tie-break 6 is the house pattern, read before writing: `q_halt_now=$(date -u +%s)` at `factory/selftest.sh:6466` takes one reading and computes both of a leg's offsets against it precisely so the leg cannot straddle, and `factory.sh:1257` and `:1303` re-read `now` per iteration on purpose because a pass *budget* is supposed to notice the clock moving -- this harness already separates an instant that must track the clock from one that must not, and the ranking was the site that had not been told which one it was.
+ -
+ - What it cost, stated plainly. **(a)** The new legs do not execute the shipped ranking loop; they execute the shipped `first-seen` arithmetic in `factory_age_at` and the shipped `sort` flags, retyped in `proc_clock_first`. `proc_mutate_sort` above them keeps those flags honest -- it refuses a `factory.sh` that does not carry `-k2,2nr -k3,3n)` exactly once, so the flags cannot drift from the dispatcher without a leg going red -- but the loop's own plumbing (row serialisation, `factory_slug`, the class rank) is not run here. The end-to-end path stays what it was: a boundary landing about once in 200 passes, now with a leg that schedules one on purpose. **(b)** The clock-stub legs are sensitive to the tick COUNT, which already produced one misleading failure and cost its own assertion: measured under a probe build that read the clock twice per row, the per-row pair came back `1s` and `3s`, and a control demanding exactly `+1` reddened for arithmetic while pointing at the one file that was correct. The control now requires only a positive separation plus the inversion -- the hazard is that two equal stamps stopped being equal, not how far apart they went -- and the monotone cell's message names both readings of a broken delta (a stale snapshot, or a reader consulting the clock itself). **(c)** The text census refuses a `factory_age` call whose first argument is the row variable, so a per-row call spelled another way (a helper `age2=$(row_age "$unit2")`, or the call moved into the row-building printf) would read as clean. The behavioural legs cover the primitive and the site's shape, not every spelling. **(d)** No leg proves the live queue is now stable -- the live supervisor stamps and reads whatever clock the host has, and `next-decision-id.sh`'s own 300s REFRESH bound is measured against the same seconds. What is pinned is that the order of two rows read in one ranking pass is decided by their stamps and nothing else.
+ - Checkpoint: 7f3edbdf67569457ebf3f72947d9490400c0bdcc
+@@ -8494,7 +8494,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   sentence changes. Option three was refused on its own measurement: this tree's `.gitignore` is 8 lines
+   and lists `.cortexkit/`, `plock`, `*.test.txt` and four capture artefacts, none of them a vendored tree,
+   so honouring it stops the reviewer's *untracked* scratch tree no better than today while making the
+-  verdict read a file the walk was written not to read -- and `gate_reads_no_refs` (`factory/selftest.sh:13202` "0 when that gate asks git for nothing but object lookups") exists precisely so the walk
++  verdict read a file the walk was written not to read -- and `gate_reads_no_refs` (`factory/selftest.sh:13831` "0 when that gate asks git for nothing but object lookups") exists precisely so the walk
+   stays dumb. Widening `ANCHOR_AFTER` to what `NEAR_QUOTE` matches was measured and refused too: it
+   reclassifies 3 pointers in other units' entries (0.6% of a debt of 535) and buys a rule that accepts a
+   quotation belonging to the neighbouring sentence, which is the failure mode the 3-character budget was
+@@ -8566,7 +8566,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   sentences that are true on their own terms, so the limit stays and a must-pass leg now pins it --
+   `orphan-continuation-still-a-limit` fails the self-test if a future widening swallows it. Option two is
+   the best available test and this rule may not use it: `gate_reads_no_refs`
+-  (`factory/selftest.sh:13202` "0 when that gate asks git for nothing but object lookups") refuses a gate
++  (`factory/selftest.sh:13831` "0 when that gate asks git for nothing but object lookups") refuses a gate
+   that reads refs so CI, the review loop and the merge commit return one verdict, and a name-that-was-tracked
+   check would make the verdict depend on the ref store. The weaker test is the price of that, and it is paid
+   in the open rather than in a comment that overstates the code -- which is the defect the reviewer filed.
+@@ -8760,7 +8760,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   shadow the other's -- and the pass total, not the census, is the verdict:
+   `bash factory/selftest.sh` 649 passed, 0 failed. `main`'s disclosed duplicate definitions
+   `branch_err_lacks()` and `emit()` are still exactly two each on the base, here, on `main` and
+-  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3479` "if ! grep -q '[^[:space:]]'" in a
++  merged: no third shadow. This branch's streamed blank test sits at `factory/common.sh:3570` "if ! grep -q '[^[:space:]]'" in a
+   file whose ONLY `main` hunk enters 22 lines at `:975` (file 3152 -> 3174).
+   What is new since this branch was cut, and it changes the merge message rather than the splice:
+   `H-0166` shipped `scripts/check-commit-verbs.sh`, and `make verify` now runs it over every message
+@@ -8784,10 +8784,10 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `H-0143`/`H-0144` settled and `H-0161` and `H-0167` repeated -- an in-place rewrite deletes lines
+   the other side wrote and so poisons the zero-deletion census that is the only evidence a splice
+   kept both intents, and a coordinate is a measurement at a head: `H-0167`'s
+-  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3479` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
++  `54a7cf7:factory/common.sh:2987` is the streamed test at merged `factory/common.sh:3570` "if ! grep -q '[^[:space:]]'"; the `TICK-UNDELIVERED` marker
+   call `H-0167` followed from `:876` to `:919` is at merged `factory/factory.sh:1189` "factory_stop_marker TICK-UNDELIVERED", because
+   `main` moved `factory_tick` again; `H-0167`'s `54a7cf7:factory/selftest.sh:12887`, this branch's dense-log
+-  leg, is at merged `factory/selftest.sh:14957` "a dense log is read, not mulled over". `main`'s 15 fresh probes: 13 land, 2 name no file
++  leg, is at merged `factory/selftest.sh:15586` "a dense log is read, not mulled over". `main`'s 15 fresh probes: 13 land, 2 name no file
+   (`8437eea:factory.sh:1257`, `8437eea:gitlayout.md:7290`), inherited whole and belonging to their own entries.
+ - Checkpoint: b02a4d93883d4a88d862e50407376932637047a1
+ - Effect: `factory/DECISIONS.md` alone for the splice -- `main`'s five entries, a separator at
+@@ -8846,7 +8846,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Refers: H-0155, H-0174, #313, #311, #360
+ 
+-- Why: The reviewer's severity is a statement about the merge gate, not about whether the gap is real, and the gap is: the `delivered` paragraph directly above says "one comment on the issue puts it back in the queue for a tick" while the `parked` paragraph describes a read and four refusals and never says what ends one. A person who finds a `PARKED` row in the supervisor log has to infer the write, and the thing they must not have to infer is the one line that makes the class escapable -- the same reason `delivered`'s override is spelled where it is. So option 1 is refused: `docs/factory.md` is the only artefact a human reads when the queue surprises them, the fix is 13 lines of prose in the paragraph the finding names, and a ticket is not the place to decide which of the asks on it to skip. Option 4 is refused by the shipped leg, not by taste: `esc_one_home` (`factory/selftest.sh:8571` "the name is spelled once, and that once is common.sh") greps the literal name out of eight files -- `factory/common.sh`, `factory/escalation-label.sh`, `factory/factory.sh`, `factory/triage.sh`, `factory/selftest.sh`, `AGENTS.md`, `docs/factory.md`, `.opencode/skills/factory/SKILL.md` -- and fails if any file but `common.sh` contains it, because a spelling elsewhere is a place to go stale when #311 moves the name. `docs/factory.md` is in that list, so the new paragraph says `<the name the row printed>` and points at `factory/escalation-label.sh` instead of copying what it prints. #360 is the same census's known blind spot (a ninth file could spell it and nothing sees), which is a further reason not to add a spelling here. Option 3 is refused by tie-break 2 -- ambiguity resolves toward the escalation staying visible, and a window on `parked` silences the only machine-visible sign that a reserved decision has sat unanswered for a week; it is also a behaviour change brought by a doc finding, in a unit whose blocking item was a merge. Option 2 is refused because the table row is already the longest row and its job is the class and its precedence, not the procedure; the reviewer's own comparison is to the `delivered` paragraph, and a fix goes where the model it is being held to lives. Tie-break 4 (fewest files): one file, one paragraph, no leg and no classifier line touched. 5 (reversibility): one `git revert`. 6 (convention): the paragraph the finding quotes. What it cost: `delivered` gets its quiet for free from a window and `parked` gets it only from a person, and the paragraph now says that out loud, which is a promise the harness does not enforce -- there is no leg that fails if `PARKED` never stops printing, because the point of the class is that it must not stop. If the noise ever matters, the answer is the release, not a window, and the paragraph says so.
++- Why: The reviewer's severity is a statement about the merge gate, not about whether the gap is real, and the gap is: the `delivered` paragraph directly above says "one comment on the issue puts it back in the queue for a tick" while the `parked` paragraph describes a read and four refusals and never says what ends one. A person who finds a `PARKED` row in the supervisor log has to infer the write, and the thing they must not have to infer is the one line that makes the class escapable -- the same reason `delivered`'s override is spelled where it is. So option 1 is refused: `docs/factory.md` is the only artefact a human reads when the queue surprises them, the fix is 13 lines of prose in the paragraph the finding names, and a ticket is not the place to decide which of the asks on it to skip. Option 4 is refused by the shipped leg, not by taste: `esc_one_home` (`factory/selftest.sh:9200` "the name is spelled once, and that once is common.sh") greps the literal name out of eight files -- `factory/common.sh`, `factory/escalation-label.sh`, `factory/factory.sh`, `factory/triage.sh`, `factory/selftest.sh`, `AGENTS.md`, `docs/factory.md`, `.opencode/skills/factory/SKILL.md` -- and fails if any file but `common.sh` contains it, because a spelling elsewhere is a place to go stale when #311 moves the name. `docs/factory.md` is in that list, so the new paragraph says `<the name the row printed>` and points at `factory/escalation-label.sh` instead of copying what it prints. #360 is the same census's known blind spot (a ninth file could spell it and nothing sees), which is a further reason not to add a spelling here. Option 3 is refused by tie-break 2 -- ambiguity resolves toward the escalation staying visible, and a window on `parked` silences the only machine-visible sign that a reserved decision has sat unanswered for a week; it is also a behaviour change brought by a doc finding, in a unit whose blocking item was a merge. Option 2 is refused because the table row is already the longest row and its job is the class and its precedence, not the procedure; the reviewer's own comparison is to the `delivered` paragraph, and a fix goes where the model it is being held to lives. Tie-break 4 (fewest files): one file, one paragraph, no leg and no classifier line touched. 5 (reversibility): one `git revert`. 6 (convention): the paragraph the finding quotes. What it cost: `delivered` gets its quiet for free from a window and `parked` gets it only from a person, and the paragraph now says that out loud, which is a promise the harness does not enforce -- there is no leg that fails if `PARKED` never stops printing, because the point of the class is that it must not stop. If the noise ever matters, the answer is the release, not a window, and the paragraph says so.
+ 
+ - Checkpoint: 1b5fb94
+ 
+@@ -9007,11 +9007,11 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Refers: H-0142, H-0143, H-0144, H-0145, H-0152, H-0159, H-0161, H-0162, H-0168, H-0170, H-0174
+ 
+-- Why: The hunk's order is not a verdict, and the gate that says so is `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" -- both orders were run rather than asserted: the same 8532 bytes with this branch's two entries placed above `main`'s three answer 3 refusals, H-0170 is out of order (H-0175 came before it), and exit 1, while the order this commit ships answers exit 0. Fifth collision on this hazard, fifth time the placement is read off the gate instead of off the diff. The rule the other four options each break, stated because `H-0168` and `H-0174` left it implicit and every later collision inherits whatever this one says: a coordinate whose anchor text travels with it is a POINTER, and the merge that moves the ground under it owns the repair; a coordinate that is the subject of a measurement sentence is part of the CLAIM, and no merge may re-aim it. The test is per citation and asks no judgement -- change the number only, and if the sentence is true of the file today it was a pointer, while if the sentence changes what it asserts it was a claim. Six of the ten are pointers and each carried the anchor that proves it, because the gate itself named the new line for every one; that is precisely the capability `H-0168` did not have when it refused option 5, whose refusal is measured over 135 unanchored probes, 27 of them naming text that occurs more than once and so not re-pointable by text at all. Option 5 refused a guess; this commit makes none. Option 4 was the tempting one -- the pinned spelling is exempt and states which tree to open -- and it is refused for a pointer whose whole job is to be opened today: `factory/selftest.sh:13202` "0 when that gate asks git for nothing but object lookups" is the leg that keeps this rule reading the working tree and no revision, so exempting every drifted pointer would trade six refusals for six promises a reader cannot open and leave a log describing a tree nobody has. One of the ten is a claim, and it is the case the rule exists for: `H-0168` reads "1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree", where the assertion IS that line 1027 was blank -- re-aiming it at a line that has words would make the sentence false, so the repair is to name the tree the measurement was taken in. Verified rather than assumed: at aac8218 that line is blank, at the base 8437eea it is a fence, and in the merged tree it is prose. Option 3 is refused by the entry that invented the arm it reaches for: H-0170's whole subject is a tree that both invented a defect and ordered the one edit that disarms the ratchet, and the count here went UP by four citations this branch wrote, so the owed verb is to anchor them -- 539 is back to the recorded number with the constant untouched. Option 6 is refused by tie-break 3, refuse rather than proceed when the missing input is somebody else's record: folding two published entries into one narrative deletes both, and neither side's `Checkpoint:` would name a commit the merged tree still holds. Tie-breaks, in order: 1 silent, no `go.mod` line, stdlib only (#856); 2 does not apply, nothing here decides a lockout; 3 decides options 3 and 6, above; 4 (fewest files) is this choice -- one file, the one that collided, ten coordinates inside lines that already existed, file length unchanged; 5 (reversible by `git revert`) separates nothing, every option here is one merge commit; 6 (convention) is the blob cut the last four conflicts used, and `main`'s own precedent, because `scripts/check-decisions.py:576` "The merge also moved four anchored pointers in this branch's own" is #367 recording that it performed this very repair on `H-0162` at a merge -- which is the rule this entry promotes out of a one-off. What it cost, stated plainly. **(a)** Six edits to lines this unit did not write, and the same coordinate now has two correct answers in two trees: 11823 is right on `main` at 9f7a8d8 and 12100 is right here, which is not drift but the price of a rule that reads the tree and no refs, and a future merge from a `main` that moved those lines again will re-pay it. **(b)** The stamp is a permanent fork in the record: that one coordinate is now unverifiable without git, while the six re-pointed ones are unverifiable against any other tree. **(c)** The four that this branch wrote sat in the debt for the whole review and told nobody anything; they surfaced only because the ratchet refuses a RISE. An anchor is what makes a move visible, and an unanchored pointer that drifts stays silently wrong forever -- 539 of them still do. **(d)** Nothing here touches the hazard underneath: an open branch whose base keeps moving pays one collision per merge, this is the fifth on one pull request, and the only real cures (merge fast, or rebase) are both outside a unit.
++- Why: The hunk's order is not a verdict, and the gate that says so is `scripts/check-decisions.py:195` "%s: %s is out of order (%s came before it); the log is a history" -- both orders were run rather than asserted: the same 8532 bytes with this branch's two entries placed above `main`'s three answer 3 refusals, H-0170 is out of order (H-0175 came before it), and exit 1, while the order this commit ships answers exit 0. Fifth collision on this hazard, fifth time the placement is read off the gate instead of off the diff. The rule the other four options each break, stated because `H-0168` and `H-0174` left it implicit and every later collision inherits whatever this one says: a coordinate whose anchor text travels with it is a POINTER, and the merge that moves the ground under it owns the repair; a coordinate that is the subject of a measurement sentence is part of the CLAIM, and no merge may re-aim it. The test is per citation and asks no judgement -- change the number only, and if the sentence is true of the file today it was a pointer, while if the sentence changes what it asserts it was a claim. Six of the ten are pointers and each carried the anchor that proves it, because the gate itself named the new line for every one; that is precisely the capability `H-0168` did not have when it refused option 5, whose refusal is measured over 135 unanchored probes, 27 of them naming text that occurs more than once and so not re-pointable by text at all. Option 5 refused a guess; this commit makes none. Option 4 was the tempting one -- the pinned spelling is exempt and states which tree to open -- and it is refused for a pointer whose whole job is to be opened today: `factory/selftest.sh:13831` "0 when that gate asks git for nothing but object lookups" is the leg that keeps this rule reading the working tree and no revision, so exempting every drifted pointer would trade six refusals for six promises a reader cannot open and leave a log describing a tree nobody has. One of the ten is a claim, and it is the case the rule exists for: `H-0168` reads "1 (`aac8218:docs/factory.md:1027`) moved off a line that was ALREADY blank in `main`'s own tree", where the assertion IS that line 1027 was blank -- re-aiming it at a line that has words would make the sentence false, so the repair is to name the tree the measurement was taken in. Verified rather than assumed: at aac8218 that line is blank, at the base 8437eea it is a fence, and in the merged tree it is prose. Option 3 is refused by the entry that invented the arm it reaches for: H-0170's whole subject is a tree that both invented a defect and ordered the one edit that disarms the ratchet, and the count here went UP by four citations this branch wrote, so the owed verb is to anchor them -- 539 is back to the recorded number with the constant untouched. Option 6 is refused by tie-break 3, refuse rather than proceed when the missing input is somebody else's record: folding two published entries into one narrative deletes both, and neither side's `Checkpoint:` would name a commit the merged tree still holds. Tie-breaks, in order: 1 silent, no `go.mod` line, stdlib only (#856); 2 does not apply, nothing here decides a lockout; 3 decides options 3 and 6, above; 4 (fewest files) is this choice -- one file, the one that collided, ten coordinates inside lines that already existed, file length unchanged; 5 (reversible by `git revert`) separates nothing, every option here is one merge commit; 6 (convention) is the blob cut the last four conflicts used, and `main`'s own precedent, because `scripts/check-decisions.py:576` "The merge also moved four anchored pointers in this branch's own" is #367 recording that it performed this very repair on `H-0162` at a merge -- which is the rule this entry promotes out of a one-off. What it cost, stated plainly. **(a)** Six edits to lines this unit did not write, and the same coordinate now has two correct answers in two trees: 11823 is right on `main` at 9f7a8d8 and 12100 is right here, which is not drift but the price of a rule that reads the tree and no refs, and a future merge from a `main` that moved those lines again will re-pay it. **(b)** The stamp is a permanent fork in the record: that one coordinate is now unverifiable without git, while the six re-pointed ones are unverifiable against any other tree. **(c)** The four that this branch wrote sat in the debt for the whole review and told nobody anything; they surfaced only because the ratchet refuses a RISE. An anchor is what makes a move visible, and an unanchored pointer that drifts stays silently wrong forever -- 539 of them still do. **(d)** Nothing here touches the hazard underneath: an open branch whose base keeps moving pays one collision per merge, this is the fifth on one pull request, and the only real cures (merge fast, or rebase) are both outside a unit.
+ 
+ - Checkpoint: ec366a074b6ca48de414a16c63f7bbdd7413f9b7
+ 
+-- Effect: `factory/DECISIONS.md` alone; nothing else in this merge needed a hand. Splice geometry, run before any edit, from the two parent blobs and never the conflicted file (`git show origin/main:factory/DECISIONS.md` = 8460 lines, `git show HEAD:factory/DECISIONS.md` = 8185): merged 8532 = git's own auto-merged prefix of 8288 lines, which conflicted nowhere, then `main`'s 8252..8460 (H-0170, H-0171, H-0172, 209 lines), then this branch's 8151..8185 (H-0174, H-0175, 35 lines). Both blocks proved byte-identical to their parent afterwards -- `diff` of `main`'s range against merged 8289..8497 is 2 changed lines, the two factory/selftest.sh:11823 to 12100 coordinates at merged 8325 and 8397, and `diff` of this branch's range against merged 8498..8532 is 1 changed line, the esc_one_home anchor at merged 8528 -- so the two repairs are the whole difference. Neither side lost a line: by line multiset every line of `main`'s blob is in the merged log (0 absent), 35 lines of this branch's blob are absent and every one of them is a line `main` itself rewrote in #367's bare-name repair -- SKILL.md:93 became .opencode/skills/factory/SKILL.md:93, README.md:588 became ./README.md:588 -- each paired to `main`'s replacement at difflib ratio 0.885 or better, and none of them base-and-HEAD-and-dropped-by-the-merge; 0 lines in the merged log are in neither parent; the H sequence ascends 166, 168, 169, 170, 171, 172, 174, 175 and the three conflict markers count 0. Then the ten coordinate edits, each asserted to hit its own line exactly once, digits and an anchor only, no re-wrap, file length 8532 to 8532: 7798, 7800, 7847, 7852 in `H-0162`, 8267 three times in `H-0168`, 8325 and 8397 in `H-0170` and `H-0171`, 8528 in `H-0175`. Gate on those bytes with this entry not yet written: `python3 scripts/check-decisions.py` answers 229 entries across 2 log(s) and 569 path:line citations read, 539 owing an anchor and 0 pointing somewhere a reader cannot open, exit 0 -- before the repairs the same command answered exit 1 with 6 anchored citations pointing at text that is not there and a count of 543, and on that run the ratchet is deliberately not judged, which is why POINTER_DEBT was never edited. The review measured 568 citations read where this tree reads 569, and the one row is the docs/factory.md:1027 coordinate: its recipe writes it out of the citation grammar, this entry stamps it instead, so it stays read and stays exempt. Leg census over `factory/selftest.sh`, same instrument as `H-0168`'s: 451 on the base, 478 on this branch, 451 on `main`, 478 merged = 451 + 27 + 0, so no leg was lost and #367 brought none. This entry mints five anchored citations and two revision-qualified ones and moves the debt by nothing. `index_exec_problems` (`factory/selftest.sh:15384-15391` "the names git does not hold at 100755") is #368 and still reddens the exec-bit leg while any path is unmerged, so `git add` runs before the suite and not after: `make verify`, which runs `bash factory/selftest.sh` and `python3 scripts/check-decisions.py` inside it, was run on the resolved tree with this entry in it and before this commit, and the tally and the last line it printed are quoted in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy). Refs #313 for the ticket this branch was cut to deliver; the merge is the work, and merging stays the supervisor's action.
++- Effect: `factory/DECISIONS.md` alone; nothing else in this merge needed a hand. Splice geometry, run before any edit, from the two parent blobs and never the conflicted file (`git show origin/main:factory/DECISIONS.md` = 8460 lines, `git show HEAD:factory/DECISIONS.md` = 8185): merged 8532 = git's own auto-merged prefix of 8288 lines, which conflicted nowhere, then `main`'s 8252..8460 (H-0170, H-0171, H-0172, 209 lines), then this branch's 8151..8185 (H-0174, H-0175, 35 lines). Both blocks proved byte-identical to their parent afterwards -- `diff` of `main`'s range against merged 8289..8497 is 2 changed lines, the two factory/selftest.sh:11823 to 12100 coordinates at merged 8325 and 8397, and `diff` of this branch's range against merged 8498..8532 is 1 changed line, the esc_one_home anchor at merged 8528 -- so the two repairs are the whole difference. Neither side lost a line: by line multiset every line of `main`'s blob is in the merged log (0 absent), 35 lines of this branch's blob are absent and every one of them is a line `main` itself rewrote in #367's bare-name repair -- SKILL.md:93 became .opencode/skills/factory/SKILL.md:93, README.md:588 became ./README.md:588 -- each paired to `main`'s replacement at difflib ratio 0.885 or better, and none of them base-and-HEAD-and-dropped-by-the-merge; 0 lines in the merged log are in neither parent; the H sequence ascends 166, 168, 169, 170, 171, 172, 174, 175 and the three conflict markers count 0. Then the ten coordinate edits, each asserted to hit its own line exactly once, digits and an anchor only, no re-wrap, file length 8532 to 8532: 7798, 7800, 7847, 7852 in `H-0162`, 8267 three times in `H-0168`, 8325 and 8397 in `H-0170` and `H-0171`, 8528 in `H-0175`. Gate on those bytes with this entry not yet written: `python3 scripts/check-decisions.py` answers 229 entries across 2 log(s) and 569 path:line citations read, 539 owing an anchor and 0 pointing somewhere a reader cannot open, exit 0 -- before the repairs the same command answered exit 1 with 6 anchored citations pointing at text that is not there and a count of 543, and on that run the ratchet is deliberately not judged, which is why POINTER_DEBT was never edited. The review measured 568 citations read where this tree reads 569, and the one row is the docs/factory.md:1027 coordinate: its recipe writes it out of the citation grammar, this entry stamps it instead, so it stays read and stays exempt. Leg census over `factory/selftest.sh`, same instrument as `H-0168`'s: 451 on the base, 478 on this branch, 451 on `main`, 478 merged = 451 + 27 + 0, so no leg was lost and #367 brought none. This entry mints five anchored citations and two revision-qualified ones and moves the debt by nothing. `index_exec_problems` (`factory/selftest.sh:16013-16020` "the names git does not hold at 100755") is #368 and still reddens the exec-bit leg while any path is unmerged, so `git add` runs before the suite and not after: `make verify`, which runs `bash factory/selftest.sh` and `python3 scripts/check-decisions.py` inside it, was run on the resolved tree with this entry in it and before this commit, and the tally and the last line it printed are quoted in the pull-request body (#1180: an `Effect:` written before the gate runs is a prophecy). Refs #313 for the ticket this branch was cut to deliver; the merge is the work, and merging stays the supervisor's action.
+ ## H-0178 · The coverage arm asked whether the fetch refspec contained a star, so a destination-side wildcard read clean beside a taken id -- and the fetch that verdict tells a session to run cannot widen the clone
+ 
+ - Question: #309, reproduced against the shipped script at the checkpoint. A clone whose only
+@@ -9128,7 +9128,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   (`plock-awaiting-a-human`, invented for the probe) is **674 passed, 0 failed**, rc 0, 37s, so
+   `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}" really is the one line `common.sh` claims it is; `blocked` is **673 passed, 1
+   failed**, rc 1, 36s, sole failure `esc_one_home`, because that leg greps the name as a bare substring
+-  across eight live files and finds three spellings outside the home — `factory/selftest.sh:16671` "the pass blocked instead of refusing",
++  across eight live files and finds three spellings outside the home — `factory/selftest.sh:17300` "the pass blocked instead of refusing",
+   `.opencode/skills/factory/SKILL.md:280` "has not yet said what the name" and
+   `.opencode/skills/factory/SKILL.md:296` "exited 0 and read back". The first is not a
+   label at all: it is the English word in an unrelated leg's message ("the pass blocked instead of
+@@ -9136,7 +9136,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   to do with labels, and `blocked` — the option `H-0139` weighed on its description alone — is the
+   expensive one for a reason no entry had. Tie-break 6 reads the same way: every name this harness has
+   ever used for the marker is distinctive (`needs-human`, the fixture's `plock-awaiting-a-person` at
+-  `factory/selftest.sh:7967` "FACTORY_ESCALATION_LABEL=plock-awaiting-a-person").
++  `factory/selftest.sh:8596` "FACTORY_ESCALATION_LABEL=plock-awaiting-a-person").
+ 
+   What settles it is #311's own last paragraph, unchanged since 12 Nov: either repair is a person's
+   call. Creating the label stays the most tempting option to argue into scope — additive, not a
+@@ -9207,18 +9207,18 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `main`'s published entries and the sentence around each was a pointer at text, so a digit was the whole
+   repair. Here the four are the coordinates carrying the only measurement this pull request sells:
+   `H-0179` prices the escalation name by reading three spellings off the tree, and the leg it prices is
+-  `factory/selftest.sh:8571` "the name is spelled once, and that once is common.sh" -- `esc_one_home`. A
++  `factory/selftest.sh:9200` "the name is spelled once, and that once is common.sh" -- `esc_one_home`. A
+   re-pointed citation is openable; it is not true. So the merge re-ran the pricing on the merged tree,
+   and the first re-run was a null measurement of a kind no entry here had filed: `bash factory/selftest.sh`
+   with `FACTORY_ESCALATION_LABEL=blocked` in the environment printed `679 passed, 0 failed`, rc 0 -- the
+-  shipped name's tally exactly -- because `factory/selftest.sh:6913` "FACTORY_ESCALATION_LABEL=''" -- the
++  shipped name's tally exactly -- because `factory/selftest.sh:7542` "FACTORY_ESCALATION_LABEL=''" -- the
+   `claim_reset` reset, whose fixture legs run long before this one -- blanks the inherited value in the
+   suite's own shell, and `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}"
+   then answers with its own default.
+   An env-var counterfactual aimed at that leg measures the shipped name and reports it green. The verb
+   that reaches the leg writes the one home, and v1 of that write was the second trap: replacing
+   `factory/common.sh:242` "FACTORY_ESCALATION_LABEL=${FACTORY_ESCALATION_LABEL:-needs-human}" with a bare
+-  assignment costs the line its `${VAR:-default}` shape, which `factory/selftest.sh:8634` "-F':-|}' '/^FACTORY_ESCALATION_LABEL=/{print $2}"
++  assignment costs the line its `${VAR:-default}` shape, which `factory/selftest.sh:9263` "-F':-|}' '/^FACTORY_ESCALATION_LABEL=/{print $2}"
+   reads the default out of -- so v1 reported five failures for `blocked` and four for a name nothing
+   spells in prose, and was measuring its own edit. v2 changes the name inside the default and nothing
+   else, at a probe merge of `c5217e8` and `cead89c` carrying this same splice, in throwaway clones, never
+@@ -9234,7 +9234,7 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   `H-0179` counted at the base. The merge moved those lines and added none.
+ 
+   The one line both sides wrote with different contents is `H-0177`'s `Effect:`, which reads
+-  `0592233:factory/selftest.sh:13786-13793` on this branch and `factory/selftest.sh:15384-15391` "the names git does not hold at 100755" on `main` -- neither written by this branch's commit; `main` repaired it in #376. Decided by reading the tree, not by side: every one of the five auto-merged paths is
++  `0592233:factory/selftest.sh:13786-13793` on this branch and `factory/selftest.sh:16013-16020` "the names git does not hold at 100755" on `main` -- neither written by this branch's commit; `main` repaired it in #376. Decided by reading the tree, not by side: every one of the five auto-merged paths is
+   byte-identical to `origin/main` (`git diff --quiet origin/main -- <path>`, five times rc 0) and this
+   log is the only path where the merged tree differs from `main` at all, by the 91 lines of `H-0179`, so
+   the merged `factory/selftest.sh` IS `main`'s and `main`'s number is the one a reader can open today.
+@@ -9299,8 +9299,8 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+ 
+ - Question: PR #385 is `OPEN` and `BLOCKED` because CI runs `make verify` on the merge surface against
+   `origin/main`, not on the branch alone. On that surface the log's own gate says two anchors moved:
+-  H-0179 reads `factory/selftest.sh:16671` "the pass blocked instead of refusing", and H-0180 reads
+-  `factory/selftest.sh:15384-15391` "the names git does not hold at 100755". Both old coordinates were
++  H-0179 reads `factory/selftest.sh:17300` "the pass blocked instead of refusing", and H-0180 reads
++  `factory/selftest.sh:16013-16020` "the names git does not hold at 100755". Both old coordinates were
+   true when written, this branch's product diff does not touch this log, and the drift arrived from the
+   trunk. What does this branch owe?
+ - Options: repair only the digits inside the two published entries and file this erratum in the same
+@@ -9419,10 +9419,16 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   with `needs merge` and leaves `MERGE_HEAD` standing, which is the outage; the same tree through the new
+   arm comes back rc 1 with the tree clean, `MERGE_HEAD` gone, and a directory in `$FACTORY_AT_RISK`.
+   Detection cannot use the markers: that tree holds a written resolution and no markers at all, so
+-  `grep -c '^<<<<<<<'` answers 0 while `git ls-files -u | wc -l` answers 3, which is why the read is
+-  `$(git rev-parse --git-dir)/MERGE_HEAD` and never `--absolute-git-dir` -- in a linked worktree `.git`
+-  is a 66-byte FILE naming the real admin directory, and the absolute form looks for `MERGE_HEAD` beside
+-  it and finds nothing. The mirror is the index, not the working tree, and that split had to be measured
++  `grep -c '^<<<<<<<'` answers 0 while `git ls-files -u | wc -l` answers 3. The read that decides is
++  `$(git rev-parse --absolute-git-dir)/MERGE_HEAD`, and this entry used to have it the other way round:
++  it named `--git-dir` and said the absolute form "looks for `MERGE_HEAD` beside it and finds nothing".
++  Both halves are false, and H-0185 re-ran them in a linked worktree mid-merge: `--git-dir` and
++  `--absolute-git-dir` print the SAME directory (`<repo>/.git/worktrees/issue-328`, from the top of the
++  tree and from a subdirectory alike) and `MERGE_HEAD` is in it under both; the reads that find nothing
++  are `$tree/.git/MERGE_HEAD` and `<repo>/.git/MERGE_HEAD`, because `.git` in a linked worktree is a
++  66-byte FILE naming the real admin directory. `--absolute-git-dir` is what `factory_tree_unmerged`
++  calls, so a reader following this entry must not "correct" it into the relative form, which stops
++  resolving the moment the caller is not standing in the tree. The mirror is the index, not the working tree, and that split had to be measured
+   twice: `git diff --diff-filter=U` renders a conflicted path as the 32-byte notice `* Unmerged path`
+   and nothing else (31 bytes in the index-vs-worktree form), and `git apply` skips a notice line, so the
+   output is non-empty AND restores nothing -- which is the exact shape of the ticket's own detection
+@@ -9449,10 +9455,22 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   distinction between a state reproducible from four commands and a state that is not.
+ - Checkpoint: cca9526a1138fe6442facbbee0790433e48dde1e
+ - Effect: `factory_tree_quarantine` now decides before it reaches for `stash`, and its journal line
+-  carries the rescue: `kind=merge merge=<sha> stash=none mirror=<path>`, with `mirror=` last because the
+-  caller reads it with `${line##*mirror=}` and any field after the path is captured with it. Nine legs in
+-  this suite's `mm_leg` section, and the whole file reads 690 passed, 0 failed on a 681-leg base --
+-  re-measure with `bash factory/selftest.sh | grep midmerge` rather than trusting this sentence.
++  carries the rescue: `kind=merge merge=<sha> stash=<sha|none> mirror=<path>` -- the middle field is a
++  stash's OWN sha whenever the arm took the tree's untracked files with `stash push -u`, and `none` only
++  when there was nothing to take. This entry wrote `stash=none` as though it were a constant, which hides
++  the field a reader needs most: an aborted merge whose untracked work went into `refs/stash` comes back
++  only through `git stash pop`, and that sha is the whole instruction. Erratum to the erratum, and it was
++  measured against H-0183's own tree after the review pointed at it: the arm's `stash=` was never wrong,
++  only this sentence was -- one leg of H-0185 drove a mid-merge tree with an untracked file through the
++  shipped arm and read `stash=` holding the new stash's short sha. In this suite's `mm_leg` section they
++  are 9 legs via `bash factory/selftest.sh | grep -cE 'fixture: \.git is a file|the detector names a mid-merge tree|git stash still refuses this tree|quarantine clears the merge|the mirror holds all three stages|mirror restores the tree exactly|a cherry-pick still halts|a delete/update conflict is mirrored whole|retire the arm and it halts again'`
++  rather than the selector this entry shipped with, `bash factory/selftest.sh | grep midmerge`: that token
++  occurs in no leg label -- once in this file, at `mm=$work/midmerge`, a variable assignment -- so it
++  answered NOTHING and every count beside it looked refuted by a selector that could not select. A leg
++  named `the quoted selectors still select` now refuses that shape: each branch must name exactly one leg
++  label this file carries, two entries must not claim one leg, and the count printed must be the number of
++  branches written. At this entry's own head the file read 690 passed, 0 failed on a 681-leg base, which is
++  the only place that sentence is about this entry; the live tally belongs to H-0185.
+   Erratum, and it is this branch's own damage: the two inserts moved 35 coordinates in this log, 19 of
+   them anchored rows the gate named by refusing, 16 of them unanchored rows the gate cannot see and did
+   not report. All 35 were re-pointed by content, not arithmetic -- the HEAD text of each old coordinate
+@@ -9545,9 +9563,12 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   that the MANIFEST it opened names that directory, and ends the MANIFEST with two numbered recipes --
+   recipe 1 the tracked work, recipe 2 the conflict on top of it -- where the second is the one that
+   survives a deleted conflicted path. `factory_tree_quarantine` is its only caller: the name appears in
+-  the definition, at that one call site, and in this suite, in both trees. Seven `mm_leg`s added, the
+-  file reading 697 passed, 0 failed on a 690-leg base -- re-measure with
+-  `bash factory/selftest.sh | grep midmerge` rather than trusting this sentence. Erratum, and it is this
++  the definition, at that one call site, and in this suite, in both trees. 7 legs via `bash factory/selftest.sh | grep -cE 'a quoted path stays one path|the mirror names itself|recipe 2 runs and returns it|recipe 1 runs on those paths|a second run cannot reuse the name|retire the test, the name refuses|retire both, it reports a lie'`
++  -- the seven `mm_leg`s this entry added, counted by a selector written for them rather than by the one
++  this entry shipped, `bash factory/selftest.sh | grep midmerge`, which it inherited from H-0183 and which
++  is in no leg label: the instruction not to trust the sentence therefore stands, and only the selector is
++  new. At this entry's own head the file read 697 passed, 0 failed on a 690-leg base; the live tally is
++  H-0185's. Erratum, and it is this
+   entry's own tooling: the change moves 35 coordinates in this log, 33 in `factory/selftest.sh` by +526
+   and 2 in `factory/common.sh` by +93, and the first version of the repair replaced the whole backticked
+   span instead of the digits in it, so every one of the 35 lost its file name -- a pointer reduced to a
+@@ -9570,8 +9591,109 @@ means `H-0013` here. Nothing was renumbered out of existence; the numbers moved
+   position now reads four where it read three; a MANIFEST written before this change has no `mirror:`
+   line, so an audit that demands one will refuse older mirrors -- the right verdict, but a change in what
+   an old mirror can prove; `absent.list` exists only when something was deleted, so a hand-written recipe
+-  that reads it unguarded fails on a conflict where nothing was; the stage-list walk needs bash's
++  that reads it unguarded fails on a conflict where nothing was -- a cost H-0185 retired by writing both
++  lists on every mirror, because the MANIFEST's two recipes ARE the hand-written recipe, and the shape #328
++  was filed in is the one where nothing is staged; the stage-list walk needs bash's
+   `local -A`, and the only thing that has ever sourced this file outside the suite is the quarantine arm
+   running under the same bash; and a mirror taken with the OLD code still holds quoted names, so the two
+   generations of MANIFEST are not interchangeable -- a rescue run against a pre-H-0184 mirror must use
+   that mirror's own instructions.
++
++## H-0185 · Both restore recipes were tested only on fixtures that staged a file, so on the pure-conflict tree #328 was filed in -- the shape the arm exists for -- the rescue the MANIFEST promises died in the shell before it restored anything
++
++- Question: the review ran the two recipes the MANIFEST prints against mirrors of the two shapes the arm
++  writes and both came back broken -- recipe 2 ending `unmerged.paths: No such file or directory`, exit 1,
++  on a tree whose merge had no conflicts, recipe 1 ending `error: No valid patches in input`, exit 128, on
++  a tree whose only tracked change WAS the conflict -- and its notes named three more: an unquoted `%s` in
++  the line that names the mirror, two lists appended into a directory a `kill -9` left behind, and two merge
++  shapes that reach the stash arm and get reported as a stash failure. Which of these is the deliverable
++  failing rather than the mirror, what does a tree look like when the arm never writes `unmerged.paths` at
++  all, and what does this log owe the pointers the fix moves and the two sentences its own entries published?
++- Options: write both lists on every mirror, guard every list a recipe reads, demand a real patch rather
++  than a non-empty file before the apply, truncate the temporary directory's records before appending them,
++  print the mirror path with `%q`, exclude by the paths `git diff --diff-filter=U -z` names instead of
++  feeding `git apply --exclude` the stage table, name the index's verdict when no marker names the conflict,
++  put a working selector in both entries and test the selectors, and prove all of it in nine legs | keep the
++  `-s` guards and make the recipes skip a missing file, so a mirror that lost a record restores partially |
++  write `unmerged.paths` only when the merge has conflicts and teach the recipes which mirror they are
++  reading | add `--allow-empty` to `git apply` so a notice-only patch stops failing recipe 1
++- Chose: write both lists on every mirror, guard every list a recipe reads, demand a real patch rather than
++  a non-empty file before the apply, truncate the temporary directory's records before appending them,
++  print the mirror path with `%q`, exclude by the paths `git diff --diff-filter=U -z` names instead of
++  feeding `git apply --exclude` the stage table, name the index's verdict when no marker names the conflict,
++  put a working selector in both entries and test the selectors, and prove all of it in nine legs
++- Why: the failure is the arm's and not the reviewer's, and the reason seven legs sat green over it is one
++  shared fixture habit. `unmerged.paths` and `absent.list` are appended inside the stage loop, which walks
++  `git ls-files -u`; a merge with nothing in conflict has no stage rows, so the loop never runs and the
++  names are never created -- measured on a `merge --no-commit --no-ff` of a branch touching paths main never
++  edited, through the shipped arm: rc 1, mirror written, six files in it, `unmerged.paths` not among them.
++  Recipe 2 takes that name as a loop's stdin with no test in front of it, so the operator's restore ends
++  `bash: line 14: <mirror>/unmerged.paths: No such file or directory` at exit 1 after two thirds of the
++  restore had already run. The other half is the ticket's own shape: with no staged non-conflicted path,
++  `diff-cached.patch` is the 22 bytes `* Unmerged path k.txt` and nothing else, the guard that decides
++  whether to apply it is `[ -s ]`, 22 bytes is non-empty, and git answers `error: No valid patches in input
++  (allow with "--allow-empty")` at 128 with the tracked half unapplied -- printed, in the shipped text, as
++  recipe 1 failing on `a bare conflict, the #328 shape`, the one shape its own comment says it is for. Both
++  claims -- the comment and the MANIFEST's line that `git apply` skips a `* Unmerged path` notice -- are
++  true only when hunks sit beside the notice, and `mm_plant_full` and its siblings all stage `staged.txt`,
++  so the failing path had never been reached: 7 legs over a recipe that cannot run on the tree the arm was
++  written for. So the lists are unconditional (empty when the merge has nothing unmerged), every loop the
++  recipes walk is behind `[ -s ]` on the file it reads, and recipe 1's guard is `grep -q '^diff --git'` -- a
++  patch header, not bytes -- with a refusal that names the header it did not find and says it applied
++  neither half. Measured after: the resolved-shape restore exits 0, and the bare-conflict restore applies
++  the tracked edit and brings back the conflicted bytes and the untracked note. The `--exclude` repair is the
++  review's fixture catching this pass's own bug and belongs here: the first version handed `git apply
++  --exclude` the whole stage record, `100644 <sha> 2<TAB>k.txt`, which names no file, so nothing was
++  excluded and the conflicted path was restored from the patch and then overwritten by the stage copies; the
++  names come from `git diff --name-only --diff-filter=U -z` now, NUL-delimited like every other path in this
++  mirror (H-0184), measured `git apply --cached` rc 0 with a conflicted and an unrelated staged path in the
++  same tree. `%q` is on the `M=` line because the recipe's whole promise is that the operator pastes it: with
++  a space in `$FACTORY_AT_RISK` the first line puts a bare word on the command line and the shell runs a
++  piece of the path (`No such file or directory` for a directory that plainly is there, because it executed
++  `/tmp/at`), and with a `"` the recipe dies before its first command on `unexpected EOF while looking for
++  matching ''`; `%q` prints for re-evaluation and re-evaluation is what that line is for, measured
++  byte-identical on a directory holding both. The stale-tmp half is the one that cost a file: the writer
++  composes in `$dir.tmp.$$` and renames, `$$` is the sourcing shell's PID -- long-lived in the supervisor --
++  and the records were appended with `>>` after a `mkdir -p` that tolerates the directory a `kill -9` left
++  behind. A `note.md` deletion recorded in an abandoned tmp is 21 bytes; a later merge with nothing deleted
++  renames that stale record into its own `absent.list`; recipe 1 walks that list doing `rm -f "$w/$p"` with
++  no existence test of its own; so the next quarantining's restore deletes a tracked file that is present,
++  clean, and was never conflicted in that merge -- measured on HEAD's writer, where the witness file was
++  gone and the recipe still exited 0, and in the throwaway that proved it I deleted my own witness before I
++  understood which half did it. Hence the truncate, `: >"$dir.tmp.$$/unmerged.paths"` before the loop. The
++  two unmarked shapes are the note that is not cosmetic: `git merge --squash` writes stage entries and no
++  `MERGE_HEAD`, `git merge --quit` deletes `MERGE_HEAD` and keeps the stage entries (measured, git 2.53.0: 3
++  rows in `ls-files -u`, every marker absent, `factory_tree_unmerged` answering `none` for both), so neither
++  reaches the mirror arm and the journal reads `git stash failed :: … needs merge` -- #328's own sentence,
++  blaming the one verb that could never run in that tree, at the hour the halt woke somebody. The refusal
++  now follows it with what the index holds and the two verbs that are an operator's to choose; the control
++  retires that sentence and the same tree still halts at rc 2 with only the stash line. Both entries'
++  selectors are rewritten because a count in a log is a command someone runs: `bash factory/selftest.sh |
++  grep midmerge`, printed by both, matches no leg label -- the token occurs once in the file, at
++  `mm=$work/midmerge` -- so it answered NOTHING and every count beside it looked refuted by a selector that
++  could not select. Each entry now quotes a `grep -cE` alternation over its own legs, and the leg
++  `the quoted selectors still select` refuses a drifted one: every branch names exactly one leg label this
++  file carries, no branch is claimed by two entries, and the count printed equals the branches written.
++  Tie-break 1: no `require` line, git and bash only, the zero-dependency rule untouched. Tie-break 2: nothing
++  here moves lockout semantics. Tie-break 3: every figure above was produced on this tree and is re-runnable,
++  the two destructive ones against HEAD's writer in throwaways under `/tmp/opencode`. Tie-break 4: two files
++  of behaviour, one log, nine legs. Tie-break 5: `git revert` of this entry's commit returns the recipes to
++  H-0184's shape and leaves the queue exactly as #328 found it. Tie-break 6: option 2 leaves a restore that
++  half-runs and reports success, which is the hazard #328 was filed about; option 3 teaches the operator two
++  kinds of mirror and the MANIFEST is read by a person at 3 a.m.; option 4 buys the notice-only case with
++  `--allow-empty`, which then also accepts a mirror whose patch is empty for every other reason -- H-0063's
++  zero-byte mirror, arriving as a policy.
++- Checkpoint: 33557635e5fbd8b92525b8efd3a582e3ae075f9f
++- Effect: `factory_tree_quarantine` writes `unmerged.paths`, `absent.list` and `untracked.list` on every
++  mirror it finishes, truncates each before appending, refuses recipe 1 unless `diff-cached.patch` carries a
++  `diff --git` header, excludes the conflicted paths by the NUL-delimited names
++  `git diff --name-only --diff-filter=U -z` prints, prints the mirror path as `%q` on line 1 of both recipes,
++  and follows the stash refusal with the index's verdict when stage entries stand with no marker. 9 legs via
++  `bash factory/selftest.sh | grep -cE 'the lists are there when none conflict|recipe 1 returns a resolved tree|recipe 2 runs on a resolved tree|recipe 1 runs on a bare conflict|recipe 2 runs on a bare conflict|a stale tmp adds no record|M= survives a space and a quote|an unmarked conflict blames the index|the quoted selectors still select'`
++  -- 8 new, and `the quoted selectors still select`, the leg that makes this entry's selector and both
++  errata above checkable rather than merely well-phrased. This pass moved 42 coordinates in this log: 19 of
++  them anchored rows the gate named by refusing the run, 23 unanchored rows the gate cannot see and did not
++  report, all of them re-pointed by the diff's own line mapping and then confirmed by the gate's anchor check
++  on the anchored subset. `POINTER_DEBT` stays 539 and `python3 scripts/check-decisions.py` reads 250 entries,
++  641 citations and 0 pointers a reader cannot open -- the citation total is unchanged, so nothing here added
++  a promise and nothing here retired one.
+diff --git a/factory/common.sh b/factory/common.sh
+index 7e1c4ee..c6fadd2 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -1955,7 +1955,13 @@ factory_tree_halt() {
+ #
+ # Missing a shape costs the old behaviour and nothing worse: an operation this list does not cover
+ # answers `none`, the caller tries the stash, git refuses, the tree halts with that refusal in front of
+-# it -- exactly what happens to every shape today.
++# it -- exactly what happens to every shape today. Two of those shapes are merges in all but the marker,
++# measured on git 2.53.0 and named in the refusal since H-0185: `git merge --squash` stages the merge
++# with no `MERGE_HEAD` at all, and `git merge --quit` deletes `MERGE_HEAD` and keeps the stage entries
++# (3 rows in `ls-files -u`, every marker absent, this read answering `none` for both). Their refusal is
++# the #328 sentence -- `git stash failed :: could not write index …: needs merge` -- which blames the
++# one verb that was never available in such a tree, so the caller now adds the index's own verdict and
++# the two verbs that are a person's to choose.
+ factory_tree_unmerged() { # tree -> the operation word (see the codes above)
+ 	local tree=$1 gd="" op=""
+ 	gd=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null) || {
+@@ -2040,16 +2046,22 @@ factory_tree_unmerged() { # tree -> the operation word (see the codes above)
+ #   ls-files-u              the unmerged stage table, exactly as `git ls-files -u -z` printed it: raw
+ #                           path bytes, NUL-terminated, one record per stage
+ #   unmerged.paths          the conflicted paths, each once, NUL-terminated -- the list the recipes and
+-#                           the worktree copies walk, so no path is ever re-derived by cutting the table
+-#   absent.list             the conflicted paths that were GONE from the worktree, NUL-terminated; only
+-#                           written when there is one, because the recipes test for it before obeying it
++#                           the worktree copies walk, so no path is ever re-derived by cutting the table.
++#                           ALWAYS written, empty when the tree holds none: a file the MANIFEST documents
++#                           and the mirror sometimes does not write is a `No such file or directory` in a
++#                           recipe whose entire promise is to be run verbatim (measured, the resolved tree:
++#                           recipe 2 died twice on that redirect and its last line still returned 0)
++#   absent.list             the conflicted paths that were GONE from the worktree, NUL-terminated; also
++#                           always written, empty when nothing was, because a list a recipe OBEYS has to
++#                           hold this tree's records and nothing else -- see the truncation below
+ #   unmerged/<stage>/<path>  stage N's own bytes -- 1 base, 2 ours, 3 theirs; a delete/add conflict has
+ #                           only the two sides it has, and a blob git cannot give up is said so in a
+ #                           `.UNREADABLE` note rather than skipped quietly
+ #   worktree/<path>         the conflicted file as it stood: markers, a typed-in resolution, or a
+ #                           `.ABSENT` note when the person deleted it -- an abort writes a version back
+ #                           over an absence, so the absence is the fact worth keeping
+-#   untracked/<path>        every untracked file, with untracked.list naming them
++#   untracked/<path>        every untracked file, with untracked.list naming them -- that list too is
++#                           written before anything can be appended to it, empty when the tree had none
+ #
+ # The directory NAMES ITSELF: the unit is in the name, the MANIFEST's first block repeats the directory
+ # path under `mirror:`, and the read-back after the rename checks that the MANIFEST it opened names THAT
+@@ -2113,8 +2125,14 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
+ 	# own tree was reported as `staged-but-uncommitted: AGENTS.md DECISIONS.md docs/factory.md (+13 more,
+ 	# 16 in all)` -- resolutions `git add`ed and never committed, the exact state of a tick killed between
+ 	# those two commands. Conflicted paths appear in THIS diff as git's `* Unmerged path <p>` notice rather
+-	# than a hunk -- measured, 27 bytes for one conflicted path and no hunk -- and `git apply` skips a
+-	# notice line, so what is left in this file is the staged state and nothing else.
++	# than a hunk -- measured, 27 bytes for one conflicted path and no hunk. But a notice is only skipped
++	# when a HUNK sits beside it: a tree with nothing staged but the conflict renders this file as notices
++	# and nothing else (measured, two conflicted paths: 56 bytes, no `diff --git` line), and `git apply
++	# --cached` on THAT answers `error: No valid patches in input (allow with "--allow-empty")` and exits
++	# 128 (measured, git 2.53.0, on the tree shape #328 was filed in). So neither recipe tests this file for
++	# BYTES -- a `-s` test calls a notice-only file non-empty and runs the very command that refuses it.
++	# Both ask it for a patch instead, and the recipe that EXCLUDES paths by name passes `--allow-empty` on
++	# top, because excluding every hunk in a file is a second way to hand git an input it calls invalid.
+ 	if ! err=$(git -C "$tree" diff --cached --binary HEAD 2>&1 >"$tmp/diff-cached.patch"); then
+ 		printf 'mirror refused: git diff --cached HEAD would not render the staged work :: %s\n' \
+ 			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
+@@ -2126,6 +2144,19 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
+ 		rm -rf -- "$tmp"
+ 		return 2
+ 	fi
++	# All three record lists are CREATED here and only appended to below. First reason, the one that puts
++	# their names in the MANIFEST: a list the MANIFEST documents and the mirror only sometimes writes makes a
++	# recipe fail on its own redirect -- and a recipe that fails on a redirect keeps going and ends on a
++	# guarded line that returns 0. Measured on a tree whose conflict had already been resolved and `git add`ed
++	# (MERGE_HEAD standing, `ls-files -u` empty, so the stage loop below never iterates): recipe 2 printed
++	# `unmerged.paths: No such file or directory` TWICE and exited 0 overall, having restored nothing. Second
++	# reason is `$dir.tmp.$$`: unique per second per shell, `mkdir -p` is content with it already existing,
++	# and a run killed mid-write leaves it standing (a `.tmp.<pid>` survives `kill -9`) -- so appending into
++	# it files an EARLIER quarantining's records under this one's name, and a stale `absent.list` record is a
++	# recipe calling `rm -f` on a file this tree never conflicted. One line per list closes both.
++	: >"$tmp/unmerged.paths"
++	: >"$tmp/absent.list"
++	: >"$tmp/untracked.list"
+ 	# Each path once, NUL-terminated, derived in-shell from the records already read. Not `cut -f2 |
+ 	# sort -u`: the newline form splits a path containing a newline, and every consumer is a recipe a
+ 	# tired person runs, so the list has to be the one shape that cannot lie about a filename.
+@@ -2153,7 +2184,8 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
+ 		fi
+ 	done <"$tmp/ls-files-u"
+ 
+-	if [ -f "$tmp/unmerged.paths" ]; then
++	# `-s`, not `-f`: the question is whether there is anything to walk, and the file now always exists.
++	if [ -s "$tmp/unmerged.paths" ]; then
+ 		while IFS= read -r -d '' p; do
+ 			[ -n "$p" ] || continue
+ 			base=${p%/*}
+@@ -2211,57 +2243,103 @@ factory_tree_mirror_merge() { # unit tree -> the mirror directory
+ 		printf 'ls-files-u              the unmerged stage table exactly as `git ls-files -u -z` printed it:\n'
+ 		printf '                        raw path bytes, NUL-terminated, one record per stage\n'
+ 		printf 'unmerged.paths          every conflicted path, once each, NUL-terminated -- what the\n'
+-		printf '                        recipes below walk, so no path is ever re-derived by cutting a table\n'
++		printf '                        recipes below walk, so no path is ever re-derived by cutting a table.\n'
++		printf '                        Always here, EMPTY when the tree holds none: a resolved-and-`git\n'
++		printf '                        add`ed conflict leaves `git ls-files -u` with nothing to say, and a\n'
++		printf '                        recipe that reads a missing file dies on its own redirect.\n'
+ 		printf 'absent.list             the conflicted paths that were GONE from the worktree, NUL-\n'
+-		printf '                        terminated; written only when there is one\n'
++		printf '                        terminated; always here too, empty when nothing was\n'
+ 		printf 'unmerged/<stage>/<path> stage bytes: 1 base, 2 ours, 3 theirs\n'
+ 		printf 'worktree/<path>         the conflicted file as it stood -- markers, a typed-in\n'
+ 		printf '                        resolution, or a .ABSENT note if it was deleted\n'
+-		printf 'untracked/<path>        every untracked file; untracked.list names them\n'
++		printf 'untracked/<path>        every untracked file; untracked.list names them, empty if there\n'
++		printf '                        were none\n'
+ 		printf '\nThe two blocks below are A SCRIPT, not prose, and `factory/selftest.sh` runs each of them\n'
+ 		printf 'verbatim -- that is why the path reads are `read -r -d ""` over unmerged.paths and not\n'
+ 		printf '$(cut … | tr "\n" " "): the substitution splits `my report.txt` into two arguments, and\n'
+ 		printf 'the unquoted `ls-files -u` would have handed this file the quoted `"we\\"ird.txt"` for a\n'
+-		printf 'path that holds a double quote. Run a block as a script (bash); the `if` arms span lines.\n'
++		printf 'path that holds a double quote. Run a block as a script (bash): the `if` and `while` arms\n'
++		printf 'span lines and `< <(…)` is a process substitution, so `sh recipe.sh` is the wrong shell.\n'
+ 		printf '\nWant the bytes back. Run these in the tree named above, at that HEAD, tree clean:\n'
+-		printf '  M=%s\n' "$dir"
++		printf '  M=%q\n' "$dir"
++		printf '        # %%q, not %%s: this first line is the one everything below depends on, and an\n'
++		printf '        # unquoted assignment ends at the first space -- a FACTORY_AT_RISK, a tree basename\n'
++		printf '        # or a unit slug holding a space left M set to half the path and handed the rest of\n'
++		printf '        # the line to the shell as a command name (measured, `command not found`).\n'
+ 		printf '  git apply "$M/diff-HEAD.patch"\n'
+-		printf '  if [ -s "$M/diff-cached.patch" ]; then git apply --cached "$M/diff-cached.patch"; fi\n'
+-		printf '        # the second line puts the `git add`ed-and-never-committed paths back in the index;\n'
+-		printf '        # `--allow-empty` is not needed because of the -s test (measured: an empty input is\n'
+-		printf '        # refused, `No valid patches in input`, rc 128).\n'
+-		printf '  if [ -f "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
+-		printf '        # guarded: `cp -a $M/untracked/. .` exits 1 when the mirror has no untracked/ at\n'
+-		printf '        # all, and a recipe whose LAST line is non-zero reads as a failed restore.\n'
+-		printf '  if [ -f "$M/absent.list" ]; then\n'
++		printf '  if grep -q "^diff --git" "$M/diff-cached.patch"; then\n'
++		printf '    git apply --cached --allow-empty "$M/diff-cached.patch"\n'
++		printf '  fi\n'
++		printf '        # the block above puts the `git add`ed-and-never-committed paths back in the index.\n'
++		printf '        # It asks that file for a PATCH, not for bytes: on a tree with nothing staged but the\n'
++		printf '        # conflict it holds git'"'"'s `* Unmerged path` notices and nothing else (measured: 56\n'
++		printf '        # bytes, two notices, no `diff --git`), `-s` calls that non-empty, and the command\n'
++		printf '        # answers `error: No valid patches in input (allow with "--allow-empty")` and exits\n'
++		printf '        # 128 -- printed BY this recipe, on the very tree shape #328 was filed in.\n'
++		printf '  if [ -s "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
++		printf '        # -s, not -f: the list is always written now, and `cp -a $M/untracked/. .` exits 1\n'
++		printf '        # when the mirror has no untracked/ at all, and a recipe whose LAST line is non-zero\n'
++		printf '        # reads as a failed restore.\n'
++		printf '  if [ -s "$M/absent.list" ]; then\n'
+ 		printf '    while IFS= read -r -d "" p; do rm -f -- "$p"; done <"$M/absent.list"\n'
+ 		printf '  fi\n'
+ 		printf '        # the paths recorded as GONE stay gone. diff-HEAD.patch carries the deletion as a\n'
+ 		printf '        # `deleted file mode` hunk (measured), and this says it independently of that.\n'
+ 		printf '\nWant the conflict back too, to finish it by hand. Same tree, clean, then:\n'
+-		printf '  M=%s\n' "$dir"
++		printf '  M=%q\n' "$dir"
+ 		printf '  git merge %s\n' "${side:-<MERGE_HEAD above>}"
+-		printf '  args=(); while IFS= read -r -d "" p; do args+=(--exclude="$p"); done <"$M/unmerged.paths"\n'
++		printf '  args=(); while IFS= read -r -d "" p; do\n'
++		printf '    args+=(--exclude="$p")\n'
++		printf '  done < <(git diff --name-only --diff-filter=U -z)\n'
+ 		printf '  git apply ${args[@]+"${args[@]}"} "$M/diff-HEAD.patch"\n'
+-		printf '        # every tracked edit EXCEPT the conflicted paths: their hunks refuse against the\n'
+-		printf '        # marker bytes they are about to be overwritten with -- measured, `patch does not\n'
+-		printf '        # apply`. This line is also what puts a new `git add`ed path back in the WORKTREE.\n'
+-		printf '  while IFS= read -r -d "" p; do\n'
+-		printf '    [ -f "$M/worktree/$p" ] && cp "$M/worktree/$p" "$p"\n'
+-		printf '  done <"$M/unmerged.paths"\n'
+-		printf '  if [ -f "$M/absent.list" ]; then\n'
++		printf '        # every tracked edit EXCEPT what the merge above ACTUALLY conflicted. That list comes\n'
++		printf '        # from the tree, not from unmerged.paths, because on one shape the two are not the\n'
++		printf '        # same set: a conflict that had already been resolved and `git add`ed leaves the\n'
++		printf '        # mirror with no conflicted path to record (`git ls-files -u` empty) while the\n'
++		printf '        # re-merge conflicts those paths anyway -- and excluding an EMPTY list refuses the\n'
++		printf '        # whole patch (measured: `error: keepme.txt: patch does not apply`, and git applies\n'
++		printf '        # all-or-nothing, so the paths that could have applied came back as nothing either).\n'
++		printf '        # A conflicted path'"'"'s own hunks refuse against the marker bytes they would overwrite\n'
++		printf '        # -- measured, `patch does not apply` -- so excluding them is the point. The read is\n'
++		printf '        # `diff --name-only --diff-filter=U -z`, one bare path per conflicted path: `ls-files\n'
++		printf '        # -u -z` records are `mode sha stage<TAB>path`, and feeding one to --exclude excludes\n'
++		printf '        # nothing (measured). This line is also what puts a new `git add`ed path back in the\n'
++		printf '        # WORKTREE.\n'
++		printf '  if [ -s "$M/unmerged.paths" ]; then\n'
++		printf '    while IFS= read -r -d "" p; do\n'
++		printf '      [ -f "$M/worktree/$p" ] && cp "$M/worktree/$p" "$p"\n'
++		printf '    done <"$M/unmerged.paths"\n'
++		printf '  fi\n'
++		printf '        # the bytes as they stood go back OVER the markers. On the resolved-and-staged shape\n'
++		printf '        # there is nothing to put back, because there was no conflicted path to copy, so the\n'
++		printf '        # re-merge'"'"'s markers stand and that tree'"'"'s typed resolution comes back from RECIPE 1\n'
++		printf '        # -- its bytes are stage-0 work, which is what the block at the end of this file says\n'
++		printf '        # a mirror does hold.\n'
++		printf '  if [ -s "$M/absent.list" ]; then\n'
+ 		printf '    while IFS= read -r -d "" p; do rm -f -- "$p"; done <"$M/absent.list"\n'
+ 		printf '  fi\n'
+ 		printf '        # a path the person deleted is NOT put back by this recipe: the re-merge writes a\n'
+ 		printf '        # version over the absence, and absent.list is the only record that it was an\n'
+ 		printf '        # answer rather than an accident.\n'
+-		printf '  if [ -s "$M/diff-cached.patch" ]; then git apply --cached "$M/diff-cached.patch"; fi\n'
+-		printf '  if [ -f "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
++		printf '  if grep -q "^diff --git" "$M/diff-cached.patch"; then\n'
++		printf '    git apply ${args[@]+"${args[@]}"} --cached --allow-empty "$M/diff-cached.patch"\n'
++		printf '  fi\n'
++		printf '        # the staged half, with the same excludes and for the same reason: after the re-merge\n'
++		printf '        # the conflicted paths ARE unmerged entries and `git apply --cached` refuses those\n'
++		printf '        # outright (measured on the resolved-and-staged tree: `error: keepme.txt: does not\n'
++		printf '        # exist in index`, rc 128 -- the same exit this line had on a notice-only file). What\n'
++		printf '        # that costs is the STAGED state of exactly the paths a re-merge cannot leave staged;\n'
++		printf '        # the bytes are not lost, they are in the two patches, and recipe 1 returns them\n'
++		printf '        # staged with no merge at all.\n'
++		printf '  if [ -s "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi\n'
+ 		printf '\nWhat this mirror cannot hold: the unmerged INDEX ENTRIES themselves -- three stages per\n'
+ 		printf 'path, which no patch format carries. That is the one thing a merge is needed for, and\n'
+ 		printf 'recipe 2 above reproduces it: re-merge, then put the worktree bytes back over the markers.\n'
+ 		printf 'A staged resolution that was already `git add`ed is stage 0 and comes back from\n'
+-		printf 'diff-cached.patch without any merge.\n'
++		printf 'diff-cached.patch without any merge -- so on THAT tree, the one where `git ls-files -u`\n'
++		printf 'answered nothing and unmerged.paths is therefore empty, RECIPE 1 is the lossless one: it\n'
++		printf 'returns the bytes and the `git add` together. Recipe 2 re-creates the merge instead, and a\n'
++		printf 're-merge by definition leaves those paths conflicted rather than staged.\n'
+ 	} >"$tmp/MANIFEST"
+ 
+ 
+@@ -2457,6 +2535,19 @@ factory_tree_quarantine() {
+ 
+ 	if ! err=$(git -C "$tree" stash push -u -m "supervisor quarantine $unit $(date -u +%Y-%m-%dT%H:%M:%SZ)" 2>&1); then
+ 		printf 'quarantine refused: git stash failed :: %s\n' "$(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-160)" >&2
++		# The stash's own sentence is the wrong diagnosis for a tree whose index is conflicted with no
++		# operation naming it -- `git merge --squash` writes the stage entries and no `MERGE_HEAD`, and
++		# `merge --quit` deletes `MERGE_HEAD` and keeps the stage entries (measured on git 2.53.0: both
++		# leave `ls-files -u` at 3 rows, every marker absent, and `factory_tree_unmerged` answering
++		# `none`). So neither reaches the mirror arm, both land here, and the journal reads as though a
++		# stash were the thing to try in a tree where a stash can never be the thing to try -- the exact
++		# sentence the #328 outage was filed with. Say what the index holds, and name the verbs that are
++		# the operator's to choose. Nothing is touched either way: the arm below this has already been
++		# skipped and the halt is the verdict.
++		if [ -n "$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null | head -n 1)" ]; then
++			printf 'quarantine refused: %s holds unmerged index entries and no operation marker -- a `git merge --squash`, or a merge after `git merge --quit` -- so this arm has no verb it dares take; ending it is the operator'"'"'s call\n' \
++				"$tree" >&2
++		fi
+ 		return 2
+ 	fi
+ 
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index d6a3afe..8978f06 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -4618,6 +4618,641 @@ mm_control_both_gones_accepts_the_decoy() {
+ }
+ mm_leg 'retire both, it reports a lie' 'rc 0, names the decoy, its own copy buried inside' mm_control_both_gones_accepts_the_decoy
+ 
++# ---------------------------------- the mirror on the two shapes its own fixtures never planted
++#
++# The MANIFEST ends by saying its two blocks are "A SCRIPT, not prose, and `factory/selftest.sh` runs
++# each of them verbatim". The review asked whether they had ever been run against a mirror the arm
++# produces on the tree #328 was filed in, and the answer was no: every fixture in this section stages
++# `staged.txt`, so `unmerged.paths` always existed and `diff-cached.patch` always had a hunk beside its
++# notice. Two shapes were never planted, and both are ones the arm is asked to copy.
++#
++# Shape one, the conflict already resolved and `git add`ed with `MERGE_HEAD` still standing: `git
++# ls-files -u` answers nothing, so the mirror's stage loop never iterated and `unmerged.paths` was never
++# CREATED -- only appended to inside that loop. Recipe 2 then died on its own redirect, twice, with
++# `unmerged.paths: No such file or directory`, and because the two redirects are not the last line it
++# exited 0 having restored nothing. A printed error and a clean exit is the worst thing this file can
++# ship: the operator sees a successful rescue of a tree still full of markers. Re-measured on the fixed
++# code: both shapes restore at rc 0 with the `git add` kept (recipe 1, resolved tree: `M  keepme.txt|
++# A  staged.txt|M  sub/deep.txt| M other.txt|?? notes.md`).
++#
++# Shape two, a conflict and nothing staged beside it -- #328's own tree: `diff-cached.patch` is git's
++# `* Unmerged path` notices and no hunk, `-s` calls that non-empty, and `git apply --cached` answers
++# `error: No valid patches in input (allow with "--allow-empty")` at rc 128. Re-measured here on two
++# conflicted paths: 56 bytes, no `diff --git` line, rc 128; on the fixed guard, rc 0 and silent. So the
++# guard asks that file for a PATCH now, and the recipe that excludes paths by name passes
++# `--allow-empty`, because excluding every hunk in a file is a second way to hand git an invalid input.
++#
++# The fixtures below differ from `mm_repo` in the one way that matters: BOTH tracked paths conflict, and
++# `other.txt`/`never-conflicted.txt` are identical on both sides, so a tree here can be planted with the
++# conflict alone staged, or with every conflict resolved and added, with nothing but the shape changed.
++
++mm_repo_two() { # mm_repo_two <dir> -> keepme.txt and sub/deep.txt differ on both sides, other.txt and
++                # never-conflicted.txt identical on both, so nothing but the conflict can be staged
++	local r=$1
++	mkdir -p "$r/sub"
++	git init -q -b main "$r"
++	git -C "$r" config user.email mm@example.invalid
++	git -C "$r" config user.name mm
++	git -C "$r" config commit.gpgsign false
++	printf 'base\n' >"$r/keepme.txt"
++	printf 'other\n' >"$r/other.txt"
++	printf 'deep\n' >"$r/sub/deep.txt"
++	printf 'identical on both sides\n' >"$r/never-conflicted.txt"
++	git -C "$r" add -A
++	git -C "$r" commit -qm base
++	git -C "$r" checkout -qb side
++	printf 'SIDE\n' >"$r/keepme.txt"
++	printf 'side deep\n' >"$r/sub/deep.txt"
++	git -C "$r" add -A
++	git -C "$r" commit -qm side
++	git -C "$r" checkout -q main
++	printf 'MAIN\n' >"$r/keepme.txt"
++	printf 'main deep\n' >"$r/sub/deep.txt"
++	git -C "$r" add -A
++	git -C "$r" commit -qm main
++}
++
++mm_two_dir=$mm/repo-two
++mm_repo_two "$mm_two_dir"
++
++mm_two_wt() { # mm_two_wt <name> -> a clean detached worktree of the two-path repo
++	git -C "$mm_two_dir" worktree add -q --detach "$mm/$1" main 2>/dev/null
++	printf '%s' "$mm/$1"
++}
++
++mm_two_assert_shape() { # mm_two_assert_shape <tree> <want-unmerged-entries> <why>
++	local n
++	n=$(git -C "$1" ls-files -u | wc -l | tr -d '[:space:]')
++	[ "$n" = "$2" ] || {
++		printf '            the fixture: %s holds %s unmerged index entries and this leg is planted\n' "$1" "$n" >&2
++		printf '            for %s (%s). A leg that asserts about a mirror of the wrong tree is the\n' "$2" "$3" >&2
++		printf '            H-0043 mistake again -- it can only be green by accident.\n' >&2
++		return 1
++	}
++	git -C "$1" rev-parse -q --verify MERGE_HEAD >/dev/null || {
++		printf '            the fixture: %s has no MERGE_HEAD, so no mirror was owed at all.\n' "$1" >&2
++		return 1
++	}
++	return 0
++}
++
++mm_plant_resolved() { # mm_plant_resolved <name> -> MERGE_HEAD standing with BOTH conflicts resolved and
++                      # `git add`ed (so `git ls-files -u` answers nothing), a new path `git add`ed and
++                      # never committed, an edit on a path the merge did not touch, one untracked file
++	local t
++	t=$(mm_two_wt "$1")
++	git -C "$mm/$1" merge --no-commit --no-ff side >/dev/null 2>&1 || true
++	printf 'hand resolved\n' >"$t/keepme.txt"
++	printf 'hand resolved\n' >"$t/sub/deep.txt"
++	git -C "$t" add -- keepme.txt sub/deep.txt
++	printf 'scratch\n' >"$t/notes.md"
++	printf 'edited while conflicted\n' >>"$t/other.txt"
++	printf 'added, never committed\n' >"$t/staged.txt"
++	git -C "$t" add -- staged.txt
++	mm_two_assert_shape "$t" 0 'a conflict resolved and added, MERGE_HEAD still standing' || return 1
++	printf '%s' "$t"
++}
++
++mm_plant_bare() { # mm_plant_bare <name> -> the tree #328 was REPORTED in: two conflicts, an untracked
++	              # file and an unstaged edit, and NOTHING staged beside the conflict
++	local t
++	t=$(mm_two_wt "$1")
++	git -C "$mm/$1" merge --no-commit --no-ff side >/dev/null 2>&1 || true
++	printf 'scratch\n' >"$t/notes.md"
++	printf 'edited while conflicted\n' >>"$t/other.txt"
++	mm_two_assert_shape "$t" 6 'two conflicts and nothing staged but the notices' || return 1
++	printf '%s' "$t"
++}
++
++mm_two_rescue() { # mm_two_rescue <tree-name> <unit> <resolved|bare> -> quarantines a fresh two-path
++                  # tree through the shipped arm and prints the mirror; the journal line is in $mm/NAME.line
++	local t out rc=0
++	case $3 in
++	resolved) t=$(mm_plant_resolved "$1") || return 1 ;;
++	bare) t=$(mm_plant_bare "$1") || return 1 ;;
++	*)
++		printf '            mm_two_rescue was asked for shape %s, which it does not plant.\n' "$3" >&2
++		return 1
++		;;
++	esac
++	out=$(factory_tree_quarantine "$2" "$t" 2>"$mm/$1.err") || rc=$?
++	if [ "$rc" != 0 ]; then
++		printf '            quarantining the %s two-path tree as %s exited %s: %s\n' "$1" "$2" "$rc" \
++			"$(tr '\n' ' ' <"$mm/$1.err" | cut -c1-200)" >&2
++		return 1
++	fi
++	printf '%s' "$out" >"$mm/$1.line"
++	printf '%s' "${out##*mirror=}"
++}
++
++mm_recipe() { # mm_recipe <mirror> <block heading> <dst> -> the MANIFEST's block, exactly as printed
++	local d=$1 heading=$2 dst=$3
++	sed -n "/^$heading/,/^$/p" "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' >"$dst" || {
++		printf '            the MANIFEST at %s has no block headed "%s".\n' "$d" "$heading" >&2
++		return 1
++	}
++	[ "$(grep -c . "$dst")" -ge 5 ] || {
++		printf '            the extracted "%s" recipe is:\n' "$heading" >&2
++		sed 's/^/              /' "$dst" >&2
++		return 1
++	}
++	return 0
++}
++
++mm_run_recipe() { # mm_run_recipe <tree> <script> <out> -> clean means rc 0 AND no refusal in the output.
++                  # Not silence: recipe 2 runs `git merge`, which prints `CONFLICT (content)` and
++                  # `Automatic merge failed` for doing its job. What the recipe may not do is print one of
++                  # the signatures below and still exit 0 -- that is the one failure mode this file cannot
++                  # afford, because the reader of a 0 has already moved on.
++	local t=$1 s=$2 o=$3 bad='No such file or directory|error:|fatal:|patch does not apply|does not exist in index|usage:|Nothing specified'
++	if ! (cd "$t" && bash "$s" >"$o" 2>&1); then
++		printf '            the recipe exited non-zero; the MANIFEST tells a person to run it:\n' >&2
++		sed 's/^/              /' "$s" >&2
++		sed 's/^/              /' "$o" >&2
++		return 1
++	fi
++	if grep -qE -- "$bad" "$o"; then
++		printf '            the recipe returned 0 while printing a refusal -- a quiet exit over a\n' >&2
++		printf '            printed error is the one failure mode this file cannot afford, because\n' >&2
++		printf '            the reader of a 0 has already moved on:\n' >&2
++		sed 's/^/              /' "$o" >&2
++		return 1
++	fi
++	return 0
++}
++
++# The lists, on the shape the stage loop never sees. This is the assertion the mirror failed on its own
++# terms: the MANIFEST lists `unmerged.paths` and `absent.list` as files the recipes read, and on a tree
++# whose conflict had already been resolved and added, neither file was created.
++mm_lists_exist_with_nothing_to_walk() {
++	local d f
++	d=$(mm_two_rescue rvA 'unclaimed:921' resolved) || return 1
++	for f in unmerged.paths absent.list untracked.list; do
++		[ -e "$d/$f" ] || {
++			printf '            %s has no %s, and the MANIFEST says the recipes read it. The tree\n' "$d" "$f" >&2
++			printf '            had no conflicted path left to record -- that is a shape the arm is\n' >&2
++			printf '            asked to copy, not one it may answer with a missing file: a recipe\n' >&2
++			printf '            reading it dies on its own redirect, and the redirect is not the\n' >&2
++			printf '            last line, so the recipe then returns 0 having restored nothing.\n' >&2
++			return 1
++		}
++	done
++	for f in unmerged.paths absent.list; do
++		[ -s "$d/$f" ] && {
++			printf '            %s holds %s bytes for a tree whose `git ls-files -u` answered\n' "$f" "$(wc -c <"$d/$f" | tr -d '[:space:]')" >&2
++			printf '            nothing. Those records belong to a different quarantining and a\n' >&2
++			printf '            recipe OBEYS this file.\n' >&2
++			return 1
++		}
++	done
++	return 0
++}
++mm_leg 'the lists are there when none conflict' 'a resolved conflict still leaves the lists on disk' mm_lists_exist_with_nothing_to_walk
++
++# Recipe 1 on the resolved tree: the lossless one for this shape, and the one the MANIFEST now points at
++# for it. It passed at HEAD as well and is recorded as passing there -- what is new is that it is asked
++# about a tree with nothing unmerged, which no leg did before.
++mm_recipe_one_resolved() {
++	local d t
++	d=$(mm_two_rescue rvB 'unclaimed:922' resolved) || return 1
++	t=$(mm_two_wt rvBback)
++	mm_recipe "$d" 'Want the bytes back' "$mm/rv1.sh" || return 1
++	mm_run_recipe "$t" "$mm/rv1.sh" "$mm/rv1.out" || return 1
++	[ "$(cat "$t/keepme.txt")" = 'hand resolved' ] || {
++		printf '            keepme.txt came back as [%s], not the typed-in resolution. That file is\n' "$(head -1 "$t/keepme.txt" 2>/dev/null)" >&2
++		printf '            stage 0 work on this shape and diff-HEAD.patch is what carries it.\n' >&2
++		return 1
++	}
++	[ "$(head -1 "$t/sub/deep.txt")" = 'hand resolved' ] || {
++		printf '            sub/deep.txt came back as [%s].\n' "$(head -1 "$t/sub/deep.txt" 2>/dev/null)" >&2
++		return 1
++	}
++	[ "$(cat "$t/staged.txt" 2>/dev/null)" = 'added, never committed' ] || {
++		printf '            the `git add`ed path has no bytes: the mirror held them, the recipe lost\n' >&2
++		printf '            them.\n' >&2
++		return 1
++	}
++	[ "$(git -C "$t" status --porcelain -- staged.txt)" = "A  staged.txt" ] || {
++		printf '            staged.txt comes back [%s], not [A  staged.txt] -- the bytes without the\n' "$(git -C "$t" status --porcelain -- staged.txt)" >&2
++		printf '            `git add` are the loss #328 was reported in.\n' >&2
++		return 1
++	}
++	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
++		printf '            the edit to a path the merge did not touch did not come back.\n' >&2
++		return 1
++	}
++	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
++		printf '            the untracked file did not come back.\n' >&2
++		return 1
++	}
++	grep -q '^<<<<<<<' "$t/keepme.txt" && {
++		printf '            keepme.txt came back with CONFLICT MARKERS on a tree whose conflict was\n' >&2
++		printf '            already resolved and added. Recipe 1 does not merge, so it must not\n' >&2
++		printf '            invent one.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'recipe 1 returns a resolved tree' 'rc 0, silent, the bytes AND the git add back' mm_recipe_one_resolved
++
++# Recipe 2 on the same tree -- the recipe that did not run at all before this change. It re-creates the
++# merge, so the two paths come back CONFLICTED by design (the MANIFEST says so, and says recipe 1 is the
++# lossless one here); what it must still do is restore everything that is not a conflict, and print
++# nothing. At HEAD it printed `unmerged.paths: No such file or directory` twice and `error: keepme.txt:
++# patch does not apply`, and the staged half never came back.
++mm_recipe_two_resolved() {
++	local d t
++	d=$(mm_two_rescue rvC 'unclaimed:923' resolved) || return 1
++	t=$(mm_two_wt rvCback)
++	mm_recipe "$d" 'Want the conflict back' "$mm/rv2.sh" || return 1
++	mm_run_recipe "$t" "$mm/rv2.sh" "$mm/rv2.out" || return 1
++	[ "$(git -C "$t" status --porcelain -- keepme.txt)" = "UU keepme.txt" ] || {
++		printf '            keepme.txt is [%s] after the re-merge; the whole point of this recipe is\n' "$(git -C "$t" status --porcelain -- keepme.txt)" >&2
++		printf '            that the conflict is standing again so a person can finish it.\n' >&2
++		return 1
++	}
++	[ "$(git -C "$t" status --porcelain -- sub/deep.txt)" = "UU sub/deep.txt" ] || {
++		printf '            sub/deep.txt is [%s].\n' "$(git -C "$t" status --porcelain -- sub/deep.txt)" >&2
++		return 1
++	}
++	[ "$(git -C "$t" status --porcelain -- staged.txt)" = "A  staged.txt" ] || {
++		printf '            staged.txt comes back [%s], not [A  staged.txt]. The re-merge cannot\n' "$(git -C "$t" status --porcelain -- staged.txt)" >&2
++		printf '            conflict a path neither side wrote, so this is the excludes refusing the\n' >&2
++		printf '            whole patch -- git applies all or nothing.\n' >&2
++		return 1
++	}
++	[ "$(cat "$t/staged.txt" 2>/dev/null)" = 'added, never committed' ] || {
++		printf '            the staged path has no bytes after recipe 2.\n' >&2
++		return 1
++	}
++	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
++		printf '            the clean edit did not come back, so the excludes list excluded more than\n' >&2
++		printf '            the paths the merge conflicted.\n' >&2
++		return 1
++	}
++	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
++		printf '            the untracked file did not come back.\n' >&2
++		return 1
++	}
++	grep -q 'hand resolved' "$d/diff-HEAD.patch" || {
++		printf '            the typed resolution is not in %s/diff-HEAD.patch, so the recipe that\n' "$d" >&2
++		printf '            re-conflicts the path leaves nothing for a person to go back to.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'recipe 2 runs on a resolved tree' 're-merge conflicts, staged half back, no refusal' mm_recipe_two_resolved
++
++# Recipe 1 on #328's own shape: a conflict and nothing staged beside it. At HEAD this is the rc 128 --
++# `-s` called a file of notices non-empty and `git apply --cached` refused the input.
++mm_recipe_one_bare() {
++	local d t
++	d=$(mm_two_rescue rvD 'unclaimed:924' bare) || return 1
++	t=$(mm_two_wt rvDback)
++	[ "$(wc -c <"$d/diff-cached.patch" | tr -d '[:space:]')" -gt 0 ] || {
++		printf '            the fixture: diff-cached.patch is EMPTY, so this tree did not render the\n' >&2
++		printf '            notices and the shape this leg is about is not the shape it has.\n' >&2
++		return 1
++	}
++	grep -q '^diff --git' "$d/diff-cached.patch" && {
++		printf '            the fixture: diff-cached.patch HAS a hunk, so the notice-only case this\n' >&2
++		printf '            leg exists for is not planted -- nothing was staged but the conflict?\n' >&2
++		return 1
++	}
++	mm_recipe "$d" 'Want the bytes back' "$mm/rv1b.sh" || return 1
++	mm_run_recipe "$t" "$mm/rv1b.sh" "$mm/rv1b.out" || return 1
++	grep -q '^<<<<<<<' "$t/keepme.txt" || {
++		printf '            keepme.txt came back without the conflict markers it held -- the mirror\n' >&2
++		printf '            carries the file as it stood, and a restore that drops them drops work.\n' >&2
++		return 1
++	}
++	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
++		printf '            the edit to the untouched path did not come back.\n' >&2
++		return 1
++	}
++	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
++		printf '            the untracked file did not come back.\n' >&2
++		return 1
++	}
++	[ -e "$t/never-conflicted.txt" ] || {
++		printf '            never-conflicted.txt is GONE: the restore deleted a file this tree never\n' >&2
++		printf '            conflicted.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'recipe 1 runs on a bare conflict' 'the tree #328 was filed in: notices, no hunk, rc 0' mm_recipe_one_bare
++
++# Recipe 2 on the same shape: the conflict standing again, the clean work beside it, rc 0.
++mm_recipe_two_bare() {
++	local d t
++	d=$(mm_two_rescue rvE 'unclaimed:925' bare) || return 1
++	t=$(mm_two_wt rvEback)
++	mm_recipe "$d" 'Want the conflict back' "$mm/rv2b.sh" || return 1
++	mm_run_recipe "$t" "$mm/rv2b.sh" "$mm/rv2b.out" || return 1
++	[ "$(git -C "$t" status --porcelain -- keepme.txt)" = "UU keepme.txt" ] || {
++		printf '            keepme.txt is [%s] after the re-merge.\n' "$(git -C "$t" status --porcelain -- keepme.txt)" >&2
++		return 1
++	}
++	[ "$(git -C "$t" status --porcelain -- sub/deep.txt)" = "UU sub/deep.txt" ] || {
++		printf '            sub/deep.txt is [%s].\n' "$(git -C "$t" status --porcelain -- sub/deep.txt)" >&2
++		return 1
++	}
++	[ "$(tail -n 1 "$t/other.txt")" = 'edited while conflicted' ] || {
++		printf '            the clean edit did not come back with the conflict.\n' >&2
++		return 1
++	}
++	[ "$(cat "$t/notes.md" 2>/dev/null)" = scratch ] || {
++		printf '            the untracked file did not come back.\n' >&2
++		return 1
++	}
++	[ -e "$t/never-conflicted.txt" ] || {
++		printf '            never-conflicted.txt is gone after the re-merge recipe.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'recipe 2 runs on a bare conflict' 'rc 0 with both paths UU and the clean edit back' mm_recipe_two_bare
++
++# The tmp directory is `$dir.tmp.$$` and `mkdir -p` is content with it already existing, so a run killed
++# mid-write leaves a directory the NEXT run appends into -- a `.tmp.<pid>` survives `kill -9`. Rather
++# than race a clock and a signal, this leg PLANTS the leftover with the frozen clock the name-collision
++# legs use, holding one record from an earlier quarantining in each list, and then asks the shipped
++# function whether the mirror it wrote mentions a file this tree never conflicted. At HEAD the planted
++# `absent.list` rides `mv` into the finished mirror, the MANIFEST prints its `rm -f` loop over it, and
++# the restore below deletes a live tracked file.
++mm_stale_leftover_cannot_add_a_record() {
++	local t out d rc=0 w left
++	# Two `local` lines, not one: bash expands every word on a `local` line before it assigns any of
++	# them, so `slug=${unit//…}` on the same line reads `unit` before it exists and `set -u` kills the
++	# suite mid-leg -- a leg that dies takes the whole file's verdict with it (`RUN INCOMPLETE`).
++	local unit='unclaimed:926'
++	local slug=${unit//[^A-Za-z0-9._-]/-}
++	t=$(mm_plant_bare rvF) || return 1
++	out=$(FACTORY_AT_RISK="$mm_risk" bash -c '
++			date() { printf "19700101T000000Z"; }
++			. "$1" >/dev/null
++			d="$FACTORY_AT_RISK/$(basename -- "$2")-merge-quarantine-19700101T000000Z-$4"
++			mkdir -p -- "$d.tmp.$$" || exit 9
++			printf "%s\0" never-conflicted.txt >"$d.tmp.$$/unmerged.paths"
++			printf "%s\0" never-conflicted.txt >"$d.tmp.$$/absent.list"
++			printf "%s\n" never-untracked-of-the-past >"$d.tmp.$$/untracked.list"
++			factory_tree_mirror_merge "$3" "$2"
++		' _ "$HERE/common.sh" "$t" "$unit" "$slug") || rc=$?
++	[ "$rc" = 0 ] || {
++		printf '            mirroring the tree with a leftover $dir.tmp.<pid> in the way exited %s:\n' "$rc" >&2
++		printf '%s\n' "$out" | sed 's/^/              /' >&2
++		return 1
++	}
++	# The plant's own premise: the name I planted under is the name the function chose. If the name
++	# derivation ever moves, the plant misses, the mirror is written beside it, and every assertion
++	# below passes because nothing was ever appended to anything. A run that used the directory moved
++	# it, so a standing `.tmp.*` under the frozen name means the plant missed.
++	left=$(find "$mm_risk" -maxdepth 1 -name "*-merge-quarantine-19700101T000000Z-$slug.tmp.*" | head -n 1)
++	if [ -n "$left" ]; then
++		printf '            %s is still standing after the run, so the planted tmp was never the one\n' "$left" >&2
++		printf '            the function used: the name derivation this leg plants against has moved,\n' >&2
++		printf '            and every assertion below would pass on an empty run.\n' >&2
++		return 1
++	fi
++	d=${out##*mirror=}
++	if tr '\0' '\n' <"$d/absent.list" | grep -qxF -- 'never-conflicted.txt'; then
++		printf '            %s/absent.list records never-conflicted.txt, which this tree never\n' "$d" >&2
++		printf '            conflicted -- it is a record from the quarantining whose tmp was left\n' >&2
++		printf '            behind, and the recipes OBEY this file: the run below deleted the file.\n' >&2
++		return 1
++	fi
++	if tr '\0' '\n' <"$d/unmerged.paths" | grep -qxF -- 'never-conflicted.txt'; then
++		printf '            %s/unmerged.paths records a path from the leftover tmp.\n' "$d" >&2
++		return 1
++	fi
++	if grep -qF -- 'never-untracked-of-the-past' "$d/untracked.list"; then
++		printf '            %s/untracked.list still carries the leftover tmp'"'"'s row beside this\n' "$d" >&2
++		printf '            tree'"'"'s own.\n' >&2
++		return 1
++	fi
++	# The harm, not just the record. `never-conflicted.txt` is tracked in BOTH commits with the same
++	# bytes, so the merge cannot touch it and no recipe has any business removing it: it is the witness
++	# that a stale absence row is a live file, not a name in a list.
++	w=$(mm_two_wt rvFback)
++	[ -e "$w/never-conflicted.txt" ] || {
++		printf '            the fixture: %s has no never-conflicted.txt, so there is no live file for\n' "$w" >&2
++		printf '            a stale record to delete and this leg could only pass by accident.\n' >&2
++		return 1
++	}
++	mm_recipe "$d" 'Want the bytes back' "$mm/rv1s.sh" || return 1
++	mm_run_recipe "$w" "$mm/rv1s.sh" "$mm/rv1s.out" || return 1
++	[ -e "$w/never-conflicted.txt" ] || {
++		printf '            recipe 1 deleted %s/never-conflicted.txt on the strength of a record this\n' "$w" >&2
++		printf '            quarantining never wrote -- the tmp was a leftover, and the MANIFEST'"'"'s\n' >&2
++		printf '            self-name read cannot see an appended row.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'a stale tmp adds no record' "a leftover \$.tmp.<pid> cannot delete a live file" mm_stale_leftover_cannot_add_a_record
++
++# Line 1 of both recipes assigns M. It is a `printf ' M=%s\n'` of a path the harness does not control:
++# `$FACTORY_AT_RISK`, the tree's basename and the unit slug are all inputs, and one space anywhere in
++# that path leaves M holding half of it and hands the rest of the line to the shell as a command name.
++# A recipe whose whole promise is to be run verbatim cannot begin with a line that needs the operator to
++# have chosen tidy directories, so the value is printed `%q`.
++mm_recipe_one_line_survives_a_space() {
++	local d line got want
++	mkdir -p "$mm_risk/spaced \"risk box\"" || return 1
++	d=$(FACTORY_AT_RISK="$mm_risk/spaced \"risk box\"" bash -c '
++			. "$1" >/dev/null
++			factory_tree_quarantine "$2" "$3"
++		' _ "$HERE/common.sh" 'unclaimed:927' "$(mm_plant_bare rvG)") || {
++		printf '            quarantining into a FACTORY_AT_RISK holding a space and a quote failed.\n' >&2
++		return 1
++	}
++	d=${d##*mirror=}
++	want=$d
++	sed -n '/^Want the bytes back/,/^$/p' "$d/MANIFEST" | grep -E '^ ' | sed 's/^  //' |
++		head -n 1 >"$mm/rvg1.sh" || return 1
++	line=$(cat "$mm/rvg1.sh")
++	got=$(bash -c "$line; printf '%s' \"\$M\"")
++	[ "$got" = "$want" ] || {
++		printf '            line 1 of the recipe is:\n              %s\n' "$line" >&2
++		printf '            and running it verbatim sets M to [%s] when the mirror is at [%s]. Every\n' "$got" "$want" >&2
++		printf '            path below it is then wrong, or the shell ran a word of the path as a\n' >&2
++		printf '            command. The value has to be printed quoted for RE-EVALUATION (`%%q`),\n' >&2
++		printf '            because quoting it for the printf would only quote it for the printf.\n' >&2
++		return 1
++	}
++	return 0
++}
++mm_leg 'M= survives a space and a quote' 'a FACTORY_AT_RISK with a space and a quote' mm_recipe_one_line_survives_a_space
++
++# Two shapes are merges in everything but the marker, and neither reaches the mirror arm: `git merge
++# --squash` stages the merge and writes no `MERGE_HEAD`, and `git merge --quit` deletes `MERGE_HEAD` and
++# keeps the stage entries. Measured on git 2.53.0 against the shipped detector: 3 rows in `ls-files -u`,
++# `MERGE_HEAD`/`CHERRY_PICK_HEAD`/`sequencer` all absent, `factory_tree_unmerged` answering `none` -- so
++# both fall into the stash arm and the journal reads `quarantine refused: git stash failed :: error:
++# could not write index k.txt: needs merge`. That is the sentence #328 was filed with, in a tree where a
++# stash was never the thing to try, and it sends a reader to debug the wrong verb at the wrong hour. The
++# caller now follows it with the index's own verdict and the two verbs that are a person's to choose.
++mm_unmarked_conflict_blames_the_index() {
++	local shape t err rc=0
++	for shape in squash quit; do
++		t=$(mm_wt_new "un-$shape")
++		case $shape in
++		squash) git -C "$t" merge --squash side >/dev/null 2>&1 || true ;;
++		quit)
++			git -C "$t" merge --no-commit --no-ff side >/dev/null 2>&1 || true
++			git -C "$t" merge --quit
++			;;
++		esac
++		git -C "$t" ls-files -u | grep -q . || {
++			printf '            the %s fixture holds no unmerged entries, so this leg would pass on an\n' "$shape" >&2
++			printf '            ordinary dirty tree and say nothing about a conflicted index.\n' >&2
++			return 1
++		}
++		if git -C "$t" rev-parse -q --verify MERGE_HEAD >/dev/null; then
++			printf '            the %s fixture still holds MERGE_HEAD. This leg is about the shapes the\n' "$shape" >&2
++			printf '            detector CANNOT see; a marked tree belongs to the mirror arm above.\n' >&2
++			return 1
++		fi
++		factory_tree_quarantine 'unclaimed:931' "$t" >/dev/null 2>"$mm/un-$shape.err" || rc=$?
++		[ "$rc" = 2 ] || {
++			printf '            the %s conflict exited %s; the halt is 2.\n' "$shape" "$rc" >&2
++			return 1
++		}
++		err=$(tr '\n' '|' <"$mm/un-$shape.err")
++		case "$err" in
++		*'git stash failed'*) : ;;
++		*) printf '            the %s refusal does not carry the stash'"'"'s own line (%s), so the arm\n' "$shape" "${err:0:160}" >&2
++			printf '            that ran is not the one this leg is about.\n' >&2
++			return 1 ;;
++		esac
++		case "$err" in
++		*'unmerged index entries'*) : ;;
++		*) printf '            the %s refusal is `%s`. A tree with stage entries and no marker has to be\n' "$shape" "${err:0:200}" >&2
++			printf '            named by what its index holds: `git stash failed` blames the one verb that\n' >&2
++			printf '            was never available here, and it is the sentence #328 was filed with.\n' >&2
++			return 1 ;;
++		esac
++		git -C "$t" ls-files -u | grep -q . || {
++			printf '            the refusal resolved the %s conflict it refused: a halt leaves the tree\n' "$shape" >&2
++			printf '            for the person who is allowed to finish it.\n' >&2
++			return 1
++		}
++		rc=0
++	done
++	# The control, with its premise checked the way H-0183 requires: one copy of the sentence in the
++	# shipped file, none in the retired copy. A `sed` that matched nothing would leave the sentence in
++	# place and report a green that retired nothing.
++	local src=$HERE/common.sh copy="$mm/unmarked-no-sentence.sh" n_src n_copy
++	n_src=$(grep -c 'holds unmerged index entries and no operation marker' "$src")
++	sed '/holds unmerged index entries and no operation marker/d' "$src" >"$copy" || {
++		printf '            the retired copy could not be written, so this control tested nothing.\n' >&2
++		return 1
++	}
++	n_copy=$(grep -c 'holds unmerged index entries and no operation marker' "$copy")
++	{ [ "$n_src" = 1 ] && [ "$n_copy" = 0 ]; } || {
++		printf '            the rewrite did not land: %s has %s copy of the sentence, the retired file\n' "$src" "$n_src" >&2
++		printf '            has %s, so the leg above may be reading something other than this arm.\n' "$n_copy" >&2
++		return 1
++	}
++	[ "$(bash -c '. "$1"; type -t factory_tree_quarantine' _ "$copy")" = function ] || {
++		printf '            the retired copy does not define factory_tree_quarantine, so whatever rc the\n' >&2
++		printf '            next command reports comes from sourcing, not from the arm.\n' >&2
++		return 1
++	}
++	t=$(mm_wt_new unctrl)
++	git -C "$t" merge --squash side >/dev/null 2>&1 || true
++	bash -c '. "$1" >/dev/null; FACTORY_AT_RISK="$3" factory_tree_quarantine "unclaimed:932" "$2"' \
++		_ "$copy" "$t" "$mm/risk-quiet" >/dev/null 2>"$mm/un-ctrl.err" || rc=$?
++	[ "$rc" = 2 ] || {
++		printf '            the retired copy exited %s, not 2: retiring the sentence has to leave the\n' "$rc" >&2
++		printf '            halt alone, or this control would not distinguish the two.\n' >&2
++		return 1
++	}
++	if grep -q 'unmerged index entries' "$mm/un-ctrl.err"; then
++		printf '            the copy with the sentence removed still prints it, so the legs above are\n' >&2
++		printf '            reading a sentence that comes from somewhere else.\n' >&2
++		return 1
++	fi
++	case "$(cat "$mm/un-ctrl.err")" in
++	*'git stash failed'*) : ;;
++	*) printf '            the retired copy lost the stash'"'"'s line too -- the removal took more than\n' >&2
++		printf '            the sentence it names (%s).\n' "$(tr '\n' ' ' <"$mm/un-ctrl.err" | cut -c1-160)" >&2
++		return 1 ;;
++	esac
++	return 0
++}
++mm_leg 'an unmarked conflict blames the index' 'rc 2, names the unmerged entries, retires to the stash line' mm_unmarked_conflict_blames_the_index
++
++# Both entries above end their `Effect:` by telling a reader how to re-measure their own counts. The one
++# H-0183 shipped with was `bash factory/selftest.sh | grep midmerge`, and `midmerge` occurs once in this
++# file -- at `mm=$work/midmerge`, a variable assignment -- and in no leg label, so the command answered
++# NOTHING and every count in the entry looked refuted by a selector that could not select. A selector in
++# a decision log is prose a tick runs verbatim, so it is checked the way the skill's `--jq` programs are:
++# every branch must name exactly one leg this file carries, the three entries' selectors must not claim
++# the same leg, and the count the entry prints must be the number of branches it wrote.
++mm_leg_labels() {
++	awk -F"'" '/^mm_leg /{print $2}' "$HERE/selftest.sh"
++}
++
++mm_entry_selector() { # mm_entry_selector <H-NNNN> -> the alternation its `grep -cE '<...>'` quotes
++	awk -v id="## $1" 'index($0, id)==1 {f=1; next} f && /^## / {exit} f' "$HERE/DECISIONS.md" |
++		sed -n "s/.*grep -cE '\([^']*\)'.*/\1/p" | head -n 1
++}
++
++mm_entry_claimed_legs() { # mm_entry_claimed_legs <H-NNNN> -> the `N legs via` count printed beside it
++	awk -v id="## $1" 'index($0, id)==1 {f=1; next} f && /^## / {exit} f' "$HERE/DECISIONS.md" |
++		sed -n 's/.*\([0-9][0-9]*\) legs via.*/\1/p' | head -n 1
++}
++
++mm_quoted_selectors_select_their_legs() {
++	local labels entry alt want n branch hits all
++	labels=$(mm_leg_labels) || return 1
++	all=$mm/selectors.all
++	: >"$all" || return 1
++	for entry in H-0183 H-0184 H-0185; do
++		alt=$(mm_entry_selector "$entry")
++		[ -n "$alt" ] || {
++			printf '            %s does not quote a `grep -cE '\''<alternation>'\'' any more, so its\n' "$entry" >&2
++			printf '            Effect: asks the reader to re-measure with nothing to measure.\n' >&2
++			return 1
++		}
++		want=$(mm_entry_claimed_legs "$entry")
++		# The alternation comes back as ONE line, and a branch is one leg label. Asking `grep -cE` how
++		# many labels the WHOLE alternation matches answers "how many legs does this entry own" -- 9 --
++		# and the leg then refuses its own entries for counting 9 (measured, this leg's first run). So the
++		# `|` becomes a newline before the loop, and each half of the claim is asked separately: does this
++		# branch name one label; does this entry have `want` branches. No leg label in this file holds a
++		# `|`, so the split cannot cut a branch in half.
++		n=0
++		while IFS= read -r branch; do
++			[ -n "$branch" ] || continue
++			n=$((n + 1))
++			printf '%s\n' "$branch" >>"$all" || return 1
++			hits=$(printf '%s\n' "$labels" | grep -cE -- "$branch")
++			[ "$hits" = 1 ] || {
++				printf '            %s quotes branch `%s`, and it matches %s leg labels in this\n' "$entry" "$branch" "$hits" >&2
++				printf '            file -- a selector whose branch names nothing is how `grep\n' >&2
++				printf '            midmerge` got here, and one that names two counts legs twice.\n' >&2
++				return 1
++			}
++		done < <(printf '%s\n' "$alt" | tr '|' '\n')
++		[ "$want" = "$n" ] || {
++			printf '            %s prints `%s legs via` and then quotes %s branch(es). The count and\n' "$entry" "${want:-nothing}" "$n" >&2
++			printf '            the selector are two halves of one claim.\n' >&2
++			return 1
++		}
++	done
++	# A leg label claimed by two entries is one leg counted twice, on two pages.
++	if dup=$(LC_ALL=C sort "$all" | uniq -d) && [ -n "$dup" ]; then
++		printf '            these selector branches are quoted by more than one entry:\n' >&2
++		printf '%s\n' "$dup" | sed 's/^/              /' >&2
++		return 1
++	fi
++	return 0
++}
++mm_leg 'the quoted selectors still select' 'each entry'"'"'s branches name real legs' mm_quoted_selectors_select_their_legs
++
+ # ------------------------------------- the run directory holds a stream, not a verdict (#351)
+ 
+ # `factory_worktree`'s stderr goes to a per-PID file so a refusal can be read back by name. Until

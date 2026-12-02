@@ -1,0 +1,10 @@
+stash@{0}: On issue-303: supervisor quarantine checks_failing:307 2026-11-11T22:15:47Z
+stash@{1}: On issue-303: supervisor quarantine unclaimed:303 2026-11-11T21:29:58Z
+stash@{2}: On issue-296: supervisor quarantine pr:299 2026-11-11T18:48:20Z
+stash@{3}: On issue-246: supervisor quarantine pr:283 2026-11-11T07:17:03Z
+stash@{4}: On issue-237: supervisor quarantine unclaimed:237 2026-11-11T04:51:20Z
+stash@{5}: On issue-267: supervisor quarantine unclaimed:267 2026-11-10T21:35:22Z
+stash@{6}: On issue-272: supervisor quarantine unclaimed:272 2026-11-10T20:18:23Z
+stash@{7}: On issue-263: supervisor quarantine unclaimed:263 2026-11-10T15:12:15Z
+stash@{8}: On issue-249: supervisor: quarantined dirty issue-249 tree at 95e1816 2026-11-09T17:14:31Z mirror=~/prj/at-risk/issue-249-dirty-95e1816-20261109T1714*/ hand-saved before the next activation could halt the queue on it
+stash@{9}: On main: salvage: dirty main working state at cdd682d (Oct17) found 2026-10-19 before ff-sync to 2f132f0 -- deletes dashboard_lockout_cell_test.go + 40 web.json lines, shrinks narrow_width_test.go; superseded by upstream 3bfbe1a but preserved unreviewed

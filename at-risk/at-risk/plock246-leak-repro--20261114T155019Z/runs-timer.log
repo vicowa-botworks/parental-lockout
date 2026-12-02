@@ -1,0 +1,4 @@
+1794377813.611749002 timer run=1 pid=1074296 ppid=4485 cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/plock246-timer.service
+1794377813.614578621 timer leaked run=1 pid=1074304
+1794377844.021742330 timer run=2 pid=1075115 ppid=4485 cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/plock246-timer.service
+1794377844.025246011 timer run=2 holding-active pid=1075115

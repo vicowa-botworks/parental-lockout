@@ -1,0 +1,71 @@
+mid-merge quarantine mirror
+
+unit:      pr:453
+tree:      /home/rodney/prj/wt/issue-374
+mirror:    /home/rodney/prj/at-risk/issue-374-merge-quarantine-20261118T194205Z-pr-453
+taken:     2026-11-18T19:42:05Z
+HEAD:      cb1d0ff0f0b75a2ae2afb57bfeee1e73bf679401
+MERGE_HEAD feb3b16027c49112497f48963cb76d069bdd8332
+git:       git version 2.53.0
+
+paths: 0 unmerged stage file(s), 0 worktree copy(ies), 0 untracked file(s)
+diff-HEAD.patch         every tracked edit vs HEAD, conflicted paths included
+                        (empty: no, it has bytes)
+diff-cached.patch       the STAGED half: paths that were `git add`ed and not committed.
+                        Conflicted paths are a `* Unmerged path` notice here, not a hunk.
+                        `git apply` skips a notice sitting BESIDE hunks; a notice-ONLY
+                        file (nothing staged but the conflict) it refuses whole -- so the
+                        guards below ask for a patch header, not for bytes.
+ls-files-u              the unmerged stage table exactly as `git ls-files -u -z` printed it:
+                        raw path bytes, NUL-terminated, one record per stage
+unmerged.paths          every conflicted path, once each, NUL-terminated -- what the
+                        recipes below walk, so no path is ever re-derived by cutting a
+                        table. ALWAYS written; empty when the mirror holds no conflict.
+absent.list             the conflicted paths that were GONE from the worktree, NUL-
+                        terminated. ALWAYS written; empty when nothing was gone.
+unmerged/<stage>/<path> stage bytes: 1 base, 2 ours, 3 theirs
+worktree/<path>         the conflicted file as it stood -- markers, a typed-in
+                        resolution, or a .ABSENT note if it was deleted
+untracked/<path>        every untracked file; untracked.list names them
+
+The one block below is A SCRIPT, not prose, and `factory/selftest.sh` runs it
+verbatim -- that is why the path reads are `read -r -d ""` over unmerged.paths and not
+$(cut … | tr "
+" " "): the substitution splits `my report.txt` into two arguments, and
+the unquoted `ls-files -u` would have handed this file the quoted `"we\"ird.txt"` for a
+path that holds a double quote. Run a block as a script (bash); the `if` arms span lines.
+
+Want the bytes back. Run these in the tree named above, at that HEAD, tree clean:
+  M=/home/rodney/prj/at-risk/issue-374-merge-quarantine-20261118T194205Z-pr-453
+  git apply "$M/diff-HEAD.patch"
+  if grep -q "^diff --git" "$M/diff-cached.patch" 2>/dev/null; then git apply --cached "$M/diff-cached.patch"; fi
+        # the second line puts the `git add`ed-and-never-committed paths back in the index.
+        # The guard asks for a patch HEADER, not for bytes: a tree with nothing staged but
+        # the conflict renders this file as ONE 22-BYTE `* Unmerged path` notice (measured),
+        # an -s test calls that non-empty, and git apply --cached then refuses the whole
+        # input -- `error: No valid patches in input (allow with "--allow-empty")`, rc 128,
+        # measured on exactly that file. An empty file fails the grep too, so the question
+        # of --allow-empty never comes up either.
+  if [ -f "$M/untracked.list" ]; then cp -a "$M/untracked/." .; fi
+        # guarded: `cp -a $M/untracked/. .` exits 1 when the mirror has no untracked/ at
+        # all, and a recipe whose LAST line is non-zero reads as a failed restore.
+  if [ -f "$M/absent.list" ]; then
+    while IFS= read -r -d "" p; do rm -f -- "$p"; done <"$M/absent.list"
+  fi
+        # the paths recorded as GONE stay gone. diff-HEAD.patch carries the deletion as a
+        # `deleted file mode` hunk (measured), and this says it independently of that.
+
+This mirror has no conflict block, and that is a fact about the tree, not a gap in
+the mirror: `git ls-files -u` was empty when it was taken, so there is nothing
+unmerged to put back -- every conflict was already resolved and `git add`ed, or the
+merge never conflicted at all (a clean `merge --no-commit` reads exactly this way);
+both are measured shapes. `git merge feb3b16027c49112497f48963cb76d069bdd8332` would REOPEN
+a conflict somebody had closed. The first block is the whole restore: the staged
+half comes back STAGED from diff-cached.patch, the state the tree was taken in. To
+continue the merge itself, `git merge` the side commit above in a clean tree at the
+recorded HEAD -- a person deciding to redo the merge, not this mirror losing work.
+
+What this mirror cannot hold: that a MERGE_HEAD was standing -- no patch format
+carries a merge in progress. It recorded no unmerged index entries, so there are no
+stages missing; the first block restores every byte and every `git add`. The side
+commit named above re-offers the merge itself in a clean tree at the recorded HEAD.

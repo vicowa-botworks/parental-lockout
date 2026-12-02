@@ -1,0 +1,226 @@
+diff --git a/factory/common.sh b/factory/common.sh
+index 787923e..fda1c1d 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -1659,9 +1659,31 @@ factory_tree_stop() {
+ 			return 0
+ 		fi
+ 	elif [ "$qrc" -eq 1 ]; then
+-		# The verdict the halt reads and the verdict the action reads disagreed, and the action's is
+-		# the later one. Clean is clean; say which arm was taken rather than falling through silently.
+-		log_event "TREE-CLEAN $unit $tree was found dirty and is clean now; nothing was quarantined"
++		# Two histories reach this arm and they are not one sentence. `factory_tick` calls
++		# `factory_tree_stop` before EVERY tick and `factory_tree_quarantine` answers 1 for a tree with
++		# nothing to stash, so a freshly cut tree took the disagreement arm and journalled a rescue:
++		# six `TREE-CLEAN` lines in `factory/log/supervisor.log` on 10 Nov, each one directly after the
++		# `NEXT` that dispatched into a tree `factory_worktree` had just cut, against zero dirty
++		# verdicts and four real `TREE-QUARANTINED` events in the same file (#267). `$dirt`, read two
++		# lines above and already used by the success arm, is what separates them -- empty is a verdict
++		# that never said dirty, so there is no disagreement to report and the healthy path says
++		# nothing. It is not unsaid information either: the pass is already on the record for that tree
++		# in the `TICK-START` that follows and the `TREE-AFTER-TICK` after the tick.
++		#
++		# The disagreement the comment used to describe is real -- the halt's verdict and the action's
++		# are two reads and the action's is the later one -- so the arm keeps its marker, and
++		# `[$where] the verdict and the action disagree` in `factory/selftest.sh` plants one rather
++		# than hoping to catch one. Silence on the healthy path is only a fix while that leg is green;
++		# an arm deleted wholesale satisfies the absence just as well, which is why the absence is
++		# never asserted alone.
++		#
++		# The verdict's own words are quoted rather than paraphrased as "dirty" because a non-empty
++		# `$dirt` is not proof it found work: every rc=2 arm of `factory_tree_dirt` prints its reason,
++		# so an unreadable tree followed by a readable-clean one reaches this arm too, and that is a
++		# disagreement worth the same line but not the claim that work was ever there.
++		if [ -n "$dirt" ]; then
++			log_event "TREE-CLEAN $unit $tree the halt's verdict said $dirt and the action found it clean; nothing was quarantined"
++		fi
+ 		return 0
+ 	else
+ 		q="$qerr"
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index b0747ca..8e1cb41 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -1672,7 +1672,30 @@ expect_quarantine() { # label tree want [unit] [needles] [attempt] [why]
+ 		[ "$rc" = 0 ] || bad="the unit was stopped (exit $rc)"
+ 		[ ! -e "$FACTORY_HALT" ] || bad="${bad:+$bad; }a HALT file was written for a tree with nothing in it"
+ 		[ "$after_mirrors" = "$before_mirrors" ] || bad="${bad:+$bad; }a clean tree still produced a mirror"
+-		q_journal_has 'TREE-CLEAN' || bad="${bad:+$bad; }the journal never says which arm it took"
++		# #267, and the polarity is the opposite of the one this arm shipped with: it used to require
++		# `TREE-CLEAN`, so it was asserting the false sentence on the healthy path -- the quarantine
++		# answers 1 for a tree with nothing to stash and that was the arm's only sentence. The rescue
++		# log is what an operator reads when a tick vanishes, so a rescue that never happened is a
++		# false lead in the one file that has to be true.
++		#
++		# An arm deleted wholesale satisfies "nothing is journalled" exactly as well as the fix does,
++		# so the absence is never asserted on its own: it is worth what the `FLIP` arm below is worth,
++		# and the two legs run back to back over the same tree.
++		q_journal_has 'TREE-CLEAN' &&
++			bad="${bad:+$bad; }a tree that was never dirty journalled a rescue (#267) -- the disagreement arm fired on the healthy path"
++		;;
++	FLIP)
++		want_rc=0
++		[ "$rc" = "$want_rc" ] || bad="the flip stopped the unit (exit $rc, want $want_rc)"
++		[ ! -e "$FACTORY_HALT" ] || bad="${bad:+$bad; }a disagreement halted the queue; the action found the tree clean, so the arm returns 0"
++		[ "$after_mirrors" = "$before_mirrors" ] ||
++			bad="${bad:+$bad; }it wrote a mirror for a tree it never stashed"
++		q_stash_is_ours "$tree" "$unit" && bad="${bad:+$bad; }it stashed a tree its own verdict called clean"
++		# Pinned by the arm's MARKER and not its prose, which is what #267 asks for: a fix is allowed
++		# to reword the disagreement, and `TREE-CLEAN` is how the arm identifies itself in the journal
++		# -- the same string the arm above asserts the absence of, over the same clean tree.
++		q_journal_has 'TREE-CLEAN' ||
++			bad="${bad:+$bad; }the disagreement arm is silent, so the healthy-path silence above is an arm deleted rather than narrowed (#267)"
+ 		;;
+ 	DRYRUN)
+ 		want_rc=4
+@@ -1731,6 +1754,73 @@ q_arm() { # label tree want match exit needles
+ 	return 0
+ }
+ 
++# The verdict/action flip, planted (#267) -- the one arm of `factory_tree_stop` that no on-disk tree
++# can reach, because the disagreement is between two reads of the SAME verdict. `factory_tree_stop`
++# asks `factory_tree_dirt` for the halt's verdict and `factory_tree_quarantine` re-asks it a moment
++# later for the action's; the two answer differently only if the tree changed in between, which a
++# fixture cannot make happen with files. So the first read is answered differently from the second:
++# a shim that answers exactly the FIRST `git diff --quiet` it sees and hands every later call to real
++# git. The tree itself stays genuinely clean, which is what makes the second read answer clean on the
++# merits instead of by construction -- the leg then pins the arm's reaction to a flip, not to a
++# dirtied tree.
++#
++# `shim_install` is deliberately not reused, for a reason that is this verdict's own contract: it
++# prints a sentence on stderr, and since #232 a sentence beside a read that found nothing is an
++# UNKNOWN verdict, not a DIRTY one. That is not just a fixture hazard, it is the whole second case this
++# arm has -- every rc=2 arm of `factory_tree_dirt` prints its reason, so a non-empty verdict is not
++# proof it found work. CODE says which verdict is planted: `1` is the status a git that found a
++# modified file returns, so the halt's verdict comes back DIRTY naming `a tracked file`; `128` is a
++# git that refused, so it comes back UNKNOWN naming what it could not read. Both reach the same arm,
++# and the arm must speak for both -- so both get a leg, and the wording is the verdict's own.
++#
++# `want` routes both the leg and its control, and both halves are checked: `FLIP` refuses a shim that
++# never answered (that leg is the clean-tree leg wearing a different label), and the inert control
++# refuses a shim that answered when it claims it did not.
++q_arm_flip() { # label tree want match [code]
++	local label=$1 tree=$2 want=$3 match=$4 code=${5:-1}
++	local dir="$work/flip-shim" marker="$work/flip-fired" real="" saved=$PATH line=""
++	q_reset "$tree"
++	rm -f -- "$marker"
++	mkdir -p -- "$dir"
++	real=$(command -v git)
++	cat >"$dir/git" <<SHIM
++#!/bin/sh
++# Answers the FIRST git invocation whose arguments contain the pattern, with a status and no words.
++# Everything later, and every other argument list, goes to the real binary untouched.
++case " \$* " in
++*" $match "*)
++	if [ ! -e '$marker' ]; then : >'$marker'; exit $code; fi
++	;;
++esac
++exec '$real' "\$@"
++SHIM
++	chmod +x "$dir/git"
++	PATH="$dir:$PATH"
++	hash -r
++	expect_quarantine "$label" "$tree" "$want" selftest '' 1
++	PATH=$saved
++	hash -r
++	if [ "$want" = FLIP ]; then
++		if [ ! -e "$marker" ]; then
++			fail=$((fail + 1))
++			printf '  FAIL  %-34s no git call matched %s, so no flip was planted and the arm was never asked\n' \
++				"$label" "$match"
++			return 0
++		fi
++		# What the arm actually journalled. The leg is pinned by the marker, because a fix is allowed
++		# to reword the sentence -- so the sentence itself has to be readable here, where the person
++		# diagnosing a halted queue is looking, or the pin would hide the one thing worth seeing.
++		line=$(grep -F 'TREE-CLEAN' "$FACTORY_LOG/supervisor.log" 2>/dev/null | head -n 1) || true
++		[ -n "$line" ] && printf '          the journal said: %s\n' "$(printf '%s' "$line" | cut -c1-150)"
++		return 0
++	fi
++	[ ! -e "$marker" ] && return 0
++	fail=$((fail + 1))
++	printf '  FAIL  %-34s the inert shim answered %s, so the FLIP leg beside it is the shim, not the arm\n' \
++		"$label" "$match"
++	return 0
++}
++
+ echo "factory/selftest.sh: the quarantine that replaced the halt, and the notice the halt never sent"
+ q_dry_saved=$DRY_RUN
+ 
+@@ -1773,6 +1863,17 @@ for tree in "$repo" "$wt"; do
+ 	q_reset "$tree"
+ 	expect_quarantine "[$where] nothing was dirty" "$tree" PROCEED
+ 
++	# #267's pair, over the same clean tree: the healthy path says nothing, and the disagreement arm is
++	# still there to say something. Neither half means anything alone -- the absence is satisfied just
++	# as well by an arm deleted wholesale as by an arm narrowed -- so they sit back to back and the
++	# middle two plant the flip the first one must not see. Two flips, because the arm has two real
++	# causes and the sentence must be true for both: a verdict that found work (exit 1, the status a
++	# git that saw a modified file returns) and a verdict that could not read the tree (exit 128, a
++	# refusal, whose reason the verdict prints as its own text).
++	q_arm_flip "[$where] the verdict and the action disagree" "$tree" FLIP 'diff --quiet' 1
++	q_arm_flip "[$where] the verdict was unreadable, still a flip" "$tree" FLIP 'diff --quiet' 128
++	q_arm_flip "[$where] flip control: inert shim" "$tree" PROCEED 'definitely-not-a-git-subcommand'
++
+ 	q_reset "$tree"
+ 	q_dirty "$tree"
+ 	# Saved and restored, NOT `DRY_RUN=1 expect_quarantine …`. Bash leaves an assignment that precedes a
+@@ -3054,26 +3155,39 @@ proc_next_activation_runs() {
+ }
+ proc_leg 'the next activation still works' 'exits 0, both units ticked, streak cleared to 0' proc_next_activation_runs
+ 
+-# An observation this section did not go looking for, and prints rather than asserts, because a process
+-# leg reads journals and a text scan never would have noticed it. Unit B's tree is cut by
+-# `factory_worktree` minutes earlier and nothing ever writes to it -- and still the journal says of it:
+-#
+-#   TREE-CLEAN unclaimed:901 <tree> was found dirty and is clean now; nothing was quarantined
++# #267: the observation below became an assertion. This section used to PRINT that unit B's journal
++# claimed a rescue had happened, and to explain why it could not assert it -- "a leg that asserts it
++# would be a leg that refuses the fix". This branch is that fix, so the note is now the leg. The other
++# half of #267, that the disagreement arm is still reachable, is pinned where the plant exists -- the
++# `[$where] the verdict and the action disagree` legs in the quarantine section -- because a process
++# leg has no way to make two consecutive reads of one verdict disagree; a whole supervisor would have
++# to be shimmed mid-function, which is the function-level suite's job, not this fixture's.
+ #
+-# `factory_tick` calls `factory_tree_stop` on every tree before every tick, `factory_tree_quarantine`
+-# answers 1 for a tree with nothing to stash, and that arm's sentence is written for the case where the
+-# verdict and the action disagreed. So the ordinary, healthy path prints a line whose words say a person
+-# or a dead tick had dirt in it and no longer does. Nothing here asserts the wording -- pinning it would
+-# make the fix harder to land, not easier -- but the harness's own rule is that a failure left unspoken
+-# reads as success, and this is the same shape wearing the opposite sign: a sentence that reports an
+-# event that did not happen, in the log an operator is told to read. Worth an issue; it is not this
+-# unit's change to make, and a leg that asserts it would be a leg that refuses the fix.
+-if [ -n "$(proc_journal_line "$proc_j1" 'TREE-CLEAN unclaimed:901')" ]; then
+-	printf '        note: unit B was never dirty, and the pass still journalled "was found dirty and is\n'
+-	printf '        clean now" for it -- `factory_tree_stop` runs before every tick, and a clean tree\n'
+-	printf '        takes the disagreement arm of the quarantine. Asserted nowhere here; said out loud\n'
+-	printf '        because a reader of this file should know the journal says it.\n'
+-fi
++# Both activations are asked, and for different reasons. Activation 1 is the journal the note read:
++# unit A's tree was planted dirty and gets rescued, unit B's tree was cut by `factory_worktree`
++# minutes earlier and nothing ever writes to it. Activation 2 is the whole queue healthy -- both trees
++# clean, both units ticked -- so a line the fix missed would have to show up in the pass with the
++# least excuse for it.
++proc_healthy_trees_say_nothing() {
++	local line
++	line=$(proc_journal_line "$proc_j1" 'TREE-CLEAN ')
++	if [ -n "$line" ]; then
++		printf '            activation 1 journalled a rescue for a tree nobody dirtied:\n              %s\n' "$line" >&2
++		printf '            unit A is the unit that WAS rescued, and its line is TREE-QUARANTINED, so\n' >&2
++		printf '            anything here is the disagreement arm firing on the healthy path -- the\n' >&2
++		printf '            false claim #267 was filed for, in the log an operator reads when a tick\n' >&2
++		printf '            vanishes.\n' >&2
++		return 1
++	fi
++	line=$(proc_journal_line "$proc_journal" 'TREE-CLEAN ')
++	if [ -n "$line" ]; then
++		printf '            the second activation had nothing to rescue -- both trees clean, both units\n' >&2
++		printf '            ticked -- and still journalled:\n              %s\n' "$line" >&2
++		return 1
++	fi
++	return 0
++}
++proc_leg 'a clean tree is not a rescue' 'no TREE-CLEAN line in either activation' proc_healthy_trees_say_nothing
+ 
+ # ------------------------------------------------------------------ the two controls
+ #

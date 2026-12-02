@@ -1,0 +1,310 @@
+diff --git a/scripts/check-close-verb.py b/scripts/check-close-verb.py
+index fb43bc1..41aa0df 100644
+--- a/scripts/check-close-verb.py
++++ b/scripts/check-close-verb.py
+@@ -67,23 +67,52 @@ sentence that was warning about them -- the #245 shape from #1256, one layer dow
+ looked. Both of its numbers were already-closed artifacts that day, which is luck about two numbers and
+ not a property of the shape.
+ 
+-Exit status: 0 when nothing is inert, refused or negated, 1 when any of those is true, 2 when the body
+-could not be read. `negated` is in the failing set because a verb on a line saying `not` fires anyway,
+-which is the one class a reader is most likely to wave through. It is deliberately not an error for a
+-body to carry a firing closer -- a finished unit is supposed to ship one. It is an error to ship one
+-the parser will never see, or one whose keyword the parser does not have.
++The sixth class, and the only one that REQUIRES something to exist (#457, 21 Nov). A branch named
++`issue-<N>` carries in its own name the number its body should name, and until this leg nothing read
++the two together. The specimen is this repository's own delivery: PR #454 merged on `issue-375` at
++2026-11-18T22:13:32Z under a body of 12716 B that holds the digits `375` three times -- in its own
++title line "Conflict tick on issue-375" and twice inside a fenced JSON blob quoting `"headRefName":
++"issue-375"` -- and the reference `#375` zero times, with `#425` and `#453` the only numbers it names
++as references (re-measured 21 Nov off `gh pr view 454 --json body`, not off the ticket's prose).
++GitHub registered no closing reference; `factory/triage.sh` reads only OPEN pulls, so a merged pull
++claims nothing whatever its body says; and the queue dispatched a fresh unit onto the ticket whose
++merge had landed 7m18s earlier, whose entire deliverable was the close its own read-back put at
++22:20:50Z. So a body read off a branch named `issue-<N>` is refused unless it names `#N` as a CLAIM:
++a documented keyword adjacent to the number, or a `Refs`/`Part of` line. Naming is not the same thing
++as closing and that split is deliberate -- the branch name says which ticket the branch was CUT for,
++never which one a given body finishes, and `factory/triage.sh`'s merged-body prose keeps the receipts
++for that (`issue-199` carries three merged pull requests; `issue-246` merged one under a `Part of`
++that ticket is still open to finish, H-0108). Demanding a CLOSER on the branch number would refuse
++every one of those bodies; demanding that the number be named costs one line and is what #454 did not
++pay. The leg stays off where the branch does not answer: detached HEAD, `main`, and a human ref like
++`wip/issue-204-nav-preserved` name no ticket the leg may demand, so the pattern is anchored at both
++ends -- `backup/issue-249-session` is a backup of somebody's session, not a claim on #249. `--issue N`
++supplies the number when a body is read away from its tree, `--no-branch-issue` declines the leg and
++says so in the report, and `--span-blind` -- the commit-message reading -- never takes it
++automatically: a message is not a pull request, and `chore(checkpoint)` has no ticket to name.
++
++Exit status: 0 when nothing is inert, refused or negated and the branch's number is named, 1 when any
++of those is true, 2 when the body could not be read. `negated` is in the failing set because a verb on
++a line saying `not` fires anyway, which is the one class a reader is most likely to wave through. It is
++deliberately not an error for a body to carry a firing closer -- a finished unit is supposed to ship
++one. It is an error to ship one the parser will never see, or one whose keyword the parser does not
++have, or to ship a body that never says what its own branch is for.
+ 
+ Usage:
+     scripts/check-close-verb.py PATH [PATH...]     check bodies (`-` reads a body from stdin)
+-    scripts/check-close-verb.py --self-test        the five classes and the strip order
++    scripts/check-close-verb.py --self-test        the six classes and the strip order
+     scripts/check-commit-verbs.sh [BASE]           every commit message between BASE and HEAD
+ """
+ 
+ import re
++import subprocess
+ import sys
+ 
+-USAGE = ("usage: scripts/check-close-verb.py [--self-test] [--span-blind] PATH [PATH...]\n"
+-         "       `-` as a PATH reads the body from stdin")
++USAGE = ("usage: scripts/check-close-verb.py [--self-test] [--span-blind] [--issue N]\n"
++         "                                    [--no-branch-issue] PATH [PATH...]\n"
++         "       `-` as a PATH reads the body from stdin\n"
++         "       a body read off a branch named issue-<N> must name #N as a claim; --issue N says the\n"
++         "       number when the body is read away from its tree, --no-branch-issue declines the leg")
+ 
+ # GitHub's documented keyword set -- `close closes closed fix fixes fixed resolve resolves resolved`.
+ # No `-ing` form exists in it, and the verb has to touch the reference: `[:, \t]*` is the separator
+@@ -107,6 +136,17 @@ KEYWORDS = frozenset("close closes closed fix fixes fixed resolve resolves resol
+ HAZARD = re.compile(r'\b((?:clos|fix|resolv)[a-z]*)[:, \t]*#([1-9][0-9]*)', re.IGNORECASE)
+ NEUTRAL = re.compile(r'\b(?:refs?|part of)\b[^#\n]{0,20}#([1-9][0-9]*)', re.IGNORECASE)
+ NEGATION = re.compile(r"\b(?:not|never|no|n't|without|cannot|neither)\b", re.IGNORECASE)
++# A bare `#123` with nothing beside it: a link GitHub renders and no closer acts on. `report` never
++# called this pattern -- it reads keywords, not links -- and the branch leg is the first place the
++# difference is worth a verdict: #454's body carried no `#`-reference to #375 at all, while a body
++# that says only "as #375 shows" names the number and still asks GitHub for nothing. The two need
++# different sentences, so the two need to be distinguishable.
++REFERENCE = re.compile(r'#([1-9][0-9]*)')
++# The supervisor's branch spelling, and nothing else. Anchored at both ends on purpose: `issue-375`
++# is a ticket, `wip/issue-204-nav-preserved` and `backup/issue-249-session` are a person's ref that
++# merely contains one, and a leg that demanded a claim from those would refuse bodies it has no
++# standing to judge.
++BRANCH_ISSUE = re.compile(r'^issue-([1-9][0-9]*)$')
+ # An unclosed fence runs to the end of the body, which is what GitHub renders, so `\Z` is an arm of
+ # the alternation and not a fallback: without it the contents of a forgetfully-opened block land in
+ # the plain-text set and get reported as a closer that will never fire.
+@@ -114,13 +154,84 @@ FENCE = re.compile(r'```.*?(?:```|\Z)', re.S)
+ INLINE = re.compile(r'`[^`\n]*`')
+ 
+ 
++def strip_spans(body, spans=True):
++    """(fenced, inline, plain) -- the one strip order, shared by `classify` and the branch leg.
++
++    Fenced blocks first, because a fence can hold backticks, then inline spans. Reversed, a
++    backtick pair inside a fence reads as an inline span and the fence's contents leak into the
++    plain-text set. `classify` needs the stripped text to decide what fires; the branch leg needs it
++    to decide whether a bare `#N` is a link a reader can follow or bytes inside a blob. Both have to
++    mean the same thing by "plain", so exactly one function computes it.
++    """
++    if not spans:
++        return [], [], body
++    fenced = FENCE.findall(body)
++    no_fence = FENCE.sub(" \x00 ", body)
++    inline = INLINE.findall(no_fence)
++    return fenced, inline, INLINE.sub(" \x01 ", no_fence)
++
++
++def branch_issue(ref):
++    """The ticket number a branch name carries, or None. `issue-375` -> "375"; nothing else does."""
++    match = BRANCH_ISSUE.match(ref or "")
++    return match.group(1) if match else None
++
++
++def current_branch():
++    """The branch checked out where this file is run, "" when nothing answers.
++
++    `symbolic-ref --quiet --short HEAD`, because that is the one question with the right shape: it
++    prints nothing on a detached HEAD, which is the state a merge resolution leaves a tree in and the
++    state a tick may well be in when it drafts a body. Reading `.git/HEAD` by hand would need the
++    worktree's commondir, packed refs, and a verdict for each; asking git costs one call and inherits
++    its answer. `encoding=` is not decoration -- #151's tail is a crash in
++    `subprocess._translate_newlines` on a byte the operator's locale could not decode.
++    """
++    try:
++        done = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
++                              capture_output=True, text=True, encoding="utf-8", timeout=10)
++    except (OSError, subprocess.SubprocessError):
++        return ""
++    return done.stdout.strip() if done.returncode == 0 else ""
++
++
++def branch_verdict(body, expected, spans=True):
++    """How a body names issue #<expected>, as one word: claim, span, hazard, bare or absent.
++
++    Only `claim` asks GitHub for anything, and it means one of two sentences: a documented keyword
++    adjacent to the number, which closes at merge, or a `Refs`/`Part of` line, which declares the
++    work partial. Those are the two forms #1256 tells a writer to choose between, so they are the two
++    forms this leg accepts -- and accepting `Refs` is what keeps a legitimate slice ("Part of #246
++    only") from being refused for the shape of its honesty.
++
++    The other four say what the number WAS doing there, because the remedy differs: a number inside a
++    code span has no link to follow, a bare `#N` has a link and no claim, an undocumented inflection
++    has a claim nobody has measured, and an absent number has nothing to fix but the sentence.
++
++    `negated` counts as a claim on purpose -- it fires, which is the whole of #1256's measurement --
++    and it still exits 1 through its own class, so the leg never has to overrule it.
++    """
++    cls = classify(body, spans)
++    if expected in cls["firing"] or expected in cls["negated"] or expected in cls["neutral"]:
++        return "claim"
++    if expected in cls["inert"]:
++        return "span"
++    if expected in cls["hazard"]:
++        return "hazard"
++    _, _, plain = strip_spans(body, spans)
++    if expected in set(REFERENCE.findall(plain)):
++        return "bare"
++    if expected in set(REFERENCE.findall(body)):
++        return "span"
++    return "absent"
++
++
+ def classify(body, spans=True):
+     """Return {firing: {n: line}, negated: {n: line}, inert: {n: line}, neutral: {n: line},
+     hazard: {n: line}}.
+ 
+-    Spans are stripped in one order and it matters: fenced blocks first, because a fence can hold
+-    backticks, then inline spans. Reversed, a backtick pair inside a fence reads as an inline span
+-    and the fence's contents leak into the plain-text set.
++    Spans are stripped by `strip_spans`, in the order that file's own history bought: fenced blocks
++    first, because a fence can hold backticks, then inline spans.
+ 
+     `spans=False` reads every byte as plain text, and exists for commit messages. That a code span
+     is inert is a MEASUREMENT, not a property of backticks: measured 14 Nov over this
+@@ -132,13 +243,7 @@ def classify(body, spans=True):
+     reworded sentence; the other one costs an unplanned close.
+     """
+     out = {"firing": {}, "negated": {}, "inert": {}, "neutral": {}, "hazard": {}}
+-    if spans:
+-        fenced = FENCE.findall(body)
+-        no_fence = FENCE.sub(" \x00 ", body)
+-        inline = INLINE.findall(no_fence)
+-        plain = INLINE.sub(" \x01 ", no_fence)
+-    else:
+-        fenced, inline, plain = [], [], body
++    fenced, inline, plain = strip_spans(body, spans)
+     # Plain text, line by line, so a negation can be attributed to the line that carries the verb and
+     # not to the body as a whole.
+     for line in plain.splitlines():
+@@ -165,7 +270,22 @@ def classify(body, spans=True):
+     return out
+ 
+ 
+-def report(path, body, spans=True):
++# What each failing verdict says about the number, because the remedy is different for each: #454's
++# body was the `absent` shape and its digits were the trap -- `375` appeared three times, none of them
++# a reference -- so a report that said only "not named" over one body that names it in a blob would be
++# the same sentence for two different mistakes.
++BRANCH_WHY = {
++    "absent": "the number appears nowhere in it, so every reader has to guess what the branch was cut "
++              "for and the merged pull will claim nothing to `factory/triage.sh`",
++    "bare": "its only appearance is a bare `#N` with no keyword beside it, which GitHub renders as a "
++            "link and reads as no claim",
++    "span": "its only appearance is inside a code span, where GitHub sees neither link nor claim",
++    "hazard": "its only claim is an inflection GitHub does not document, refused on its own account "
++              "above",
++}
++
++
++def report(path, body, spans=True, expected=None, origin=""):
+     c = classify(body, spans)
+     parts = []
+     if c["firing"]:
+@@ -202,7 +322,18 @@ def report(path, body, spans=True):
+         print("    #%s is named by %s, an inflection GitHub does not document: whether it fires is "
+               "unmeasured here, so it is refused -- write the documented keyword, or write `Refs` and "
+               "say what is unfinished" % (n, ("`%s`" % verb)[:56] if verb else "a bare verb"))
+-    return 1 if c["inert"] or c["negated"] or c["hazard"] else 0
++    branch_rc = 0
++    if expected:
++        how = branch_verdict(body, expected, spans)
++        if how != "claim":
++            branch_rc = 1
++            print("%s: REFUSED, %s carries ticket #%s and this body carries no claim on it -- %s"
++                  % (path, origin, expected, BRANCH_WHY[how]))
++            print("    write `Closes #%s` in plain text if that ticket is finished, or `Refs #%s` and "
++                  "say what is unfinished; if this pull request is not for that ticket, say so in the "
++                  "body and pass --issue N for the one it is, or --no-branch-issue"
++                  % (expected, expected))
++    return 1 if (c["inert"] or c["negated"] or c["hazard"] or branch_rc) else 0
+ 
+ 
+ GOOD = {
+@@ -327,17 +458,57 @@ def self_test():
+     return 0
+ 
+ 
++def branch_leg_target(want, argv, spans):
++    """(number, origin) the branch leg must hold, or (None, "") for no leg.
++
++    `--issue` outranks the branch, because the flag is a statement about the body while the branch is
++    only a fact about the tree this file happens to be run in -- which is the one thing that is wrong
++    when a person checks a body from another ticket's directory. `--no-branch-issue` declines the leg
++    and the report stays quiet about it, because the flag IS the sentence. `--span-blind` never derives
++    a number on its own: it reads commit messages, and a message is not a pull request.
++    """
++    if want:
++        return want, "--issue"
++    if "--no-branch-issue" in argv or not spans:
++        return None, ""
++    ref = current_branch()
++    number = branch_issue(ref)
++    return (number, "branch `%s`" % ref) if number else (None, "")
++
++
+ def main(argv):
+     if "--self-test" in argv:
+         return self_test()
+     # `--span-blind` is the commit-message reading; see `classify`. A flag on the tool rather than
+     # a second entry point, so there stays one classifier and one place the two readings differ.
+     spans = "--span-blind" not in argv
+-    paths = [a for a in argv[1:] if a != "--span-blind"]
++    paths, want = [], None
++    i = 1
++    while i < len(argv):
++        arg = argv[i]
++        if arg == "--issue":
++            want = argv[i + 1] if i + 1 < len(argv) else ""
++            i += 2
++            continue
++        if arg.startswith("--issue="):
++            want = arg.split("=", 1)[1]
++            i += 1
++            continue
++        if arg not in ("--span-blind", "--no-branch-issue"):
++            paths.append(arg)
++        i += 1
++    if want is not None and not re.fullmatch(r'[1-9][0-9]*', want):
++        # A leg that turns itself off because someone typed `--issue 457x` is the silent skip this
++        # repository refuses everywhere else, so the typo is a usage error, not a default.
++        print("check-close-verb: --issue wants a plain issue number, got '%s'." % want)
++        print(USAGE)
++        return 2
+     if not paths:
+         print(USAGE)
+         return 2
++    expected, origin = branch_leg_target(want, argv, spans)
+     rc = 0
++    branch_seen = False
+     for path in paths:
+         try:
+             if path == "-":
+@@ -350,12 +521,19 @@ def main(argv):
+         except OSError as exc:
+             print("check-close-verb: %s could not be read: %s" % (path, exc))
+             return 2
+-        rc = max(rc, report(path, body, spans))
++        rc = max(rc, report(path, body, spans, expected, origin))
++        if expected and branch_verdict(body, expected, spans) != "claim":
++            branch_seen = True
+     if rc == 1:
+         print("check-close-verb: a keyword inside a code span closes nothing, plain text on a "
+               "line that says `not` fires anyway, and an inflection GitHub does not document is "
+               "refused because nobody has measured what it does. Write the documented keyword "
+               "where GitHub can see it, or write `Refs` and say what is unfinished.")
++        if branch_seen:
++            print("check-close-verb: and a body that names no claim on its own branch's ticket is "
++                  "invisible to `factory/triage.sh` after the merge -- #454 named its `issue-375` "
++                  "three times in prose and never once as a reference, and the queue re-dispatched "
++                  "the ticket 7m18s after that pull merged.")
+     return rc
+ 
+ 

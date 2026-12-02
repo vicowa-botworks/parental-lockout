@@ -1,0 +1,2 @@
+f13a827 wip(factory): the stop marker and the unpushed mirror -- unfinished, preserved to unblock the queue
+b1eba56 chore(checkpoint): pre-H-0056 a tick that stops with exit=0 and delivers nothing is indistinguishable from one that finished

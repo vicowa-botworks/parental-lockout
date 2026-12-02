@@ -1,0 +1,68 @@
+diff --git a/testing/capture/pages.py b/testing/capture/pages.py
+index 2e1d1bd..c75f8d7 100755
+--- a/testing/capture/pages.py
++++ b/testing/capture/pages.py
+@@ -1193,6 +1193,14 @@ def main(shoot_fn=None, record_fn=None):
+ # with the real `record`.
+ EXPECTED_RULES = 81
+ 
++# The one payload every kept frame in this suite is made of, named so the rule that reads a kept frame
++# off the disk can say which bytes it is looking for. `_FakeSession.screenshot()` returns exactly this
++# and nothing else returns it, so the comparison is between the writer's input and the writer's output
++# rather than between a number typed twice. It is still not a PNG: #324's property is that the file a
++# refusal points at holds what the browser returned, and a fixed byte string proves that without
++# shipping a picture in a source file.
++_FAKE_FRAME = b"selftest frame, not a PNG on purpose"
++
+ 
+ class _FakeSession:
+     """A CDP session that answers, and can be made to fail its photograph exactly once.
+@@ -1220,9 +1228,13 @@ class _FakeSession:
+     def screenshot(self):
+         """Bytes, so `cdp.capture_refused` has something to write on the refusal path.
+ 
+-        Not a PNG -- nothing in the self-test decodes these, and the property under test is where
+-        the bytes land and what says so, not their contents. Real bytes would mean shipping a
+-        picture in a source file to prove a path is written.
++        Not a PNG -- nothing in the self-test decodes these -- but they are compared, byte for byte,
++        with what lands in the kept directory: #324 measured that a rule which read only the names and
++        the count printed `76 refusal rules hold` over a frame written as zero bytes, so the property
++        under test is now where the bytes land, what says so, AND that they are the bytes returned
++        here. `_FAKE_FRAME` is what makes that one comparison instead of a literal typed in two files.
++        Real pixels would mean shipping a picture in a source file to prove a file is not empty, and
++        buy nothing beyond what this constant proves.
+ 
+         It refuses after `__exit__`, because that is what the real session does: the CDP socket is
+         closed with the browser. #296 moved a driver's keeping inside the `with` for this fact alone,
+@@ -4326,6 +4338,31 @@ def self_test():
+                 elif "not evidence" not in line[0]:
+                     problems.append("the kept frame is announced without saying it is not "
+                                     f"evidence: {line[0].strip()!r}")
++                # The bytes behind that pointer. Everything above this line grades a TRANSCRIPT
++                # against a DIRECTORY LISTING, and both are lists of names: `fh.write(b"")` at
++                # `cdp.capture_refused` leaves the count, the list, the per-viewport sentence and
++                # the note in perfect agreement about a frame with no picture in it -- measured 11
++                # Nov on `4537b9d`, and again here before this clause existed, printing `capture
++                # self-test: 76 refusal rules hold` at exit 0 with the row `the kept frame is
++                # written as an empty file` green. That is the property #211 and D-0054 exist to
++                # hold, arriving from the side nothing attacked: a kept frame is the evidence-shaped
++                # thing the refusal says it is, and "a file exists at the announced path" says
++                # nothing about the file. Read per viewport, by the artifact's own name, and read
++                # the bytes rather than their length -- a size check is this same assertion with a
++                # zero-byte hole in it. `manifest.py` has decoded pixels for the PUBLISHED set since
++                # D-0056 (`the_frame_is_not_older_than_its_page`); nothing looked at the refused one.
++                frame = op.join(keep, f"audit@{width}.png")
++                try:
++                    with open(frame, "rb") as fh:
++                        got = fh.read()
++                except OSError as exc:
++                    problems.append(f"the kept frame the refusal points at for /audit at {width} px "
++                                    f"cannot be read ({type(exc).__name__}: {exc}), so the sentence "
++                                    f"about {frame} has no bytes to be checkable against")
++                elif got != _FAKE_FRAME:
++                    problems.append(f"{frame} holds {len(got)} byte(s) of {len(_FAKE_FRAME)} the "
++                                    "browser returned, so the refusal kept a path and not the page it "
++                                    f"claims to have photographed: {got[:40]!r}")
+             note_path = op.join(keep, cdp.REFUSED_NOTE)
+             if not op.isfile(note_path):
+                 problems.append("no REFUSED.txt beside the kept frames -- a frame with no sentence "

@@ -1,0 +1,3 @@
+ M factory/DECISIONS.md
+ M factory/common.sh
+ M factory/selftest.sh

@@ -1,0 +1,1006 @@
+diff --git a/factory/common.sh b/factory/common.sh
+index 8151493..a06a742 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -1850,6 +1850,334 @@ factory_tree_halt() {
+ 	esac
+ }
+ 
++# ---------------------------------------------- the merge a killed tick left half done (#248, twice)
++#
++# The quarantine below cleans a dirty tree with `git stash`. A merge in progress is the one shape of
++# dirty a `git stash` refuses, and the tree that stops the queue is exactly that shape: measured 12 Nov,
++# `TREE-QUARANTINE-REFUSED pr:307 /home/rodney/prj/wt/issue-303 quarantine refused: git stash failed ::
++# error: could not write index factory/DECISIONS.md: needs merge`, then `CONFLICT-HALTED`, then 54
++# `HALTED` activations from 04:22:36Z to 14:36:08Z -- 10h13m32s with 37 units queued, two of them an
++# APPROVED/CLEAN pull request with 5/5 checks green that the pass never reached its merge step for.
++# The tick had been killed at the ceiling between staging its resolved files and committing the merge,
++# and left `MERGE_HEAD` plus 16 staged paths plus one path at three index stages. That is the second
++# outage this issue is filed against; the merged fix reached the tree of the first one and not this one,
++# because "a worktree left dirty by a dead tick" is two sentences and only one of them has a `stash`
++# in it.
++#
++# The rescue is cheap here because a merge is the most reproducible state in the system: `HEAD` names
++# what was being merged into, `MERGE_HEAD` names what was being merged, and `git merge --abort` puts the
++# tree back at `HEAD`. Everything else is derivable from those two, which is what makes this the ticket's
++# "reproducible from four commands" and not the rebase. Four measurements decide the shape of this code,
++# all on git 2.53.0 in a throwaway repository and its linked worktree:
++#
++#   1. `git stash push -u` refuses the state, in both tree shapes -- `could not write index`,
++#      `<path>: needs merge`, exit 1 -- so there is no version of the stash arm that reaches it.
++#   2. `git merge --abort` destroys the work in progress and says nothing while doing it: it restored
++#      every path the merge touched to `HEAD`'s bytes (a staged resolution and the marker-bearing file
++#      both went back) and removed what the merge had staged as added. So the mirror has to be taken
++#      first, and it has to carry every tracked byte relative to `HEAD`.
++#   3. `git diff HEAD --binary` carries all of it, and `git apply` puts it back: measured with one
++#      resolved path, one path still holding markers, one path added by the other side, and one
++#      unrelated edit -- 4 paths, 761 bytes -- applying that patch in a fresh worktree at the recorded
++#      `HEAD` reproduced all four digests exactly.
++#   4. the abort leaves alone what the merge did not own: an unrelated unstaged edit was still there
++#      afterwards byte-identical, and so was the untracked file. So the tree is not necessarily clean
++#      once the merge is gone, and the leftover goes to the stash arm below, which works again the
++#      moment `MERGE_HEAD` is -- measured, `push -u` then exits 0 and empties the tree, and its patch
++#      carries the leftover edit and the untracked file. Halting instead would be wrong in a specific
++#      way: `factory/HALT` is not self-clearing, so a pass that halts on work it could still have
++#      mirrored is buying the next ten hours for the privilege.
++#
++# What is deliberately NOT rescued: a cherry-pick, a revert, a rebase, and a bare unmerged index with no
++# in-progress ref (a `git stash pop` that conflicted leaves that one). Those four are now refusals that
++# name themselves -- the kind, the sha where there is one, and the command that ends it -- because none
++# of them is a state this loop can put a tree into: `grep -n "cherry-pick\|git rebase" factory/*.sh`
++# answers nothing, the supervisor merges and nothing else. So those four are a person's interactive work
++# in a tree the supervisor does not own, and aborting somebody's rebase from a timer is the thing this
++# whole directory exists to refuse. A rebase is also not mirrorable at what `HEAD` plus `MERGE_HEAD`
++# are: measured, it keeps `REBASE_HEAD` plus a `.git/rebase-merge/` directory of series bookkeeping with
++# `HEAD` detached mid-series, and its resume command is `--continue`, not a re-merge. The tie-break that
++# settles it is the third one (refuse rather than proceed on what cannot be described), with the fourth
++# (fewest files) behind it. See H-0147 for what that costs and what it does not buy.
++#
++# usage: factory_tree_in_progress TREE
++# stdout: <kind><TAB><sha>, kind in `merge` `cherry-pick` `revert` `rebase` `unmerged`. The sha is empty
++#         for a bare unmerged index and `unknown` for a rebase whose REBASE_HEAD is gone.
++# exit:   0 the index is mid something git has a name for; 1 it is not.
++#
++# The refs are read with `rev-parse --verify` because the file is the fact and this is the same reading
++# `factory_tree_quarantine` applies to `refs/stash`. `AUTO_MERGE` is measured present after a merge AND
++# after a cherry-pick, and gone after either abort, so it discriminates nothing and is not consulted.
++# The last arm is why a caller may treat "not 0" as "nothing in progress" without re-asking about
++# stages: unmerged entries with no ref still answer 0, as `unmerged`.
++factory_tree_in_progress() {
++	local tree=$1 sha="" gd=""
++	if sha=$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null) && [ -n "$sha" ]; then
++		printf 'merge\t%s\n' "$sha"
++		return 0
++	fi
++	if sha=$(git -C "$tree" rev-parse -q --verify CHERRY_PICK_HEAD 2>/dev/null) && [ -n "$sha" ]; then
++		printf 'cherry-pick\t%s\n' "$sha"
++		return 0
++	fi
++	if sha=$(git -C "$tree" rev-parse -q --verify REVERT_HEAD 2>/dev/null) && [ -n "$sha" ]; then
++		printf 'revert\t%s\n' "$sha"
++		return 0
++	fi
++	if gd=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null) && [ -n "$gd" ] &&
++		{ [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; }; then
++		sha=$(git -C "$tree" rev-parse -q --verify REBASE_HEAD 2>/dev/null) || sha=""
++		printf 'rebase\t%s\n' "${sha:-unknown}"
++		return 0
++	fi
++	if [ -n "$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
++		printf 'unmerged\t\n'
++		return 0
++	fi
++	return 1
++}
++
++# The sentence a refusal owes when the harness will not clear the state itself: what it is, and the
++# command that ends it. There is no `merge` arm because a merge is the one shape this file rescues.
++factory_tree_in_progress_hint() { # kind sha
++	case "$1" in
++	cherry-pick)
++		printf 'a cherry-pick of %s is in progress here; `git cherry-pick --abort` ends it, and this rescue will not run it for you' "${2:0:9}"
++		;;
++	revert)
++		printf 'a revert of %s is in progress here; `git revert --abort` ends it, and this rescue will not run it for you' "${2:0:9}"
++		;;
++	rebase)
++		printf 'a rebase is in progress here (REBASE_HEAD %s, the series itself in .git/rebase-merge, HEAD detached mid-series); `git rebase --abort` ends it, and this rescue will not run it for you: a rebase is not reproducible from what a mirror can hold' "${2:0:9}"
++		;;
++	unmerged)
++		printf 'the index holds unmerged entries with nothing in progress -- a `git stash pop` or `git checkout` that conflicted leaves this shape; `git status` names the paths and the entry is still in `git stash list`'
++		;;
++	esac
++}
++
++# Mirror a merge in progress completely enough that a person can put it back, and only then let the
++# caller abort it. Nothing here is committed anywhere, so this directory is the only copy of whatever
++# resolution the dead tick was partway through -- which is why an incomplete mirror is a refusal and not
++# a warning, and why every write is checked rather than trusted.
++#
++# usage: factory_tree_mirror_merge UNIT TREE MERGE_HEAD_SHA
++# stdout: the mirror directory. Named because a copy nobody can locate is a halt with extra steps.
++# exit:   0 every artifact is on disk and was read back; 2 refused -- and this function touched nothing
++#         outside its own directory.
++factory_tree_mirror_merge() {
++	local unit=$1 tree=$2 mh=$3
++	local dir="" tmp="" head_sha="" branch="" orig="" err="" bad="" i=0
++	local upath="" kind="" ufile="" ukind="" absent="" gd=""
++
++	if [ -z "$FACTORY_AT_RISK" ]; then
++		printf 'merge mirror refused: no mirror box is configured, so nothing was copied\n' >&2
++		return 2
++	fi
++	head_sha=$(git -C "$tree" rev-parse HEAD 2>/dev/null) || head_sha=""
++	if [ -z "$head_sha" ]; then
++		printf 'merge mirror refused: %s has no HEAD commit, so there is nothing to diff the merge against\n' "$tree" >&2
++		return 2
++	fi
++	branch=$(git -C "$tree" rev-parse --abbrev-ref HEAD 2>/dev/null) || branch=""
++	orig=$(git -C "$tree" rev-parse -q --verify ORIG_HEAD 2>/dev/null) || orig=""
++
++	dir="$FACTORY_AT_RISK/$(basename -- "$tree")-merge-$(date -u +%Y%m%dT%H%M%SZ)-${mh:0:9}"
++	tmp="$dir.tmp.$$"
++	# Cause first, path last -- the composed refusal line goes through `factory_git_said`, which cuts at
++	# 200 chars, and this line's share of those 200 is already spent on the arm's sentence. Measured 12 Nov
++	# on the legs: with the path first, the journal read `…could not be mirrored completely, so nothing was
++	# aborted :: merge mirror refused: /tmp/…/repo-merge-…tmp.1640347 cannot be created (git line cut at
++	# 200 of 288 chars)` -- the reason was the part that got cut, and the leg written for this arm could
++	# not distinguish it from any other. A reader needs the reason even when the path is lost.
++	if ! err=$(mkdir -p -- "$tmp/files" 2>&1); then
++		printf 'cannot create the mirror directory (%s) :: %s\n' \
++			"$(printf '%s' "${err:-mkdir said nothing}" | tr '\n\r' '  ' | cut -c1-140)" "$tmp" >&2
++		return 2
++	fi
++
++	# Every tracked byte the merge is accountable for, in one patch against HEAD -- the resolved paths
++	# and the marker-bearing ones alike. The redirect ORDER is H-0063's measurement: `2>&1 >file` sends
++	# git's complaint to this substitution, where the printf below can quote it, and the patch to the
++	# file, where nothing else belongs. The other order puts the complaint in the mirror and the
++	# refusal on camera with nothing after its colon.
++	if ! err=$(git -C "$tree" diff HEAD --binary 2>&1 >"$tmp/diff-vs-HEAD.patch"); then
++		printf 'merge mirror refused: the merge could not be diffed against HEAD :: %s\n' \
++			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
++		rm -rf -- "$tmp"
++		return 2
++	fi
++	printf '%s\n' "$head_sha" >"$tmp/head.txt" || bad="head.txt could not be written"
++	printf '%s\n' "$mh" >"$tmp/merge-head.txt" || bad="${bad:+$bad; }merge-head.txt could not be written"
++
++	# git's own merge message, kept. It is the only place that says what the dead tick *called* the other
++	# side -- `Merge branch 'side' into develop`, or `Merge remote-tracking branch 'origin/main'` for the
++	# supervisor's own shape -- and that wording decides the `>>>>>>>` label git writes into every conflict
++	# hunk. Measured 12 Nov on git 2.53.0: re-merging the same two commits by branch and by sha produces
++	# byte-identical index stages and two different marker blocks (`>>>>>>> side` against
++	# `>>>>>>> df237c3…`). So the mirror keeps the sentence, and RESTORE.txt says what to do with it.
++	# Absent is normal for some shapes, so this is never a refusal cause -- it is recorded, not required.
++	gd=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null) || gd=""
++	if [ -n "$gd" ] && [ -f "$gd/MERGE_MSG" ]; then
++		cp -p -- "$gd/MERGE_MSG" "$tmp/merge-msg.txt" 2>/dev/null || rm -f -- "$tmp/merge-msg.txt"
++	fi
++
++	# The three lists the patch cannot speak for, and the byte copies of every path in them. The
++	# classification is what makes the restore procedure executable: `staged` is a resolution the tick
++	# had committed itself to, `unstaged` is work it had not staged, `unmerged` is a path still holding
++	# markers -- and the three are restored by three different commands. `git diff --name-only` names a
++	# conflicted path twice, hence the `sort -u` on everything that feeds the copy loop.
++	git -C "$tree" ls-files -u >"$tmp/stages.txt" 2>/dev/null ||
++		bad="${bad:+$bad; }stages.txt (git ls-files -u failed)"
++	git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null | sort -u >"$tmp/unmerged.txt" ||
++		bad="${bad:+$bad; }unmerged.txt (git diff --diff-filter=U failed)"
++	git -C "$tree" diff --cached --name-only HEAD 2>/dev/null | sort -u >"$tmp/staged.txt" ||
++		bad="${bad:+$bad; }staged.txt (git diff --cached failed)"
++	git -C "$tree" diff --name-only HEAD 2>/dev/null | sort -u >"$tmp/changed.txt" ||
++		bad="${bad:+$bad; }changed.txt (git diff --name-only failed)"
++	git -C "$tree" ls-files --others --exclude-standard 2>/dev/null | sort -u >"$tmp/untracked.txt" ||
++		bad="${bad:+$bad; }untracked.txt (git ls-files --others failed)"
++	# Listed, never copied, and said so: an untracked file is the stash arm's subject the moment the
++	# abort is over (measurement 4 above), so copying it here would put a second copy of somebody's
++	# only draft in a box whose convention is one patch per rescue. Where the stash arm is not reached,
++	# RESTORE.txt names this list as the only record that the file existed.
++	: >"$tmp/files/manifest.txt"
++	i=0
++	while IFS= read -r upath; do
++		[ -n "$upath" ] || continue
++		i=$((i + 1))
++		kind=unstaged
++		if grep -qxF -- "$upath" "$tmp/unmerged.txt" 2>/dev/null; then
++			kind=unmerged
++		elif grep -qxF -- "$upath" "$tmp/staged.txt" 2>/dev/null; then
++			kind=staged
++		fi
++		ufile="$tmp/files/$i"
++		if [ ! -e "$tree/$upath" ]; then
++			# A path the merge deleted, or deleted on one side. There are no bytes to copy and the
++			# patch carries the deletion, so this is recorded rather than refused -- refusing the
++			# whole mirror over a file that legitimately does not exist would put the merge back to
++			# halting, which is the thing this function exists to end.
++			printf '%s\tabsent\t%s\t\n' "$i" "$upath" >>"$tmp/files/manifest.txt" ||
++				bad="${bad:+$bad; }manifest.txt could not be written"
++			absent="${absent:+$absent }$upath"
++			continue
++		fi
++		if ! err=$(cp -p -- "$tree/$upath" "$ufile" 2>&1); then
++			printf 'merge mirror refused: %s could not be copied :: %s\n' "$upath" \
++				"$(printf '%s' "${err:-cp said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
++			rm -rf -- "$tmp"
++			return 2
++		fi
++		# Existence is not identity: the copy is compared with the file it came from before this
++		# directory is allowed to be called a mirror of it.
++		if ! cmp -s -- "$tree/$upath" "$ufile"; then
++			printf 'merge mirror refused: the copy of %s does not match the file it was taken from\n' "$upath" >&2
++			rm -rf -- "$tmp"
++			return 2
++		fi
++		printf '%s\t%s\t%s\t%s\n' "$i" "$kind" "$upath" "$(sha256sum <"$ufile" | cut -d' ' -f1)" \
++			>>"$tmp/files/manifest.txt" || bad="${bad:+$bad; }manifest.txt could not be written"
++	done <"$tmp/changed.txt"
++
++	{
++		printf 'A merge was in progress in %s when the delivery supervisor found it. This directory is\n' "$tree"
++		printf 'the only copy of what was there; nothing in it is committed anywhere.\n\n'
++		printf '  merging        %s\n' "$mh"
++		printf '  into           %s\n' "${branch:-a detached HEAD}"
++		printf '  HEAD stood at  %s\n' "$head_sha"
++		[ -z "$orig" ] || printf '  ORIG_HEAD was  %s\n' "$orig"
++		[ -z "$absent" ] ||
++			printf '  no worktree bytes for: %s (deleted by one side; the patch carries that)\n' "$absent"
++		printf '\nWhat the abort destroyed, and where each byte is:\n'
++		printf '  files/manifest.txt  <n> <kind> <path> <sha256> for every tracked path the merge owns\n'
++		printf '                      -- unmerged (markers still in it), staged (a resolution was\n'
++		printf '                      added), unstaged (edited, not added), absent (no bytes to keep)\n'
++		printf '  files/<n>           that file, byte for byte, compared against the tree before it moved\n'
++		printf '  diff-vs-HEAD.patch  the same content as one patch against the HEAD above\n'
++		printf '  stages.txt          git ls-files -u: the three index sides of every conflicted path\n'
++		printf '                      -- these three blobs ARE the conflict, byte for byte\n'
++		if [ -s "$tmp/merge-msg.txt" ]; then
++			printf '  merge-msg.txt       git%s own merge message: it names the ref the merge was asked\n' "'"
++			printf '                      for, which is the thing that decides the marker labels (below)\n'
++		else
++			printf '  (git had no MERGE_MSG when this copy was taken, so the ref the merge used is unknown)\n'
++		fi
++		printf '  unmerged.txt        the paths that had stages; staged.txt and changed.txt the rest\n'
++		printf '  untracked.txt       untracked files, LISTED AND NOT COPIED -- the stash arm takes\n'
++		printf '                      them, and the .patch named beside this directory on the journal\n'
++		printf '                      line is where their bytes are\n\n'
++		printf 'To put the tree back exactly as it was found, in this order:\n\n'
++		printf '  1. git -C %s checkout %s\n' "$tree" "$head_sha"
++		printf '  2. git -C %s merge --no-commit %s   # the same conflict, the same index sides\n' "$tree" "$mh"
++		printf '     Pass the ref MERGE_MSG names, not the sha, if the marker labels have to read as they\n'
++		printf '     did: merging by branch writes `>>>>>>> side`, by sha `>>>>>>> <sha>`, and the index\n'
++		printf '     sides are identical either way. The sha above always works; it just re-renders.\n'
++		printf '  3. for each manifest row: staged -> copy files/<n> over <path>, then git add -- <path>\n'
++		printf '                              unstaged -> copy files/<n> over <path>, and add nothing\n'
++		printf '                              unmerged -> leave it; the re-merge in step 2 reproduces the\n'
++		printf '                              three sides and re-renders the block. Compare the sha256\n'
++		printf '                              and copy files/<n> over it only if the label line matters.\n'
++		printf '  4. restore what untracked.txt lists, then `git merge --continue` when the resolution is\n'
++		printf '     finished. Re-running the merge is also a valid answer: the conflict is reproducible\n'
++		printf '     from the two commits above, which is why aborting it is safe to automate.\n'
++	} >"$tmp/RESTORE.txt" || bad="${bad:+$bad; }RESTORE.txt could not be written"
++
++	# What has to be in the box before this is a mirror. The patch is allowed to be empty -- a merge
++	# whose every path is a pure index conflict renders that way -- but only when stages.txt says so,
++	# which is the pair the claim is made of. Empty bytes AND no stages means the render produced
++	# nothing, and a mirror that restores nothing is H-0063's hazard wearing a filename.
++	[ -n "$bad" ] || [ -s "$tmp/RESTORE.txt" ] || bad="RESTORE.txt is empty"
++	[ -n "$bad" ] || [ -s "$tmp/head.txt" ] || bad="head.txt is empty"
++	[ -n "$bad" ] || [ -s "$tmp/merge-head.txt" ] || bad="merge-head.txt is empty"
++	[ -n "$bad" ] || [ -f "$tmp/files/manifest.txt" ] || bad="files/manifest.txt is missing"
++	[ -n "$bad" ] || [ -s "$tmp/diff-vs-HEAD.patch" ] || [ -s "$tmp/stages.txt" ] ||
++		bad="neither a patch nor an index stage: nothing here would put the work back"
++	if [ -n "$bad" ]; then
++		printf 'merge mirror refused: %s, so the tree was left exactly as it was\n' "$bad" >&2
++		rm -rf -- "$tmp"
++		return 2
++	fi
++	if ! err=$(mv -f -- "$tmp" "$dir" 2>&1) || [ ! -d "$dir" ] || [ ! -s "$dir/RESTORE.txt" ]; then
++		printf 'the mirror was written but cannot be read back (%s) :: %s\n' \
++			"$(printf '%s' "${err:-mv said nothing}" | tr '\n\r' '  ' | cut -c1-140)" "$dir" >&2
++		rm -rf -- "$tmp"
++		return 2
++	fi
++	printf '%s\n' "$dir"
++	return 0
++}
++
++# Take the merge out of the tree, and believe it. The caller has already mirrored everything, so a
++# refusal here is not a lost-work hazard -- it is the harness declining to report a rescue it did not
++# perform, and the halt that follows leaves the merge where a person can finish it.
++#
++# usage: factory_tree_unmerge TREE
++# exit:  0 nothing is in progress and the index has no stages left; 2 refused, tree untouched.
++factory_tree_unmerge() {
++	local tree=$1 err="" left="" rc=0
++	if ! err=$(git -C "$tree" merge --abort 2>&1); then
++		printf 'merge abort refused :: %s\n' \
++			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-160)" >&2
++		return 2
++	fi
++	if git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
++		printf 'merge abort refused :: git exited 0 and MERGE_HEAD is still there, so the tree is still mid-merge\n' >&2
++		return 2
++	fi
++	left=$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null) || rc=$?
++	if [ "$rc" -ne 0 ]; then
++		printf 'merge abort refused :: the index could not be read back after the abort (git diff --diff-filter=U exited %s)\n' "$rc" >&2
++		return 2
++	fi
++	if [ -n "$left" ]; then
++		printf 'merge abort refused :: %s still hold(s) index stages after the abort: %s\n' \
++			"$(printf '%s\n' "$left" | grep -c . | tr -d '[:space:]')" "$(printf '%s' "$left" | tr '\n' ' ' | cut -c1-140)" >&2
++		return 2
++	fi
++	return 0
++}
++
+ # --------------------------------------------------------------------------- quarantine
+ #
+ # A worktree a dead tick left dirty used to stop the queue, and stopping it bought nothing: the edit
+@@ -1891,14 +2219,19 @@ factory_tree_halt() {
+ #
+ # usage: factory_tree_quarantine UNIT TREE
+ # stdout: `stash=<sha> mirror=<path>`, both belong in the journal line: a mirror nobody can locate
+-#         is a halt with extra steps.
++#         is a halt with extra steps. When a merge had to be rescued first the line is prefixed with
++#         `merge=<sha> merge_mirror=<dir>`; the stash tokens stay last so `mirror=` is still the last
++#         key on the line, and the dir is named because the abort it precedes is destructive.
+ # exit:   0 the tree is clean now and the mirror is on disk
+ #         1 there was nothing to quarantine; nothing was touched
+-#         2 refused -- nothing was touched, so the caller must halt
++#         2 refused -- nothing was touched, so the caller must halt. "Nothing was touched" is exact for
++#           every arm before the merge rescue, and for the merge arm means the merge is where it was
++#           found: an arm that refuses AFTER the abort says so and names the mirror it made.
+ factory_tree_quarantine() {
+ 	local unit=$1 tree=$2
+ 	local dirt_rc=0 err="" sha="" subject="" patch="" tmp="" restore="" confirm="" confirm_rc=0
+-	local why=""
++	local why="" ip="" ip_kind="" ip_sha="" merge_note=""
++	local merge_err="" merge_dir="" merge_rc=0
+ 
+ 	if [ -z "$unit" ] || [ -z "$tree" ]; then
+ 		printf 'quarantine refused: wants a unit and a tree, got %s/%s\n' "${unit:-nothing}" "${tree:-nothing}" >&2
+@@ -1925,8 +2258,64 @@ factory_tree_quarantine() {
+ 		return 2
+ 	fi
+ 
++	# ------------------------------------------- the shape `git stash` cannot reach: a merge, #248
++	#
++	# Asked before the stash, not after it failed. An in-progress operation is visible in a ref, so
++	# waiting for git to refuse costs the sentence its cause: `git stash failed :: could not write
++	# index` is true of the mechanism and silent about the state, which is the sentence that made the
++	# 12 Nov outage need a human to read `git status` to find out what was wrong.
++	if ip=$(factory_tree_in_progress "$tree"); then
++		ip_kind=${ip%%$'\t'*}
++		ip_sha=${ip#*$'\t'}
++		if [ "$ip_kind" != merge ]; then
++			printf 'quarantine refused: %s -- nothing was stashed, copied or aborted, so the tree is exactly as it was\n' \
++				"$(factory_tree_in_progress_hint "$ip_kind" "$ip_sha")" >&2
++			return 2
++		fi
++		# Not a command substitution: `$(… 2>&1)` collapses git's reason and this sentence into one
++		# captured string whose FIRST line depends on which arm inside the mirror fired, and the journal
++		# keeps only the first stderr line (`factory_git_said`). Capturing stderr to a file and reading it
++		# with the file's own helper is the shape every other refusal here uses, and it keeps the two
++		# sentences in the order a reader acts on: the decision, then git's reason after the colon.
++		merge_err="$FACTORY_RUN/.merge-mirror-err.$$"
++		merge_dir=$(factory_tree_mirror_merge "$unit" "$tree" "$ip_sha" 2>"$merge_err")
++		merge_rc=$?
++		if [ "$merge_rc" -ne 0 ]; then
++			printf 'quarantine refused: a merge of %s is in progress and it could not be mirrored completely, so nothing was aborted :: %s\n' \
++				"${ip_sha:0:9}" "$(factory_git_said "$merge_err")" >&2
++			rm -f -- "$merge_err"
++			return 2
++		fi
++		rm -f -- "$merge_err"
++		merge_note="merge=${ip_sha} merge_mirror=$merge_dir"
++		# The arm's sentence first for the same reason: only the first stderr line reaches the journal.
++		if ! err=$(factory_tree_unmerge "$tree" 2>&1); then
++			# The mirror exists and the merge does not. Say so with the directory in the sentence: a
++			# person resolving this has the copy in hand and the tree still to tidy by hand.
++			printf 'quarantine refused: the merge of %s was mirrored and could not be aborted :: %s -- %s, and the tree still holds the merge\n' \
++				"${ip_sha:0:9}" \
++				"$(printf '%s' "${err:-git said nothing}" | tr '\n\r' '  ' | cut -c1-140)" "$merge_note" >&2
++			return 2
++		fi
++		# Measurement 4: the abort restores HEAD's bytes and removes what the merge staged, and leaves
++		# everything else alone. So the tree may still be dirty, with ordinary dirt the stash arm below
++		# takes -- `git stash` works again the moment MERGE_HEAD is gone, which is the whole reason the
++		# two arms compose instead of competing.
++		dirt_rc=0
++		factory_tree_dirt "$tree" >/dev/null || dirt_rc=$?
++		if [ "$dirt_rc" -eq 1 ]; then
++			printf '%s\n' "$merge_note"
++			return 0
++		elif [ "$dirt_rc" -ne 0 ]; then
++			printf 'quarantine refused: the merge of %s was mirrored and aborted but the tree cannot be read afterwards (rc=%s) -- %s\n' \
++				"${ip_sha:0:9}" "$dirt_rc" "$merge_note" >&2
++			return 2
++		fi
++	fi
++
+ 	if ! err=$(git -C "$tree" stash push -u -m "supervisor quarantine $unit $(date -u +%Y-%m-%dT%H:%M:%SZ)" 2>&1); then
+-		printf 'quarantine refused: git stash failed :: %s\n' "$(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-160)" >&2
++		printf 'quarantine refused: git stash failed :: %s%s\n' "$(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-160)" \
++			"${merge_note:+; the merge was already mirrored and aborted above ($merge_note), so this is the work that was left over}" >&2
+ 		return 2
+ 	fi
+ 
+@@ -1963,14 +2352,16 @@ factory_tree_quarantine() {
+ 	# only reason it is not shipped that way. Ask for the number.
+ 	confirm=$(factory_tree_dirt "$tree") && confirm_rc=0 || confirm_rc=$?
+ 	if [ "$confirm_rc" -eq 0 ]; then
+-		printf 'quarantine refused: git stash exited 0 and %s is still dirty (%s); the work is in stash %s\n' \
+-			"$tree" "${confirm:-git named nothing}" "${sha:0:9}" >&2
++		printf 'quarantine refused: git stash exited 0 and %s is still dirty (%s); the work is in stash %s%s\n' \
++			"$tree" "${confirm:-git named nothing}" "${sha:0:9}" \
++			"${merge_note:+; the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		return 2
+ 	elif [ "$confirm_rc" -ne 1 ]; then
+ 		# An unreadable read is a refusal: the alternative is reporting a successful rescue over a tree
+ 		# nobody has confirmed is clean, which is the claim this whole function exists to earn.
+-		printf 'quarantine refused: git stash exited 0 and the tree could not be read back (%s); the work is in stash %s\n' \
+-			"${confirm:-git gave no reason}" "${sha:0:9}" >&2
++		printf 'quarantine refused: git stash exited 0 and the tree could not be read back (%s); the work is in stash %s%s\n' \
++			"${confirm:-git gave no reason}" "${sha:0:9}" \
++			"${merge_note:+; the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		return 2
+ 	fi
+ 
+@@ -1981,7 +2372,8 @@ factory_tree_quarantine() {
+ 	# makes the bytes actually be in the file; the leg named `the mirror carries its binary` proves it
+ 	# by applying the mirror to a fresh clone and comparing digests, not by counting bytes here.
+ 	if ! mkdir -p -- "$FACTORY_AT_RISK" 2>/dev/null; then
+-		printf 'quarantine refused: %s cannot be created\n' "$FACTORY_AT_RISK" >&2
++		printf 'quarantine refused: %s cannot be created; the work is in stash %s%s\n' "$FACTORY_AT_RISK" \
++			"${sha:0:9}" "${merge_note:+, and the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		restore=$(factory_tree_unstash "$tree" "$sha")
+ 		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
+ 		return 2
+@@ -1998,8 +2390,9 @@ factory_tree_quarantine() {
+ 	# merge instead of through a binary. `2>&1 >"$tmp"` sends stderr to this command substitution's pipe,
+ 	# where the printf can quote it, and stdout to the file, where only the patch belongs.
+ 	if ! err=$(git -C "$tree" stash show -p --binary --include-untracked "$sha" 2>&1 >"$tmp"); then
+-		printf 'quarantine refused: rendering stash %s failed :: %s\n' "${sha:0:9}" \
+-			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" >&2
++		printf 'quarantine refused: rendering stash %s failed :: %s%s\n' "${sha:0:9}" \
++			"$(printf '%s' "${err:-git exited non-zero and said nothing}" | tr '\n\r' '  ' | cut -c1-140)" \
++			"${merge_note:+; the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		rm -f -- "$tmp"
+ 		restore=$(factory_tree_unstash "$tree" "$sha")
+ 		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
+@@ -2011,21 +2404,28 @@ factory_tree_quarantine() {
+ 		why='git exited 0 and wrote no bytes'
+ 		[ -z "$err" ] ||
+ 			why="$why; it said: $(printf '%s' "$err" | tr '\n\r' '  ' | cut -c1-120)"
+-		printf 'quarantine refused: stash %s rendered an empty mirror :: %s\n' "${sha:0:9}" "$why" >&2
++		printf 'quarantine refused: stash %s rendered an empty mirror :: %s%s\n' "${sha:0:9}" "$why" \
++			"${merge_note:+; the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		rm -f -- "$tmp"
+ 		restore=$(factory_tree_unstash "$tree" "$sha")
+ 		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
+ 		return 2
+ 	fi
+ 	if ! mv -f -- "$tmp" "$patch" 2>/dev/null || [ ! -s "$patch" ]; then
+-		printf 'quarantine refused: %s was written but cannot be read back\n' "$patch" >&2
++		printf 'quarantine refused: %s was written but cannot be read back; the work is in stash %s%s\n' \
++			"$patch" "${sha:0:9}" \
++			"${merge_note:+, and the merge was already mirrored and aborted first ($merge_note)}" >&2
+ 		rm -f -- "$tmp"
+ 		restore=$(factory_tree_unstash "$tree" "$sha")
+ 		[ -z "$restore" ] || printf 'quarantine: %s\n' "$restore" >&2
+ 		return 2
+ 	fi
+ 
+-	printf 'stash=%s mirror=%s\n' "${sha:0:9}" "$patch"
++	# The merge tokens go FIRST and the stash tokens last, and that order is a contract with the reader:
++	# `q_mirror_of` in the selftest takes the text after the LAST `mirror=` on the line, so a note
++	# appended after the patch path would be read as the patch. `merge_mirror=` is deliberately not
++	# spelled `mirror=` -- one key per kind of copy, so grepping for `mirror=` finds the patch.
++	printf '%sstash=%s mirror=%s\n' "${merge_note:+$merge_note }" "${sha:0:9}" "$patch"
+ 	return 0
+ }
+ 
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index 2d9e3fc..46b8982 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -2167,6 +2167,498 @@ for tree in "$repo" "$wt"; do
+ 		'definitely-not-a-git-subcommand'
+ done
+ 
++# --------------------------------- the merge a killed tick left half done (#248, the second outage)
++#
++# Everything above this line quarantines a tree with `git stash`. These legs are about the tree that
++# `git stash` refuses, which is the tree that stopped the queue for 10h13m32s on 12 Nov: a tick killed
++# between staging its resolved files and committing `git merge origin/main`, leaving `MERGE_HEAD`, 16
++# staged paths and one path at three index stages. Measured off the journals, 54 `HALTED` activations
++# and 37 queued units, two of them an APPROVED/CLEAN pull request the pass never reached the merge step
++# for. `issue-247`, the tree the merged fix was written for, had already been cleaned by hand; the tree
++# that froze the queue was a different one, and the sentence it left -- `git stash failed :: error: could
++# not write index … needs merge` -- is true of the mechanism and silent about the state.
++#
++# The legs are the both-polarities shape this file uses everywhere else, and each polarity is a
++# different arm of `factory_tree_quarantine`:
++#
++#   the merge alone       the rescue mirrors, aborts, and the queue runs again -- with NO stash, because
++#                         the merge owned every byte the tree held. That "no stash" is what says the
++#                         abort happened rather than a stash swallowing the conflict.
++#   the merge and a draft the same rescue, and the tree ends clean by TWO mechanisms: the merge aborted,
++#                         the leftover stashed and mirrored. This is the leg the composition claim lives
++#                         on -- `git stash` works again exactly when `MERGE_HEAD` is gone, so the two
++#                         arms compose instead of competing.
++#   the mirror is a real  the documented restore procedure is RUN, in a second worktree, from the
++#   copy                    directory the journal named -- and reproduces the index sides and every byte
++#                         that was in the tree. Nothing else in this file can say the word "back".
++#   four shapes refuse    cherry-pick, rebase, revert, and unmerged-with-nothing-in-progress: the harness
++#                         never creates them, so it aborts none of them, and each names itself and the
++#                         command that ends it. `HALT` already asserts the tree was not moved by a byte.
++#   no box, no abort      an uncreatable mirror box refuses with the merge STILL IN PROGRESS. The
++#                         ordinary refusal legs count dirty paths; this one asks for `MERGE_HEAD` and
++#                         the three index sides, because "nothing was touched" means something different
++#                         about a merge.
++#   ordinary dirt is not  the control: an edit and an untracked file still take the stash arm, and the
++#   a merge               journal line for it must NOT carry `merge=`. Without it every leg above could
++#                         be satisfied by a rescue that fired on everything.
++#
++# Both trees again, because the outage was in a linked worktree (`/home/rodney/prj/wt/issue-303`), where
++# `.git` is a file and a rebase's bookkeeping lives under `.git/worktrees/<name>/`.
++q_merge_mirror_of() { # -> the merge mirror directory from the newest journal line naming one
++	local line="" p=""
++	line=$(grep -F 'TREE-QUARANTINED' "$FACTORY_LOG/supervisor.log" 2>/dev/null | tail -n 1) || true
++	[ -n "$line" ] || {
++		printf '\n'
++		return 0
++	}
++	p=$(printf '%s\n' "$line" | sed -n 's/.*merge_mirror=\([^ ]*\).*/\1/p')
++	[ -n "$p" ] || printf '\n'
++	printf '%s\n' "$p"
++}
++
++q_merge_count() { # -> merge mirrors in the box, for the legs that assert none was written
++	local n=0
++	n=$(find "$FACTORY_AT_RISK" -type d -name '*-merge-*' 2>/dev/null | grep -c .) || n=0
++	printf '%s\n' "$n"
++}
++
++q_merge_plant() { # tree -> a merge that stopped, the way the harness leaves one
++	local tree=$1
++	git -C "$tree" merge --no-commit --no-ff side >/dev/null 2>&1 && return 1
++	git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || return 1
++	[ -n "$(git -C "$tree" diff --name-only --diff-filter=U)" ] || return 1
++	return 0
++}
++
++q_in_progress() { # tree -> `<kind> <sha>` from the harness's own predicate
++	local s=""
++	s=$(factory_tree_in_progress "$1" 2>/dev/null) || return 1
++	printf '%s\n' "$s" | tr '\t' ' '
++}
++
++# expect_merge LABEL TREE WANT [NEEDLES]
++#   WANT is RESCUE (merge-only tree: mirror, abort, clean, no stash) or RESCUE_STASH (the same rescue on
++#   a tree that also holds work the merge does not own: stash AND patch). NEEDLES are paths the patch
++#   has to carry, and on RESCUE the list is empty because there is no patch.
++expect_merge() { # label tree want [needles]
++	local label=$1 tree=$2 want=$3 needles=${4:-}
++	local rc=0 out="" bad="" mm="" mh="" paths="" needle
++
++	mh=$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null) || mh=""
++	paths=$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')
++	# The plant is the leg's own precondition, and `expect_merge` is called only after `q_merge_plant`
++	# answered 0 -- so if MERGE_HEAD is empty here, the leg was wired to the wrong helper and the whole
++	# body below would assert a rescue of a tree that has nothing to rescue. Refuse the leg, not the tree.
++	if [ -z "$mh" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s called with no merge in progress, so nothing below can fail\n' "$label"
++		return 0
++	fi
++	out=$(factory_tree_stop TICK-HALTED selftest "$tree" 2>&1) || rc=$?
++
++	[ "$rc" = 0 ] || bad="the unit was stopped (exit $rc): $(printf '%s' "$out" | cut -c1-120)"
++	[ -e "$FACTORY_HALT" ] && bad="${bad:+$bad; }a HALT file was written, so every other unit stopped too"
++	git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 &&
++		bad="${bad:+$bad; }MERGE_HEAD is still there -- the merge was not taken out of the tree"
++	[ -z "$(git -C "$tree" diff --name-only --diff-filter=U)" ] ||
++		bad="${bad:+$bad; }index stages are left behind: $(git -C "$tree" diff --name-only --diff-filter=U | tr '\n' ' ')"
++	q_dirt "$tree" | grep -qx 0 ||
++		bad="${bad:+$bad; }the tree is still dirty, so the pass could not have continued"
++	q_journal_has "TREE-QUARANTINED selftest" ||
++		bad="${bad:+$bad; }the journal never says the tree was quarantined"
++	q_journal_has 'merge=' ||
++		bad="${bad:+$bad; }the journal never names the merge it took out, so the rescue is unattributable"
++	mm=$(q_merge_mirror_of)
++	[ -n "$mm" ] || bad="${bad:+$bad; }the journal names no merge mirror"
++	if [ -n "$mm" ]; then
++		[ -d "$mm" ] || bad="${bad:+$bad; }the merge mirror $mm is not a directory"
++		[ -s "$mm/RESTORE.txt" ] || bad="${bad:+$bad; }$mm/RESTORE.txt is missing or empty -- a copy with no instructions is a rumour"
++		[ -s "$mm/files/manifest.txt" ] || bad="${bad:+$bad; }$mm/files/manifest.txt is missing or empty"
++		[ -s "$mm/head.txt" ] || bad="${bad:+$bad; }$mm/head.txt is missing, so the copy cannot be put back on a commit"
++		[ -s "$mm/merge-head.txt" ] || bad="${bad:+$bad; }$mm/merge-head.txt is missing, so the conflict cannot be re-created"
++		[ -s "$mm/stages.txt" ] || bad="${bad:+$bad; }$mm/stages.txt is empty, so nothing records the sides that were in the index"
++		grep -qF -- "$mh" "$mm/merge-head.txt" 2>/dev/null ||
++			bad="${bad:+$bad; }the mirror names a different MERGE_HEAD than the tree held ($mh)"
++		# Every path the merge was holding has to be in the manifest: this leg planted them, so a mirror
++		# that quietly dropped one is a copy that would restore a half-conflicted tree.
++		for needle in ${paths:-keepme.txt}; do
++			grep -qF -- "$needle" "$mm/files/manifest.txt" 2>/dev/null ||
++				bad="${bad:+$bad; }the manifest does not carry $needle"
++		done
++	fi
++	case "$want" in
++	RESCUE)
++		# No stash, and no patch: the merge was all the tree had, so anything the rescue stashed would be
++		# the conflict itself -- which is the thing that must be aborted, not hidden.
++		q_stash_is_ours "$tree" selftest &&
++			bad="${bad:+$bad; }a merge-only tree ended up in refs/stash, so the abort did not happen and a stash did"
++		;;
++	RESCUE_STASH)
++		q_stash_is_ours "$tree" selftest ||
++			bad="${bad:+$bad; }the work the merge did not own is not in refs/stash -- it was dropped with the merge"
++		local pm
++		pm=$(q_mirror_of)
++		[ -n "$pm" ] && [ -s "$pm" ] || bad="${bad:+$bad; }the leftover has no patch, so its only copy is a stash entry"
++		for needle in ${needles//,/ }; do
++			[ -n "$pm" ] && grep -q -- "$needle" "$pm" 2>/dev/null ||
++				bad="${bad:+$bad; }the leftover's patch does not contain $needle"
++		done
++		;;
++	esac
++
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s %s\n' "$label" "$bad"
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s %s\n' "$label" "$out"
++	fi
++	return 0
++}
++
++# The copy, used. This is the leg that makes "a person can put it back" a measured claim instead of a
++# property of the file listing: it runs the procedure RESTORE.txt gives, in a detached worktree of the
++# same repository, off the directory the JOURNAL named, and compares what it gets against what was in
++# the tree before the rescue. The record is index stages, `git status --porcelain -uno`, and a sha256 of
++# every path the merge owned -- untracked work is deliberately outside the claim, because RESTORE.txt
++# sends that to the stash patch and this leg would be dishonest to score it here.
++merge_mirror_puts_the_tree_back() { # label tree
++	local label=$1 tree=$2
++	local rec="" before="" mm="" head_sha="" mh="" rw="" n="" k="" p="" s="" bad=""
++	# The reset names the leg's own unit: `q_reset` clears that unit's streak counter, and both trees run
++	# this leg under one unit name, so clearing `selftest` would leave the second tree inheriting the
++	# first tree's accident count. Measured 12 Nov: primary passed and worktree failed with `the rescue
++	# refused` -- a streak halt on a unit that had never been quarantined in that tree.
++	q_reset "$tree" TICK-QUARANTINE-RESTORE
++	if ! q_merge_plant "$tree"; then
++		printf '  SKIP  %-34s the merge resolved itself, so there is no half-done merge to mirror\n' "$label"
++		return 0
++	fi
++	# The shape the outage was: a resolution the tick had staged, a path still holding its conflict, and
++	# an edit the merge does not own. Three manifest kinds, and the live conflict is what makes the
++	# re-merge in step 2 the thing under test rather than a formality -- resolving the only conflict here
++	# would have mirrored a merge that was already finished.
++	printf 'a resolution the tick had staged\n' >>"$tree/tracked.txt"
++	git -C "$tree" add -- tracked.txt
++	printf 'edited but never staged\n' >>"$tree/sub/nested.txt"
++	before=$(q_merge_record "$tree")
++
++	# `TICK-QUARANTINE-RESTORE`, not `selftest`: the streak counter is keyed on the unit, this leg is the
++	# third quarantine its tree has seen, and the legs run in one process where the ledger file's own path
++	# is frozen at source time -- so the per-leg `factory_ledger_clear` the other legs use would clear a
++	# different file than the one being written (H-0128). A distinct unit both fixes that and pins the
++	# fact that the allowance is per unit: a merge on a unit nobody has quarantined before must not
++	# inherit another unit's accident count.
++	if ! factory_tree_stop TICK-HALTED TICK-QUARANTINE-RESTORE "$tree" >/dev/null 2>&1; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the rescue refused, so there was no copy to test\n' "$label"
++		return 0
++	fi
++	mm=$(q_merge_mirror_of)
++	if [ ! -s "$mm/RESTORE.txt" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s the journal named no usable merge mirror (%s)\n' "$label" "${mm:-nothing}"
++		return 0
++	fi
++	head_sha=$(cat "$mm/head.txt")
++	mh=$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null) || mh=""
++	# The mirror names the merge it copied, and the tree no longer does -- read it from the copy, not from
++	# the state the rescue just changed.
++	[ -n "$mh" ] || mh=$(cat "$mm/merge-head.txt")
++	rw="$work/restore-$(basename -- "$tree")"
++	git -C "$tree" worktree remove --force "$rw" >/dev/null 2>&1 || true
++	if ! git -C "$tree" worktree add -q --detach "$rw" "$head_sha" 2>/dev/null; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s a worktree at %s could not be created, so the procedure was never run\n' \
++			"$label" "${head_sha:0:9}"
++		return 0
++	fi
++	# RESTORE.txt's steps 2 and 3, in the order it gives them. The re-merge is expected to exit non-zero:
++	# it is the conflict coming back, which is the point of asking for it.
++	git -C "$rw" merge --no-commit --no-ff "$mh" >/dev/null 2>&1 || true
++	while IFS=$'\t' read -r n k p s; do
++		[ -n "$p" ] || continue
++		case "$k" in
++		staged)
++			cp -f -- "$mm/files/$n" "$rw/$p" && git -C "$rw" add -- "$p"
++			;;
++		unstaged) cp -f -- "$mm/files/$n" "$rw/$p" ;;
++		esac
++	done <"$mm/files/manifest.txt"
++	rec=$(q_merge_record "$rw")
++	git -C "$tree" worktree remove --force "$rw" >/dev/null 2>&1 || true
++
++	if [ -z "$before" ]; then
++		bad='the record taken before the rescue was empty, so the comparison below cannot fail'
++	elif [ "$before" != "$rec" ]; then
++		bad="the restored tree is not the tree that was found:"
++		printf '%s\n' "$before" >"$work/restore-before"
++		printf '%s\n' "$rec" >"$work/restore-after"
++	fi
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s %s\n' "$label" "$bad"
++		if [ -s "$work/restore-before" ]; then
++			# `|| true` is not decoration: `diff` exits 1 when the two records differ, and this is the
++			# last command of the branch. With `pipefail` and `set -e` at the top of this file that made
++			# the whole suite die on its own reporting -- measured 12 Nov, `RUN INCOMPLETE -- died with
++			# exit 1 after 150 ok and 1 FAIL, before any verdict`, the exact failure mode the cleanup
++			# trap at the top of this file exists to announce. A leg that reports a failure must survive
++			# reporting it, or the tally never prints and nobody knows how many legs never ran.
++			diff "$work/restore-before" "$work/restore-after" | sed 's/^/          /' || true
++		fi
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s re-merged from %s and %s in a second worktree: %s\n' "$label" \
++			"${head_sha:0:9}" "${mh:0:9}" "$(printf '%s\n' "$before" | grep -c . ) lines of index and bytes, identical"
++	fi
++	return 0
++}
++
++# The record the copy is compared against. Two things are deliberately NOT in it, both because a merge
++# re-render is not a byte replay:
++#
++#   the worktree bytes of an unmerged path   git writes the `>>>>>>>` line from the ref you pass, so
++#         merging by branch and by sha give different bytes over identical content (measured 12 Nov:
++#         `>>>>>>> side` against `>>>>>>> df237c3…`, content lines equal). The three SIDES are in the
++#         record instead -- `ls-files -u` prints each side's blob sha, which is a byte-identity claim on
++#         ours/theirs/base and holds across both ref forms (measured identical).
++#   untracked work   RESTORE.txt sends that to the stash patch, and this leg would be dishonest to score
++#         it here while the restore worktree holds no such file.
++#
++# Relative paths throughout, so the two worktrees are comparable.
++q_merge_record() { # tree -> the record
++	local tree=$1 p="" u=""
++	u=$(git -C "$tree" diff --name-only --diff-filter=U 2>/dev/null | sort)
++	{
++		git -C "$tree" ls-files -u
++		git -C "$tree" status --porcelain -uno
++		git -C "$tree" ls-files | while IFS= read -r p; do
++			[ -f "$tree/$p" ] || continue
++			case $'\n'"$u"$'\n' in
++			*$'\n'"$p"$'\n'*) continue ;;
++			esac
++			printf '%s  %s\n' "$(sha256sum <"$tree/$p" | cut -d' ' -f1)" "$p"
++		done
++	} 2>/dev/null | sort
++}
++
++merge_rescue_control_ordinary_dirt_is_not_a_merge() { # label tree
++	local label=$1 tree=$2 rc=0 bad="" line=""
++	q_reset "$tree"
++	q_dirty "$tree"
++	factory_tree_stop TICK-HALTED selftest "$tree" >/dev/null 2>&1 || rc=$?
++	line=$(grep -F 'TREE-QUARANTINED selftest' "$FACTORY_LOG/supervisor.log" | tail -n 1)
++	[ "$rc" = 0 ] || bad="the ordinary rescue left $rc"
++	q_stash_is_ours "$tree" selftest || bad="${bad:+$bad; }the work is not in refs/stash, so the stash arm did not run"
++	case "$line" in
++	*merge=*) bad="${bad:+$bad; }its journal line carries merge= -- $(printf '%s' "$line" | cut -c1-80)" ;;
++	esac
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s %s\n' "$label" "$bad"
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s stash arm only, no merge token: %s\n' "$label" \
++			"$(printf '%s' "${line#*TREE-QUARANTINED selftest }" | cut -c1-72)"
++	fi
++	return 0
++}
++
++merge_rescue_refusal_touches_nothing() { # label tree kind needle
++	local label=$1 tree=$2 kind=$3 needle=$4
++	local rc=0 out="" bad="" mh_before="" stages_before="" m_before=0 m_after=0
++	mh_before=$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null) || mh_before=""
++	stages_before=$(git -C "$tree" ls-files -u | sort)
++	m_before=$(q_merge_count)
++	out=$(factory_tree_stop TICK-HALTED selftest "$tree" 2>&1) || rc=$?
++	m_after=$(q_merge_count)
++	[ "$rc" = 4 ] || bad="the tick left $rc, want 4 -- a refusal that does not halt is a refusal that proceeds"
++	[ -e "$FACTORY_HALT" ] || bad="${bad:+$bad; }no HALT file, so factory_halted() would not stop the pass"
++	q_journal_has "$needle" ||
++		bad="${bad:+$bad; }the refusal sentence does not name the state ('$needle'), so any refusal would satisfy this leg"
++	[ "$m_after" = "$m_before" ] ||
++		bad="${bad:+$bad; }it mirrored a $kind anyway -- the harness aborts it, so it copies nothing"
++	[ "$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null || printf '')" = "$mh_before" ] ||
++		bad="${bad:+$bad; }MERGE_HEAD changed: a $kind refusal must leave the tree exactly as it was"
++	[ "$(git -C "$tree" ls-files -u | sort)" = "$stages_before" ] ||
++		bad="${bad:+$bad; }the index sides changed under a refusal that promised to touch nothing"
++	if [ -n "$bad" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s %s\n' "$label" "$bad"
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s %s\n' "$label" "$(printf '%s' "$out" | cut -c1-96)"
++	fi
++	reset_tree "$tree"
++	return 0
++}
++
++for tree in "$repo" "$wt"; do
++	where=primary
++	if [ "$tree" = "$wt" ]; then
++		where=worktree
++	fi
++	# Top of the loop, not inside an `if`: bash accepts `local` anywhere in a function and refuses it in
++	# the file body, and this loop is the file body.
++	mh_before="" st_before="" local_sha="" mr_rc=0 mr_bad=""
++
++	merge_rescue_control_ordinary_dirt_is_not_a_merge "[$where] ordinary dirt is not a merge" "$tree"
++
++	q_reset "$tree"
++	if q_merge_plant "$tree"; then
++		expect_merge "[$where] a merge left half-done" "$tree" RESCUE
++	else
++		printf '  SKIP  %-34s the merge resolved itself, so there is nothing to rescue\n' \
++			"[$where] a merge left half-done"
++	fi
++
++	# The same merge with a draft beside it that the merge does not own. The composition is the claim:
++	# `git stash` refuses the first state and succeeds on the second, so the arms run in sequence and the
++	# tree ends clean with two copies rather than halting on the leftover.
++	q_reset "$tree"
++	if q_merge_plant "$tree"; then
++		printf 'quarantine me\n' >>"$tree/tracked.txt"
++		printf 'nobody else has this\n' >"$tree/scratch-notes.txt"
++		expect_merge "[$where] a merge and an unrelated draft" "$tree" RESCUE_STASH \
++			"tracked.txt,scratch-notes.txt"
++	else
++		printf '  SKIP  %-34s the merge resolved itself\n' "[$where] a merge and an unrelated draft"
++	fi
++
++	merge_mirror_puts_the_tree_back "[$where] the mirror puts the tree back" "$tree"
++
++	# ------------------------------------------------- the four shapes the harness never creates
++	#
++	# `grep -n "cherry-pick\|git rebase" factory/*.sh` answers nothing: the supervisor merges and does
++	# nothing else. So an interactive sequence interrupted in a tree the timer owns is a person's work,
++	# and the rescue's job is to say what it is and leave it alone -- the `HALT` assertions below that
++	# MERGE_HEAD and the index sides did not move are the whole point of these four legs. Each names its
++	# own arm because all four refuse with one shape, and a leg satisfied by any refusal cannot tell
++	# that the arm it was written for was deleted.
++	q_reset "$tree"
++	git -C "$tree" cherry-pick side >/dev/null 2>&1 || true
++	if [ -n "$(q_in_progress "$tree" | grep '^cherry-pick' || true)" ]; then
++		merge_rescue_refusal_touches_nothing "[$where] a cherry-pick is someone's work" "$tree" \
++			cherry-pick 'a cherry-pick of'
++	else
++		printf '  SKIP  %-34s the cherry-pick did not stop, so there was nothing to refuse\n' \
++			"[$where] a cherry-pick is someone's work"
++		reset_tree "$tree"
++	fi
++
++	q_reset "$tree"
++	git -C "$tree" rebase side >/dev/null 2>&1 || true
++	if [ -n "$(q_in_progress "$tree" | grep '^rebase' || true)" ]; then
++		merge_rescue_refusal_touches_nothing "[$where] a rebase is not mirrorable" "$tree" \
++			rebase 'a rebase is in progress'
++	else
++		printf '  SKIP  %-34s the rebase did not stop, so there was nothing to refuse\n' \
++			"[$where] a rebase is not mirrorable"
++		reset_tree "$tree"
++	fi
++
++	q_reset "$tree"
++	git -C "$tree" revert --no-commit HEAD >/dev/null 2>&1 || true
++	if [ -n "$(q_in_progress "$tree" | grep '^revert' || true)" ]; then
++		merge_rescue_refusal_touches_nothing "[$where] a revert is someone's work" "$tree" \
++			revert 'a revert of'
++	else
++		printf '  SKIP  %-34s the revert applied cleanly, so REVERT_HEAD was never set\n' \
++			"[$where] a revert is someone's work"
++		reset_tree "$tree"
++	fi
++
++	# Unmerged entries with NOTHING in progress -- what a conflicted `git stash pop` leaves, and the one
++	# shape with no ref to name and no `--abort` to run. The predicate still has to see it, because a
++	# verdict that calls this merely "dirty" sends the caller to `git stash`, which refuses it.
++	q_reset "$tree"
++	printf 'stashed away\n' >>"$tree/tracked.txt"
++	git -C "$tree" stash push -m selftest-pop >/dev/null 2>&1 || true
++	printf 'changed under the stash\n' >>"$tree/tracked.txt"
++	git -C "$tree" add -- tracked.txt >/dev/null 2>&1 || true
++	git -C "$tree" commit -qm pop-base >/dev/null 2>&1 || true
++	git -C "$tree" stash pop >/dev/null 2>&1 || true
++	if [ -n "$(q_in_progress "$tree" | grep '^unmerged' || true)" ]; then
++		merge_rescue_refusal_touches_nothing "[$where] stages with nothing in progress" "$tree" \
++			unmerged 'unmerged entries with nothing in progress'
++	else
++		printf '  SKIP  %-34s the stash pop did not conflict\n' "[$where] stages with nothing in progress"
++	fi
++	reset_tree "$tree"
++	git -C "$tree" stash clear >/dev/null 2>&1 || true
++
++	# The predicate's own two polarities, on the trees these legs actually have: a clean tree answers
++	# nothing (so the merge arm cannot fire on a tree with no work), and a conflicted merge answers
++	# `merge` plus its sha. One polarity alone is also satisfied by a predicate that always answers
++	# `merge`, which is the failure that would abort every dirty tree the loop owns.
++	q_reset "$tree"
++	if factory_tree_in_progress "$tree" >/dev/null 2>&1; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-34s a clean tree answers in progress -- every rescue below would fire on nothing\n' \
++			"[$where] control: clean is not in progress"
++	else
++		pass=$((pass + 1))
++		printf '  ok    %-34s nothing in progress on a clean tree\n' "[$where] control: clean is not in progress"
++	fi
++	q_reset "$tree"
++	if q_merge_plant "$tree"; then
++		local_sha=$(git -C "$tree" rev-parse MERGE_HEAD)
++		if [ "$(q_in_progress "$tree")" = "merge $local_sha" ]; then
++			pass=$((pass + 1))
++			printf '  ok    %-34s a stopped merge answers merge %s\n' "[$where] control: a merge answers" "${local_sha:0:9}"
++		else
++			fail=$((fail + 1))
++			printf '  FAIL  %-34s answered [%s], want [merge %s]\n' "[$where] control: a merge answers" \
++				"$(q_in_progress "$tree")" "$local_sha"
++		fi
++	else
++		printf '  SKIP  %-34s the merge resolved itself\n' "[$where] control: a merge answers"
++	fi
++	reset_tree "$tree"
++
++	# An uncreatable box, and the merge left exactly where it was found. The ordinary `no mirror, so no
++	# clean` leg counts dirty paths; on a merge that count is the same before and after an ABORT, so the
++	# count cannot tell "refused" from "aborted" and this leg asks for the state itself.
++	q_reset "$tree"
++	if q_merge_plant "$tree"; then
++		mh_before=$(git -C "$tree" rev-parse MERGE_HEAD)
++		st_before=$(git -C "$tree" ls-files -u | sort)
++		: >"$work/blocker-m"
++		FACTORY_AT_RISK=$work/blocker-m/underneath \
++			factory_tree_stop TICK-HALTED selftest "$tree" >"$work/mr-out" 2>&1 || mr_rc=$?
++		FACTORY_AT_RISK=$work/at-risk
++		[ "$mr_rc" = 4 ] || mr_bad="the tick left $mr_rc, want 4"
++		[ -e "$FACTORY_HALT" ] || mr_bad="${mr_bad:+$mr_bad; }no HALT file for a merge that could not be mirrored"
++		q_journal_has 'could not be mirrored completely' ||
++			mr_bad="${mr_bad:+$mr_bad; }the refusal does not say the mirror is why, so it reads as any other refusal"
++		# The reason has to survive the trip, not merely be printed. The composed line is capped at 200
++		# chars by `factory_git_said`, and an earlier wording put the mirror's directory in front of the
++		# reason -- measured 12 Nov: `…so nothing was aborted :: merge mirror refused: /tmp/…tmp.1640347
++		# cannot be created (git line cut at 200 of 288 chars)`. The journal then carried the arm and lost
++		# the cause, which is #267's complaint about a line that names a cause it does not know, reached
++		# from the truncation side. So the needle is the reason, and it sits before the path.
++		q_journal_has 'cannot create the mirror directory' ||
++			mr_bad="${mr_bad:+$mr_bad; }the line drops the mirror's own reason, which is the half a reader acts on"
++		[ "$(git -C "$tree" rev-parse -q --verify MERGE_HEAD 2>/dev/null || printf '')" = "$mh_before" ] ||
++			mr_bad="${mr_bad:+$mr_bad; }MERGE_HEAD is gone -- the arm that cannot copy the merge aborted it anyway"
++		[ "$(git -C "$tree" ls-files -u | sort)" = "$st_before" ] ||
++			mr_bad="${mr_bad:+$mr_bad; }the index sides changed: the merge was half-taken, which is worse than either answer"
++		if [ -n "$mr_bad" ]; then
++			fail=$((fail + 1))
++			printf '  FAIL  %-34s %s\n' "[$where] no box, so no abort" "$mr_bad"
++		else
++			pass=$((pass + 1))
++			printf '  ok    %-34s %s\n' "[$where] no box, so no abort" \
++				"$(sed -n 's/.*TREE-QUARANTINE-REFUSED[^|]*/&/p' "$work/mr-out" | cut -c1-90)"
++		fi
++	else
++		printf '  SKIP  %-34s the merge resolved itself\n' "[$where] no box, so no abort"
++	fi
++	FACTORY_AT_RISK=$work/at-risk
++	reset_tree "$tree"
++done
++
+ # The mirror has to land in the fixture box and nowhere else. `FACTORY_AT_RISK` defaults to a real
+ # directory whose whole contents are work that exists nowhere else, so a leg that inherited the
+ # default would tidy the thing it is describing -- and would do it quietly, because the file it moves

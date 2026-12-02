@@ -1,0 +1,3 @@
+ factory/common.sh   | 428 +++++++++++++++++++++++++++++++++++++++++++--
+ factory/selftest.sh | 492 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 906 insertions(+), 14 deletions(-)

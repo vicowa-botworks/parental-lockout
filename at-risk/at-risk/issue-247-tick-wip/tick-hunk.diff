@@ -1,0 +1,868 @@
+diff --git a/docs/factory.md b/docs/factory.md
+index 0b2d5cd..02e1196 100644
+--- a/docs/factory.md
++++ b/docs/factory.md
+@@ -298,6 +298,7 @@ Everything is an environment override with a default, in `factory/common.sh`.
+ | `FACTORY_REPO` | from `origin` | `owner/name`; set it when the remote is a fork you do not want to file against |
+ | `FACTORY_REVIEWER` | `hermesvicowa` | who a review is requested from |
+ | `FACTORY_TREES` | `../wt` | where per-unit worktrees live; deliberately not under `/tmp` |
++| `FACTORY_AT_RISK` | `../at-risk` | where a stopped tick's unpushed commits are mirrored; beside `FACTORY_TREES`, never inside it |
+ | `FACTORY_TICK_TIMEOUT` | `2700` | one session's ceiling, seconds |
+ | `FACTORY_BUDGET` | `5400` | one pass's ceiling, so activations cannot overlap |
+ | `FACTORY_MAX_TICKS` | `3` | sessions one pass may start |
+@@ -471,6 +472,70 @@ in a tree git cannot read), and one journal line per path carrying that path's o
+ that drops the `|| return $?` is caught by the step as well, because the alternative is a pass that
+ asks the question and throws the answer away.
+ 
++## When a tick stops clean and delivers nothing
++
++`exit=0` from `opencode run` is a verdict on whether the session closed its turn. It is not a verdict on
++whether the turn said anything, and it is not a verdict on whether anything was pushed. Measured over the
++202 tick logs the harness host keeps in `factory/log` (as at 9 Nov, 00:1Z): six ticks closed with 0 and
++delivered nothing — two of them the pair #247 was written about, on 8 Nov, and four more before them —
++and the journal said one seven-word sentence about all six: `TICK-UNDELIVERED … exit=0 with no pull
++request on <branch>`. That was all the supervisor could see. Two shapes account for four of the six.
++
++- **A tool call nothing dispatched.** The model asks for a tool by a name the CLI cannot match, the CLI
++  prints the call as text, the text becomes the assistant's reply, the turn closes, the run exits 0.
++  `20261108T233014Z.unclaimed:246.log` is 710 lines and ends, at line 710, with `<function=executae>`;
++  `20261108T175614Z.unclaimed:239.log` is 20 lines and ends inside its very first call,
++  `<function=tools.opencode>`. The name is printed and never judged, because a log records what the model
++  typed and not what the CLI would have dispatched: `edit_file` appears 247 times in this corpus and every
++  one of them is in the single log whose issue text quotes it back. Reading the logs cannot tell you
++  whether a name is a tool today, and a list that decides would go stale the day the tool set moves.
++- **An assistant turn that emitted nothing.** `20261108T215923Z.unclaimed:241.log` is 6411 lines and its
++  last line is the turn opener `> factory · default-model-fast`. That tree was clean and held four
++  finished commits on `issue-241`: work, on one directory on one machine, reachable from no queue that
++  reads pull requests.
++
++So `factory_stop_reason` (`factory/common.sh`) reads the shape of the tick's last emission and
++`TICK-UNDELIVERED` now says which of the two it was: `exit=0 refused as completion` when the run ended on
++undispatched call markup or on an empty turn, and the old plain verdict with the last line quoted when
++nothing of the kind is there. It reads the text after the **last turn opener**, and that scoping is load
++bearing: the tick handed #247 itself carries nine `<function=` hits, because the issue quotes
++`<function=executae>` at it, so a whole-file grep reports a misspelled tool call for a tick that
++misspelled nothing. `20261108T060114Z.address_review:231.log` is the other half of the polarity -- it
++ends on `<function=<function_43 edit>` and delivered anyway, having pushed three lines earlier -- so the
++reason is printed by the arm that has already established there is no pull request, and is never a
++substitute for that read. A name is scrubbed of control bytes and cut at 60, because it is the model's
++own bytes going onto a journal line.
++
++**A reason does not recover a commit, so both stopping arms also mirror them.** `exit=0` with no pull
++request, and a non-zero exit including the `FACTORY_TICK_TIMEOUT` ceiling, each call
++`factory_preserve_unpushed`: `git bundle create $FACTORY_AT_RISK/branch-<unit>-<tip>.bundle
++origin/main..<branch>`, then `PRESERVED <path> (<n> commit(s) on <branch> at <tip>)` with the restore
++command on the same line, then 0 mirrored / 1 nothing was owed / 2 refused -- three codes because
++"nothing ahead" and "it is saved" are different sentences. The write is read back with `git bundle
++verify`; a file that does not verify is `PRESERVE-UNVERIFIED` and never `PRESERVED`, because a claim
++about a write nobody re-read is this repository's most repeated failure. The mirror's own failure never
++changes the tick's verdict: the unit goes back to the queue either way.
++
++Recovery, from the line the journal prints:
++
++```
++git clone <remote-url> r.git && git -C r.git fetch <path> refs/heads/<branch>
++```
++
++The prerequisite form is what keeps the mirror cheap *and* what fixes that sentence: 28,601 bytes for
++`issue-241`'s four commits and 18,551 for `issue-235`'s six, where full history is 17,647,835 bytes and
++re-copies the 10 MB `plock` blob on every stop. It is not self-contained -- `git clone <bundle>` on a
++machine holding nothing answers `error: Repository lacks these prerequisite commits` -- which is why the
++shipped sentence names the clone first rather than an in-place `git bundle unbundle`.
++
++**Neither change re-runs the unit, and it would not have been right to.** The queue already re-offers a
++unit on a later pass, and that is what rescued #239: two undelivered stops at 17:56 and 18:12 and a 2700 s
++ceiling at 21:47, then pull request #245 delivered it. A retry inside the same pass would have spent a
++second model run on a typo in a tool name and on a clean tree holding four finished commits, neither of
++which was shown to be transient, and it would have had to decide whether the first attempt left
++half-applied work -- the question `TICK-HALTED` exists to stop a tick from answering. What a retry buys
++is throughput, and the timer is already the thing that provides it.
++
+ ## Exit codes, because a timer has to tell these apart
+ 
+ `0` the pass is over · `3` the queue could not be read, so nothing was attempted · `4` a tick failed
+diff --git a/factory/common.sh b/factory/common.sh
+index 045e0aa..37b05f5 100644
+--- a/factory/common.sh
++++ b/factory/common.sh
+@@ -96,6 +96,17 @@ factory_trees_default() {
+ 
+ FACTORY_TREES=${FACTORY_TREES:-$(factory_trees_default)}
+ 
++# Where a stopped tick's unpushed commits are mirrored (#247, H-0056). Derived from the same parent as
++# the trees directory, so it lands beside it -- `/home/rodney/prj/at-risk` on this box -- and not under
++# it: `git worktree remove` and a prune of `$FACTORY_TREES` must never be able to take the mirror with
++# them, for the same reason the trees themselves are not under `/tmp`.
++factory_at_risk_default() {
++	local trees=${FACTORY_TREES:-$(factory_trees_default)}
++	printf '%s\n' "$(dirname -- "${trees%/}")/at-risk"
++}
++
++FACTORY_AT_RISK=${FACTORY_AT_RISK:-$(factory_at_risk_default)}
++
+ # Cadences, seconds. A unit waiting on a reviewer is re-poked at most this often; the timer
+ # itself may fire far more often, because a wait-state tick spends no model tokens.
+ FACTORY_REVIEW_POKES=${FACTORY_REVIEW_POKES:-1800}
+@@ -1112,6 +1123,223 @@ factory_tree_halt() {
+ 	esac
+ }
+ 
++# --------------------------------------------------- a stop that delivered nothing (#247)
++#
++# `exit=0` from `opencode run` means the session closed its turn. It does not mean the turn said
++# anything, and it does not mean anything was pushed. Measured over the 196 tick logs this box has
++# kept: six ticks closed with exit 0 and no pull request, and their last lines are three different
++# things.
++#
++#   two end on a tool call the harness never dispatched, because the name is not a tool.
++#     `20261108T233014Z.unclaimed:246.log` ends `<function=executae>`, 710 lines, 115 s alive;
++#     `20261108T175614Z.unclaimed:239.log` is 20 lines and ends inside its very first call,
++#     `<function=tools.opencode>`. When the CLI cannot match the model's markup to a tool it prints
++#     the markup as text, the text becomes the reply, the turn closes, and the run exits 0.
++#   two end on a turn opener with nothing after it -- `20261108T215923Z.unclaimed:241.log`, 6411
++#     lines whose last line is `> factory · default-model-fast`, over a clean tree holding four
++#     finished commits.
++#   two end on ordinary prose, having stopped mid-plan without saying so.
++#
++# The exit code separates none of them, so the reason has to be read off the end of the log. That is
++# all this reads: the shape of the last emission, never a guess about what the model meant.
++#
++# The polarity matters as much as the arms, and both halves of it are measured. Of the 26 ticks that
++# DID deliver, exactly one ends on an undispatched call -- `20261108T060114Z.address_review:231.log`,
++# whose last turn is nothing but `<function=<function_43 edit>` -- and it delivered because it had
++# already pushed at line 1757, three lines before the turn that died. So this is a verdict on the last
++# emission and never on the unit, which is why it is only ever printed by an arm that has already read
++# that no pull request exists, and never instead of that read.
++#
++# Scoping to the final turn is load-bearing, and the tick that opened this issue is the proof:
++# `20261108T234413Z.unclaimed:247.log` carries nine `<function=` hits before its last turn, because the
++# issue it was handed quotes `<function=executae>` verbatim. A whole-file grep for the markup would
++# have reported a misspelled tool call for a tick that misspelled nothing. The test is where the markup
++# sits, not whether the file contains it -- and a brief that quotes a failure is the normal case in
++# this queue, not an edge.
++#
++# The line the CLI prints to open an assistant turn, and the one the existing `TICK-FAILED` reason
++# already refuses to quote as a cause. It is deliberately not pinned to one agent or model: the
++# tick's own agent name and model sit in the middle of it.
++FACTORY_TURN_OPENER='^[[:space:]]*>[[:space:]]'
++
++# What the tick's own last emission says about why it stopped.
++#
++# The name in the markup arm is taken verbatim, not matched against a list of tools: `executae` is a
++# typo, `tools.opencode` is a namespace used as a name, and `<function_43 edit` is mangled past
++# recognition, and all three are facts the journal has to carry. A maintained list of legal names
++# would go stale the day a tool is renamed and would then report the *list* as the cause -- #1044's
++# failure with a different noun.
++#
++# Stdout is one sentence, bounded, safe to interpolate into a journal line. The return code is the
++# verdict the caller words:
++#   0  the turn was never delivered -- markup nothing dispatched, or a turn that emitted nothing.
++#      `exit=0` is the CLI's, and this says out loud that it is not a delivery.
++#   1  nothing of the kind; stdout quotes the log's last line, which may or may not explain anything.
++#   2  the log could not be read, so no cause is invented for the stop.
++# The text the model wrote in place of a function name: the last `<function=` in the given text, up to
++# the tag's own `>`, with everything non-printable deleted and the result bounded. It goes on one
++# journal line and it is the model's own bytes, so it is scrubbed and capped rather than trusted.
++# Nothing in it is matched against a list of tools -- see factory_stop_reason.
++_factory_call_name() { # text -> the name the model wrote, or nothing
++	local raw=''
++	raw=$(printf '%s\n' "$1" | grep -a -o '<function=[^>]*' | tail -n 1 || true)
++	printf '%s' "${raw#'<function='}" | tr -dc '[:print:]' | tr -s ' ' | cut -c1-60
++}
++
++factory_stop_reason() { # logfile -> the reason on stdout
++	local log=$1 clean='' block='' last='' first='' name=''
++	if [ -z "$log" ] || [ ! -r "$log" ]; then
++		printf 'the tick log could not be read (%s), so why it stopped is unknown\n' "${log:-<none>}"
++		return 2
++	fi
++	clean=$(tr -d '\033\r' <"$log" 2>/dev/null) || clean=''
++	# The test is "is there a non-blank byte", not "is the string empty": a log of nothing but newlines
++	# is a non-empty string and every reader downstream would be handed a blank as if it were content.
++	if [ -z "${clean//[[:space:]]/}" ]; then
++		printf 'the tick log %s holds nothing -- the session wrote no output at all\n' "${log##*/}"
++		return 2
++	fi
++	# The log's last line that says anything at all. A tick that died exactly at a turn opener -- the
++	# #241 shape -- has nothing AFTER that opener, so this is read from the whole file and not out of
++	# the final block: read from the block, the line the leg exists for is empty and the arm falls
++	# through to quoting the previous turn's prose. That is the whole difference between naming the
++	# failure and inventing one.
++	last=$(printf '%s\n' "$clean" | grep -v '^[[:space:]]*$' | tail -n 1 || true)
++	# The final block is everything after the last turn opener. With no opener in the file at all --
++	# a tick that died before printing one -- the whole log is the block, which is the honest reading:
++	# there was no earlier turn for the text to belong to.
++	block=$(printf '%s\n' "$clean" | awk '
++		/^>[[:space:]]/ { n = NR }
++		{ lines[NR] = $0 }
++		END { for (i = n + 1; i <= NR; i++) print lines[i] }
++	')
++	first=$(printf '%s\n' "$block" | grep -v '^[[:space:]]*$' | head -n 1 || true)
++	name=$(_factory_call_name "$block")
++
++	# The two markup shapes: the emission that closed the run *is* a call, either from its first line
++	# or -- when the model wrote a sentence and then the call -- from its closing tag.
++	case "$first" in
++	'<tool_call>'* | '<function='*)
++		printf 'it stopped on a tool call nothing dispatched -- `%s` is not a tool, so the CLI printed the call as text and the turn closed as a reply\n' \
++			"${name:-<no name>}"
++		return 0
++		;;
++	esac
++	case "$last" in
++	'</tool_call>' | '</function>')
++		printf 'it stopped on a tool call nothing dispatched -- `%s` is not a tool, and the call markup, not a summary, is what closed the run\n' \
++			"${name:-<no name>}"
++		return 0
++		;;
++	esac
++	if [ -n "$last" ] && printf '%s\n' "$last" | grep -q "$FACTORY_TURN_OPENER"; then
++		printf 'it opened a turn and emitted nothing at all -- no call, no text, no summary\n'
++		return 0
++	fi
++	last=$(printf '%s\n' "$clean" | grep -v '^[[:space:]]*$' |
++		grep -v "$FACTORY_TURN_OPENER" | tail -n 1 || true)
++	# No guard here for "and if that is empty too". The blank-only log returned above, and any log with
++	# a non-blank line that is not a turn opener keeps that line through both greps -- so arm (c) always
++	# has something to quote. A branch that cannot be reached is a branch no leg can prove, which is the
++	# rule this repository applies to scriptlets (#1703), so it is absent rather than defended.
++	printf 'its last line reads: %s\n' "$(printf '%s' "$last" | cut -c1-160)"
++	return 1
++}
++
++# The journal line for a tick that stopped clean and delivered nothing. Split out of the call site so
++# the sentence is something a leg can assert whole, rather than one that only exists once a model has
++# been paid to fail in the right shape.
++factory_stop_marker() { # verb unit branch logfile -> the journal line on stdout
++	local verb=$1 unit=$2 branch=$3 log=$4 why='' rc=0 see=''
++	why=$(factory_stop_reason "$log") || rc=$?
++	# Naming the log is only an offer when there is one to open. Pointing a reader at a file the
++	# detector could not read is the same invented pointer this harness keeps writing up.
++	see="see $(basename -- "${log:-<no log>}")"
++	if [ "$rc" = "2" ]; then
++		# Pointing a reader at a file the detector could not read is the same invented pointer this
++		# harness keeps writing up.
++		see='no log to read'
++	fi
++	if [ "$rc" = "0" ]; then
++		printf '%s %s exit=0 refused as completion (%s) :: %s :: no pull request on %s -- it stays where it was\n' \
++			"$verb" "$unit" "$see" "$why" "${branch:-<no branch>}"
++		return 0
++	fi
++	printf '%s %s exit=0 with no pull request on %s (%s) :: %s -- it stays where it was\n' \
++		"$verb" "$unit" "${branch:-<no branch>}" "$see" "$why"
++	return 0
++}
++
++# Mirror the commits a stopped tick left behind, before anything else can take them.
++#
++# What this survives is not a lost disk -- the bundle lands on the same disk as the worktree. What it
++# survives is what actually happened twice: PR #238 merged the *pushed* head at `17:47:33Z` while the
++# local branch kept six more commits no pull request ever carried, and `issue-241` ended a tick with
++# four finished commits reachable from one directory on one machine and from no queue that reads pull
++# requests. A branch is a name someone can delete; a bundle is a file.
++#
++# It is a *prerequisite* bundle, `origin/main..<branch>`, and the form was chosen on measurement:
++#   * full history is 17,647,835 bytes for this repository's 687 commits and re-copies the 10 MB
++#     `plock` blob on every write (#1264). The prerequisite form is 28,601 bytes for the real
++#     `issue-241` (4 commits) and 18,551 bytes for `issue-235` (6).
++#   * a prerequisite bundle does not clone on a machine holding nothing -- measured,
++#     `error: Repository lacks these prerequisite commits`. So the recovery is a clone of the remote
++#     and then `git fetch <bundle> refs/heads/<branch>`, measured to reproduce the tip exactly
++#     (selftest leg `the bundle restores the tip where origin/main is all there is`). The
++#     prerequisite is a commit on `main`, and a force-push to `main` is denied to everything here, so
++#     the recovery cannot drift out from under the bundle.
++#
++# The write is read back, because this harness's most-repeated failure is a claim about a write that
++# was never re-read (#1180): `git bundle verify` runs against the tree that holds the prerequisite,
++# and a file that does not verify is reported as `PRESERVE-UNVERIFIED`, never as `PRESERVED`.
++#
++# Return: 0 mirrored, 1 nothing was owed, 2 refused. They are three codes because they are three
++# different sentences, and "nothing ahead" reading as "mirrored" is how a safety net becomes fiction.
++factory_preserve_unpushed() { # unit tree branch -> 0 mirrored, 1 nothing ahead, 2 refused
++	local unit=$1 tree=$2 branch=$3
++	local ahead='' tip='' path='' why='' rc=0
++	if [ -z "$tree" ] || [ ! -d "$tree" ]; then
++		log_event "PRESERVE-FAILED $unit no tree to read $branch from -- nothing was mirrored"
++		return 2
++	fi
++	if [ -z "$branch" ]; then
++		log_event "PRESERVE-SKIPPED $unit no branch, so there is nothing to mirror"
++		return 1
++	fi
++	if ! ahead=$(git -C "$tree" rev-list --count "origin/$FACTORY_BASE..$branch" 2>/dev/null); then
++		log_event "PRESERVE-FAILED $unit how far $branch is ahead of origin/$FACTORY_BASE could not be read -- nothing was mirrored"
++		return 2
++	fi
++	case "$ahead" in
++	'' | *[!0-9]*)
++		log_event "PRESERVE-FAILED $unit origin/$FACTORY_BASE..$branch answered \`$ahead', not a count -- nothing was mirrored"
++		return 2
++		;;
++	esac
++	if [ "$ahead" -eq 0 ]; then
++		return 1
++	fi
++	tip=$(git -C "$tree" rev-parse --short "$branch" 2>/dev/null) || tip=unknown
++	path="$FACTORY_AT_RISK/branch-$(factory_slug "$unit")-${tip}.bundle"
++	if ! mkdir -p -- "$FACTORY_AT_RISK" 2>/dev/null; then
++		log_event "PRESERVE-FAILED $unit $ahead commit(s) on $branch are at risk and $FACTORY_AT_RISK could not be created -- nothing was mirrored"
++		return 2
++	fi
++	if ! why=$(git -C "$tree" bundle create "$path" "origin/$FACTORY_BASE..$branch" 2>&1); then
++		# `git bundle create` refuses an empty bundle itself (`fatal: Refusing to create empty
++		# bundle.`), which is the same verdict the count above already reached. Getting here means the
++		# two reads disagree, so git's own sentence goes in the journal rather than a paraphrase.
++		log_event "PRESERVE-FAILED $unit $ahead commit(s) on $branch are at risk and no bundle was written :: $(printf '%s\n' "$why" | tr -d '\033\r' | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-160)"
++		return 2
++	fi
++	if ! why=$(git -C "$tree" bundle verify "$path" 2>&1); then
++		log_event "PRESERVE-UNVERIFIED $unit $path exists but git refuses to verify it :: $(printf '%s\n' "$why" | tr -d '\033\r' | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-160) -- do not trust this bundle to hold the work"
++		return 2
++	fi
++	log_event "PRESERVED $path ($ahead commit(s) on $branch at $tip ahead of origin/$FACTORY_BASE) -- recover with \`git clone <remote> r.git && git -C r.git fetch $path refs/heads/$branch\`"
++	return 0
++}
++
+ # --------------------------------------------------------------------------- actions
+ #
+ # One place where anything that changes the world is printed or run, so --dry-run is a property
+diff --git a/factory/factory.sh b/factory/factory.sh
+index 655c4d7..8345476 100755
+--- a/factory/factory.sh
++++ b/factory/factory.sh
+@@ -686,7 +686,25 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ 				# A read that failed is not a delivery that failed: say which of the two happened.
+ 				log_event "TICK-UNCHECKED $unit delivery could not be confirmed (gh exit=$pr_read)"
+ 			elif [ -z "$pr_now" ]; then
+-				log_event "TICK-UNDELIVERED $unit exit=0 with no pull request on $branch -- it stays where it was"
++				# A clean stop with nothing to show for it. `exit=0` is the CLI's verdict on whether the
++				# session closed its turn; it is not a verdict on whether the turn said anything, and
++				# the two came apart on 8 Nov in two ticks that both reported 0 -- one ended on a tool
++				# call the harness never dispatched (`<function=executae>`, 115 s alive), one on a turn
++				# opener with nothing after it over a clean tree holding four finished commits. The
++				# reason is read off the end of the log, and an undelivered turn is now said out loud
++				# rather than being reported as a stop.
++				#
++				# What this does NOT do is re-run the unit. The queue already re-offers it on a later
++				# pass, and that is what rescued #239: two undelivered stops at 17:56 and 18:12 and a
++				# 2700 s ceiling at 21:47, then pull request #245 delivered it. Spending a second model
++				# run inside the same pass buys nothing when the cause is a typo in a tool name, and
++				# #241's tree was clean with four finished commits -- neither of tonight's stops was
++				# shown to be transient, so an immediate retry would be correct only by luck.
++				log_event "$(factory_stop_marker TICK-UNDELIVERED "$unit" "$branch" "$log")"
++				# Mirror what it left behind, here and now: everything after this point is somebody
++				# else's chance to prune the tree. The mirror's own failure never changes the tick's
++				# verdict -- the unit goes back to the queue either way -- but it gets its own line.
++				factory_preserve_unpushed "$unit" "$tree" "$branch" || true
+ 				factory_ledger_now "$unit" last-tick
+ 				return 4
+ 			fi
+@@ -719,6 +737,11 @@ is open or updated. Merging belongs to the supervisor and is denied to you." \
+ 	[ -n "$reason" ] || reason=$(tr -d '\033\r' <"$log" 2>/dev/null |
+ 		grep -v '^[[:space:]]*$' | grep -v '^[[:space:]]*>[[:space:]]' | tail -n 1 | cut -c1-160) || true
+ 	log_event "TICK-FAILED $unit exit=$status (124 means the ${FACTORY_TICK_TIMEOUT}s ceiling) see $(basename -- "$log") :: ${reason:-the tick wrote nothing}"
++	# The same mirror as the `exit=0` arm, and for the same reason: exit 124 is the ceiling firing
++	# mid-message, which is exactly when a branch holds commits nobody has pushed. Measured on the
++	# tick this repository came here for: `15:30:32Z TICK-FAILED unclaimed:235 exit=124`, and the
++	# branch kept six commits that no pull request ever carried.
++	factory_preserve_unpushed "$unit" "$tree" "$branch" || true
+ 	factory_ledger_now "$unit" last-tick
+ 	return 4
+ }
+diff --git a/factory/selftest.sh b/factory/selftest.sh
+index fbdab75..b8e704b 100755
+--- a/factory/selftest.sh
++++ b/factory/selftest.sh
+@@ -2679,7 +2679,488 @@ triage_arm_coverage
+ claim_reset
+ 
+ 
+-printf 'factory/selftest.sh: %d passed, %d failed\n' "$pass" "$fail"
+-if [ "$fail" -ne 0 ]; then
+-	exit 1
++# ============================================ a tick that stopped clean and delivered nothing (#247)
++#
++# `exit=0` is the CLI's verdict on whether the session closed its turn. Two ticks on 8 Nov closed with
++# 0 and delivered nothing, and the journal said the same seven words about both, so the first thing
++# this section pins is the *sentence* -- which of the shapes a stop had, read off the end of the log.
++# The second thing it pins is the bundle, because a reason does not recover a commit.
++#
++# Fixtures, not models: a leg cannot make a model misspell a tool name on command. The shapes are
++# planted as tick logs on disk in the byte-for-byte shapes measured in
++# `20261108T233014Z.unclaimed:246.log` (a misspelled call) and
++# `20261108T215923Z.unclaimed:241.log` (a turn opener with nothing after it), and the detector is
++# handed the file. What a fixture cannot prove is that a real CLI writes those bytes -- that is what
++# the real-journal control at the end is for, and it says out loud when there is no journal to read.
++#
++# Two ways this section could be green and blind, both controlled rather than assumed:
++#
++#   A detector that scans the whole file instead of the final turn.
++#   `20261108T234413Z.unclaimed:247.log` -- the tick handed this very issue -- carries nine
++#   `<function=` hits, because the issue it was given quotes `<function=executae>` at it. A whole-file
++#   grep reports a misspelled tool call for a tick that misspelled nothing. The leg
++#   `a brief quoting the failure` plants exactly that shape and reddens the whole-file detector.
++#
++#   A mirror that prints PRESERVED for a file that is not a bundle.
++#   The write is read back with `git bundle verify`; the shim leg refuses the verify and the leg fails
++#   if the word PRESERVED appears anywhere in the journal.
++
++stop_dir=$work/stops
++mkdir -p "$stop_dir"
++
++stop_leg() { # label fixture want_rc want_substring [absent_substring]
++	local label=$1 f=$2 want=$3 want_in=$4 want_out=${5:-}
++	stop_rc=0
++	stop_out=$(factory_stop_reason "$f") || stop_rc=$?
++	# A reason carrying a newline is a journal line spliced in two -- the same defect #242 found in a
++	# review body. Every leg checks it, because every leg hands in hostile bytes.
++	case "$stop_out" in
++	*$'\n'*)
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the reason came back as %s lines; a journal line is one line.\n' \
++			"$label" "$(printf '%s\n' "$stop_out" | grep -c .)"
++		return 0
++		;;
++	esac
++	if [ "$stop_rc" = "$want" ] &&
++		{ [ -z "$want_in" ] || printf '%s' "$stop_out" | grep -qF -- "$want_in"; } &&
++		{ [ -z "$want_out" ] || ! printf '%s' "$stop_out" | grep -qF -- "$want_out"; }; then
++		pass=$((pass + 1))
++		printf '  ok    %-40s rc=%s :: %s\n' "$label" "$stop_rc" "${stop_out:0:62}"
++		return 0
++	fi
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s wanted rc=%s' "$label" "$want"
++	[ -n "$want_in" ] && printf ', %s' "$want_in"
++	[ -n "$want_out" ] && printf ', not %s' "$want_out"
++	printf '; got rc=%s :: %s\n' "$stop_rc" "${stop_out:0:96}"
++	return 0
++}
++
++# The #246 shape, transcribed: a turn opener, then the call, then the file ends. `exit=0`.
++printf 'reading the queue now\n\033[0m$ \033[0mmake verify\nCLEAN\n> factory \302\267 default-model-fast\n<tool_call>\n<function=executae>\n<parameter=code>\nx\n</parameter>\n</function>\n' \
++	>"$stop_dir/misspelled.log"
++stop_leg 'a misspelled call names the name' "$stop_dir/misspelled.log" 0 'executae'
++
++# The same markup one sentence later: prose, then the call. The name has to survive both shapes, and
++# the second is the ordinary way a model reaches for a typo -- it says what it is about to do first.
++printf '> factory \302\267 default-model-fast\nLet me re-read the ledger.\n<tool_call>\n<function=tools.opencode>\n<parameter=code>\nx\n</parameter>\n</function>\n</tool_call>\n' \
++	>"$stop_dir/prose-then-call.log"
++stop_leg 'prose then a call is still the cause' "$stop_dir/prose-then-call.log" 0 'tools.opencode'
++
++# The #241 shape: the last thing in the file is the turn opener itself, 6411 lines of work ago.
++printf 'check-decisions: 90 entries across 2 log(s)\nCLEAN\n> factory \302\267 default-model-fast\n' \
++	>"$stop_dir/silent.log"
++stop_leg 'a turn that emitted nothing' "$stop_dir/silent.log" 0 'emitted nothing'
++
++# The polarity, in the shape the tick that opened this issue is written in. The CLI echoes the brief,
++# and the brief QUOTES the failure -- `20261108T234413Z.unclaimed:247.log` carries nine `<function=`
++# hits for exactly this reason, the earliest of them in the payload line at line 14. So the markup is
++# planted at the TOP of the file and the last turn is a clean summary: a detector that reads the file
++# instead of the final turn reports a misspelled tool call for a tick that misspelled nothing.
++printf '<tool_call>\n<function=executae>\n<parameter=code>\nx\n</parameter>\n</function>\n\nso I will not repeat that mistake.\n> factory \302\267 default-model-fast\nReading the issue; the markup above is quoted at me, not typed by me.\n> factory \302\267 default-model-fast\nPushed `9f3c1a2`; pull request #247 is open and the reviewer is requested.\n' \
++	>"$stop_dir/quoted.log"
++stop_leg 'a brief quoting the failure' "$stop_dir/quoted.log" 1 'pull request #247 is open' 'not a tool'
++
++# A delivered tick's last line, which is what arm (c) exists to quote rather than explain.
++printf 'work done\n> factory \302\267 default-model-fast\nTwo things you should know rather than discover.\n' \
++	>"$stop_dir/prose.log"
++stop_leg 'ordinary prose is quoted, not diagnosed' "$stop_dir/prose.log" 1 'Two things you should know' 'not a tool'
++
++# The two arms that refuse to invent a cause, and the sentence each owes.
++stop_leg 'a missing log says it is missing' "$stop_dir/nothing-here.log" 2 'could not be read'
++printf '' >"$stop_dir/empty.log"
++stop_leg 'an empty log says it is empty' "$stop_dir/empty.log" 2 'no output at all'
++# A log whose only content is turn openers has still ended on a silent turn, which is arm (b), and a
++# log of nothing but newlines is not content at all -- the two refusals are different and each gets its
++# own fixture, because "it said nothing" and "there was nothing to read" send a reader to different
++# places.
++printf '\n\n> factory \302\267 default-model-fast\n\n> factory \302\267 default-model-fast\n\n' \
++	>"$stop_dir/openers.log"
++stop_leg 'a log of only turn openers' "$stop_dir/openers.log" 0 'emitted nothing'
++printf '\n \n\t\n' >"$stop_dir/blank.log"
++stop_leg 'a log of only blanks' "$stop_dir/blank.log" 2 'no output at all'
++
++# A run cut off in the middle of its call: the markup opens the turn and there is no closing tag to
++# find. This is what makes the block's FIRST line a test rather than a second way of writing the same
++# thing -- with only the closing-tag arm, a log that stops inside `<parameter=code>` reports prose.
++printf 'looking at the ledger\n> factory \302\267 default-model-fast\n<tool_call>\n<function=executae>\n<parameter=code>\n' \
++	>"$stop_dir/truncated.log"
++stop_leg 'a call cut off mid-argument' "$stop_dir/truncated.log" 0 'executae'
++
++# Hostile bytes where a tool name should be: two control characters, two hundred of one letter, and a
++# trailing escape. The name goes on a journal line, so it is scrubbed, bounded, and never a second line.
++long_name=$(printf 'x%.0s' $(seq 1 200))
++printf '> factory \302\267 default-model-fast\n<tool_call>\n<function=ea\001\002b%sy\033[0m>\n</tool_call>\n' \
++	"$long_name" >"$stop_dir/hostile.log"
++stop_leg 'a hostile name is scrubbed' "$stop_dir/hostile.log" 0 'ea'
++long_run=$(printf '%s' "$stop_out" | grep -c 'x\{61\}' || true)
++ctl=$(LC_ALL=C printf '%s' "$stop_out" | grep -c '[[:cntrl:]]' || true)
++if [ "${long_run:-0}" = "0" ] && [ "${ctl:-0}" = "0" ] && [ ${#stop_out} -le 230 ]; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s no run past 60, no control byte, %s bytes\n' \
++		"control: the name cannot run long" "${#stop_out}"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s %s bytes, long-run hits %s, control-byte lines %s.\n' \
++		"control: the name cannot run long" "${#stop_out}" "$long_run" "$ctl"
++fi
++
++# The marker's wording, since which of the two sentences prints is the whole point of the change.
++marker_leg() { # label fixture want_substring absent_substring
++	local label=$1 f=$2 want=$3 absent=$4 out=''
++	out=$(factory_stop_marker TICK-UNDELIVERED unclaimed:247 issue-247 "$f")
++	case "$out" in
++	*$'\n'*)
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the journal line is not one line.\n' "$label"
++		return 0
++		;;
++	esac
++	if printf '%s' "$out" | grep -qF -- "$want" && ! printf '%s' "$out" | grep -qF -- "$absent"; then
++		pass=$((pass + 1))
++		printf '  ok    %-40s %s\n' "$label" "${out:0:64}"
++		return 0
++	fi
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s wanted %s and not %s; got %s\n' "$label" "$want" "$absent" "${out:0:96}"
++	return 0
++}
++marker_leg 'an undelivered turn is refused' "$stop_dir/misspelled.log" \
++	'exit=0 refused as completion' 'no log to read'
++marker_leg 'a readable log is named for the reader' "$stop_dir/prose.log" 'see prose.log' \
++	'no log to read'
++marker_leg 'an ordinary stop keeps the plain verdict' "$stop_dir/prose.log" \
++	'with no pull request on issue-247' 'refused as completion'
++marker_leg 'an unreadable log points at nothing' "$stop_dir/nothing-here.log" \
++	'no log to read' 'refused as completion'
++
++# A branch that is empty has to be said, not printed as a space: `no pull request on  --` is the
++# reading that sends somebody looking for a branch name that was never there.
++no_branch=$(factory_stop_marker TICK-UNDELIVERED unclaimed:247 '' "$stop_dir/prose.log")
++case "$no_branch" in
++*'no pull request on <no branch>'*)
++	pass=$((pass + 1))
++	printf '  ok    %-40s the line names a missing branch instead of printing a hole\n' \
++		'a stop with no branch'
++	;;
++*)
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s an empty branch printed as a gap in the sentence: %s\n' \
++		'a stop with no branch' "${no_branch:0:96}"
++	;;
++esac
++
++# ---------------------------------------------------------------- the mirror of unpushed commits
++
++mirror=$(mktemp -d "$work/mirror-XXXX")
++git -c init.defaultBranch=main init -q --bare "$mirror/origin.git"
++git -c init.defaultBranch=main init -q "$mirror/seed"
++git -C "$mirror/seed" remote add origin "$mirror/origin.git"
++git -C "$mirror/seed" -c user.email=selftest@example -c user.name=selftest \
++	commit -q --allow-empty -m 'base: what origin/main holds'
++git -C "$mirror/seed" push -q origin main
++git -C "$mirror/seed" checkout -q -b issue-902
++git -C "$mirror/seed" -c user.email=selftest@example -c user.name=selftest \
++	commit -q --allow-empty -m 'the fix, committed'
++git -C "$mirror/seed" -c user.email=selftest@example -c user.name=selftest \
++	commit -q --allow-empty -m 'its decision entry'
++git -C "$mirror/seed" checkout -q -b issue-903 origin/main
++git -C "$mirror/seed" fetch -q origin
++
++mirror_journal() { printf '%s/log/supervisor.log' "$mirror"; }
++mirror_saved_log=$FACTORY_LOG
++mirror_saved_risk=$FACTORY_AT_RISK
++mirror_saved_path=$PATH
++FACTORY_LOG=$mirror/log
++FACTORY_AT_RISK=$mirror/at-risk
++factory_paths
++
++mirror_leg() { # label want_rc want(''none'|'!absent'|substring) unit tree branch
++	local label=$1 want=$2 needle=$3 rc=0 match=1
++	factory_preserve_unpushed "$4" "$5" "$6" >>"$mirror/run.out" 2>&1 || rc=$?
++	case "$needle" in
++	'') match=1 ;;
++	'!'*)
++		if grep -qF -- "${needle#!}" "$(mirror_journal)"; then match=0; fi
++		;;
++	*)
++		if grep -qF -- "$needle" "$(mirror_journal)"; then match=1; else match=0; fi
++		;;
++	esac
++	if [ "$rc" = "$want" ] && [ "$match" = "1" ]; then
++		pass=$((pass + 1))
++		printf '  ok    %-40s rc=%s :: %s\n' "$label" "$rc" \
++			"$(tail -n 1 "$(mirror_journal)" | cut -c1-58)"
++		return 0
++	fi
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s wanted rc=%s (%s); got rc=%s :: %s\n' "$label" "$want" \
++		"${needle:-no journal line}" "$rc" "$(tail -n 1 "$(mirror_journal)" | cut -c1-70)"
++	return 0
++}
++
++mirror_leg 'two commits ahead are mirrored' 0 'PRESERVED' unclaimed:902 "$mirror/seed" issue-902
++bundle=$(grep -m1 PRESERVED "$(mirror_journal)" | sed -nE 's/.*PRESERVED ([^ ]+\.bundle).*/\1/p' || true)
++if [ -n "$bundle" ] && git -C "$mirror/seed" bundle verify "$bundle" >/dev/null 2>&1; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s git verifies it: %s bytes\n' "the bundle is a bundle" \
++		"$(wc -c <"$bundle")"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s %s does not verify.\n' "the bundle is a bundle" "${bundle:-<no path in the line>}"
++fi
++
++# The form is part of the design, so it is pinned rather than implied: a prerequisite bundle is
++# 18-28 KB for a real at-risk branch where full history is 17.6 MB, and full history would re-copy the
++# 10 MB `plock` blob on every stop (#1264). `git bundle verify` says which form it holds by naming the
++# ref it requires, so the leg asks git and not the author.
++if [ -n "$bundle" ] &&
++	git -C "$mirror/seed" bundle verify "$bundle" 2>&1 | grep -qF 'requires this ref'; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s git names a prerequisite, so it is not a full re-copy\n' \
++		'the bundle is a prerequisite bundle'
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s git asked for no prerequisite -- that is a full-history bundle.\n' \
++		'the bundle is a prerequisite bundle'
++fi
++
++# The recovery the journal line promises, run as written. This leg is what decided the bundle's form:
++# a copy nobody can restore is a second copy of a feeling. Measured while writing it, `git clone
++# <bundle>` on a machine holding nothing answers `error: Repository lacks these prerequisite commits`,
++# so the shipped sentence is clone-the-remote-then-fetch, and that sentence is what runs here.
++recovered=1
++bref=$(grep -m1 PRESERVED "$(mirror_journal)" | sed -nE 's/.*refs\/heads\/([^`]+)`.*/\1/p' || true)
++if [ -n "$bundle" ] && [ -n "$bref" ] &&
++	git clone -q "$mirror/origin.git" "$mirror/recover" 2>"$mirror/clone.err" &&
++	git -C "$mirror/recover" fetch "$bundle" "refs/heads/$bref" >"$mirror/fetch.out" 2>&1; then
++	got=$(git -C "$mirror/recover" rev-parse FETCH_HEAD 2>/dev/null || printf none)
++	want=$(git -C "$mirror/seed" rev-parse issue-902)
++	n=$(git -C "$mirror/recover" rev-list --count main..FETCH_HEAD 2>/dev/null || printf 0)
++	if [ "$got" = "$want" ] && [ "$n" = "2" ]; then recovered=0; fi
++fi
++if [ "$recovered" = "0" ]; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s the tip it names restores the tip on the branch, 2 ahead of main\n' \
++		"the sentence's own command works"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s clone plus the fetch the journal printed did not reproduce the tip.\n' \
++		"the sentence's own command works"
++	printf '          bundle: %s\n          clone stderr: %s\n          fetch: %s\n' \
++		"${bundle:-<none>}" "$(tail -n 1 "$mirror/clone.err" | cut -c1-76)" \
++		"$(tail -n 1 "$mirror/fetch.out" | cut -c1-76)"
++fi
++
++: >"$(mirror_journal)"
++mirror_leg 'nothing ahead mirrors nothing' 1 '!PRESERVED' unclaimed:903 "$mirror/seed" issue-903
++mirror_leg 'a branch that is gone is refused' 2 'PRESERVE-FAILED' unclaimed:900 "$mirror/seed" no-such-branch
++mirror_leg 'no tree is refused, not guessed' 2 'no tree to read' unclaimed:899 "$mirror/gone" issue-902
++mirror_leg 'no branch says which arm refused' 1 'PRESERVE-SKIPPED' unclaimed:898 "$mirror/seed" ''
++mkdir -p "$mirror/ro" && chmod 500 "$mirror/ro"
++FACTORY_AT_RISK=$mirror/ro/nope
++mirror_leg 'an unusable mirror dir is said' 2 'could not be created' unclaimed:897 "$mirror/seed" issue-902
++chmod 700 "$mirror/ro"
++FACTORY_AT_RISK=$mirror/at-risk
++
++# Two stops of one unit at two tips leave two files, not one written over the other: the second stop's
++# commits are the ones nobody has read yet, and the unit is named the same both times.
++n_before=$(ls -1 "$FACTORY_AT_RISK" | grep -c . || true)
++git -C "$mirror/seed" checkout -q issue-902
++git -C "$mirror/seed" -c user.email=selftest@example -c user.name=selftest \
++	commit -q --allow-empty -m 'work the second stop did'
++factory_preserve_unpushed unclaimed:902 "$mirror/seed" issue-902 >>"$mirror/run.out" 2>&1 || true
++n_after=$(ls -1 "$FACTORY_AT_RISK" | grep -c . || true)
++second=$(grep -c PRESERVED "$(mirror_journal)" || true)
++newest=$(grep PRESERVED "$(mirror_journal)" | tail -n 1 | sed -nE 's/.*PRESERVED ([^ ]+\.bundle).*/\1/p' || true)
++if [ "${n_after:-0}" -gt "${n_before:-0}" ] && [ "${second:-0}" -ge 1 ] &&
++	[ -n "$newest" ] && git -C "$mirror/seed" bundle verify "$newest" >/dev/null 2>&1; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s %s files, %s PRESERVED lines, newest verifies\n' \
++		"a second stop is not written over the first" "$n_after" "$second"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s %s files before, %s after, %s PRESERVED lines.\n' \
++		"a second stop is not written over the first" "${n_before:-0}" "${n_after:-0}" "${second:-0}"
++fi
++
++# The write is read back, so a file git will not verify is never called PRESERVED. The shim answers
++# only `bundle verify` and hands `bundle create` to the real git, which is what makes the leg about
++# the read-back rather than about the write.
++: >"$(mirror_journal)"
++shim=$(shim_install 'bundle verify' 1)
++PATH="$shim:$PATH"
++hash -r
++mirror_leg 'a refused verify is not PRESERVED' 2 'PRESERVE-UNVERIFIED' unclaimed:896 "$mirror/seed" issue-902
++mirror_leg 'and the word PRESERVED is not printed' 2 '!PRESERVED ' unclaimed:895 "$mirror/seed" issue-902
++PATH=$mirror_saved_path
++hash -r
++
++FACTORY_LOG=$mirror_saved_log
++FACTORY_AT_RISK=$mirror_saved_risk
++
++# The default location, because a default that nests inside $FACTORY_TREES is a mirror `git worktree
++# remove` can delete -- and the trees themselves are not under /tmp for exactly that lesson.
++risk_default=$(env -u FACTORY_AT_RISK FACTORY_TREES=/a/b/wt bash -c \
++	"FACTORY_DIR='$HERE'; . '$HERE/common.sh' >/dev/null 2>&1; printf '%s' \"\$FACTORY_AT_RISK\"")
++if [ "$risk_default" = "/a/b/at-risk" ]; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s FACTORY_TREES=/a/b/wt gives %s\n' "the mirror is beside the trees" \
++		"$risk_default"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s FACTORY_TREES=/a/b/wt gave %s, not /a/b/at-risk.\n' \
++		"the mirror is beside the trees" "${risk_default:-<nothing>}"
+ fi
++risk_kept=$(env FACTORY_AT_RISK=/z/keep FACTORY_TREES=/a/b/wt bash -c \
++	"FACTORY_DIR='$HERE'; . '$HERE/common.sh' >/dev/null 2>&1; printf '%s' \"\$FACTORY_AT_RISK\"")
++if [ "$risk_kept" = "/z/keep" ]; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s an explicit FACTORY_AT_RISK survives the derivation\n' \
++		'the override is an override'
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s the derivation printed over it: %s\n' 'the override is an override' \
++		"${risk_kept:-<nothing>}"
++fi
++
++# ------------------------------------------------- the shipped calls, and what deleting them costs
++#
++# A scan, not a drive: reaching either call site for real needs a gh read that answers "no pull
++# request" and a model that fails in one of two shapes. What the scan cannot see is said here rather
++# than implied by the ok -- it proves the marker is the thing whose output is logged, and that both
++# stopping arms call the mirror. It does not prove the arms are reachable, and it would still pass if
++# the marker were wired to print the wrong argument order. The legs above drive the functions.
++stop_wiring() { # <factory.sh> -> every wiring gap in that copy
++	local f=$1
++	grep -qF 'log_event "$(factory_stop_marker TICK-UNDELIVERED' "$f" ||
++		printf 'TICK-UNDELIVERED is logged without factory_stop_marker\n'
++	[ "$(grep -cF 'factory_preserve_unpushed "$unit" "$tree" "$branch"' "$f")" -eq 2 ] ||
++		printf 'fewer than two stopping arms mirror their commits\n'
++	return 0
++}
++stop_wired() {
++	local label='both stopping arms are wired' gaps
++	gaps=$(stop_wiring "$HERE/factory.sh")
++	if [ -n "$gaps" ]; then
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s the shipped file does not call what the legs above test:\n' "$label"
++		printf '%s\n' "$gaps" | while IFS= read -r g; do printf '            %s\n' "$g"; done
++		return 0
++	fi
++	pass=$((pass + 1))
++	printf '  ok    %-40s the marker prints the line and both arms mirror\n' "$label"
++
++	# The control, in the opposite polarity and planted outside the repository: both calls taken out
++	# of a copy has to be reported, or the ok above is the check being blind.
++	mkdir -p "$work/wired"
++	sed -e 's|log_event "$(factory_stop_marker TICK-UNDELIVERED|log_event "TICK-UNDELIVERED $unit exit=0|' \
++		-e '/factory_preserve_unpushed "\$unit" "\$tree" "\$branch" || true/d' \
++		"$HERE/factory.sh" >"$work/wired/factory.sh"
++	if [ -n "$(stop_wiring "$work/wired/factory.sh")" ]; then
++		printf '        control: the marker call and both mirror calls, deleted from a copy, are\n'
++		printf '        reported -- the ok above is the check working, not the check being blind.\n'
++	else
++		fail=$((fail + 1))
++		printf '  FAIL  %-40s a copy with all three calls deleted read as wired.\n' "control: $label"
++	fi
++	return 0
++}
++stop_wired
++PATH=$mirror_saved_path
++
++# The mirror is a prerequisite bundle, so it is NOT a standalone clone, and the issue asked for the
++# one thing that is therefore impossible: "`git clone` from that bundle reproduces the tip". Measured
++# both ways on a clone of nothing. Pinned as a leg because the failure is the price of the form -- the
++# form is what keeps a stop at 28 KB instead of 22 MB -- and the day somebody changes the form to full
++# history to make the clone work, this is the line that says what was traded.
++sc_rc=0
++git clone "$bundle" "$mirror/selfcontained" >"$mirror/sc.out" 2>&1 || sc_rc=$?
++if [ "$sc_rc" != "0" ] && grep -qF 'lacks these prerequisite commits' "$mirror/sc.out"; then
++	pass=$((pass + 1))
++	printf '  ok    %-40s clone-from-bundle answers %s\n' "the mirror is not self-contained" \
++		"$(grep -m1 -oE '(error|fatal):.*' "$mirror/sc.out" | head -n 1 | cut -c1-46)"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s clone-from-bundle exited %s; the shipped sentence is now wrong.\n' \
++		"the mirror is not self-contained" "$sc_rc"
++	printf '          %s\n' "$(tail -n 1 "$mirror/sc.out" | cut -c1-100)"
++fi
++
++# ------------------------------------------------- the real failures, when this tree can see them
++#
++# The fixtures prove the detector reads the shape. Only the journal proves the shape is what a real CLI
++# writes, so the two logs this issue is written about go through the same function whenever they are on
++# disk. From a linked worktree `factory/log` is empty -- journals live in whichever tree ran the tick
++# -- so this says which way it went instead of printing a silent ok.
++stop_real() { # unit want_substring
++	local unit=$1 want=$2 f
++	for f in "$FACTORY_LOG"/*".$unit.log"; do
++		[ -f "$f" ] || continue
++		stop_leg "the real $(basename -- "$f" | cut -c1-8) log" "$f" 0 "$want"
++		return 0
++	done
++	pass=$((pass + 1))
++	printf '  ok    %-40s inert here: no *.%s.log in %s (%s file(s))\n' \
++		"real log: $unit" "$unit" "$FACTORY_LOG" \
++		"$(ls -1 "$FACTORY_LOG" 2>/dev/null | grep -c . || printf 0)"
++	printf '        -- the fixtures above are the gate on this machine, and that is said here\n'
++	printf '        rather than left as a silent ok.\n'
++	return 0
++}
++stop_real 'unclaimed:246' 'executae'
++stop_real 'unclaimed:241' 'emitted nothing'
++
++# The mode of the scripts the timer execs, found the hard way by the sweep that came with this change.
++#
++# A mutation harness that replaces a file with `mv tmp file` restores the bytes and loses the
++# executable bit: `awk > tmp && mv tmp factory.sh` wrote `factory/factory.sh` back at 0644, every leg
++# still read green except two, and those two died with `Permission denied` -- a message that reads like
++# a fixture bug and is really a tick that will never start. `make verify` runs these scripts by path or
++# through `bash`, so nothing else in the gate notices, and `install-timer.sh` hands the unit a path to
++# exec. Both halves are pinned: the file on this disk, and the mode in the index, because a worktree
++# `chmod` is invisible to a fresh checkout and the hazard worth stopping is the one that gets committed.
++worktree_exec_problems() { # <dir> <name>... -> the names that are not executable there
++	local dir=$1 f bad=''
++	for f in "${@:2}"; do
++		[ -x "$dir/$f" ] || bad="$bad $f"
++	done
++	printf '%s' "${bad# }"
++}
++index_exec_problems() { # <repo> <name>... -> the names git does not hold at 100755
++	local repo=$1 f mode bad=''
++	for f in "${@:2}"; do
++		mode=$(git -C "$repo" ls-files -s -- "factory/$f" 2>/dev/null | awk '{print $1}' || true)
++		[ "$mode" = "100755" ] || bad="$bad $f(${mode:-untracked})"
++	done
++	printf '%s' "${bad# }"
++}
++exec_bits() { # the shipped four, in the tree and in the index
++	local bad
++	bad=$(worktree_exec_problems "$HERE" factory.sh triage.sh selftest.sh install-timer.sh)
++	[ -n "$bad" ] && { printf 'not executable in the worktree: %s' "$bad"; return 1; }
++	bad=$(index_exec_problems "$HERE/.." factory.sh triage.sh selftest.sh install-timer.sh)
++	[ -n "$bad" ] && { printf 'not 100755 in the index: %s' "$bad"; return 1; }
++	return 0
++}
++if bad_modes=$(exec_bits); then
++	pass=$((pass + 1))
++	printf '  ok    %-40s all four, in the worktree and in the index\n' "the timer's scripts are executable"
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s %s -- the unit execs this path, and a tick that will not start looks\n' \
++		"the timer's scripts are executable" "$bad_modes"
++	printf '          like a machine that is idle.\n'
++fi
++mkdir -p "$work/execmodes"
++cp "$HERE/factory.sh" "$work/execmodes/factory.sh" && chmod 644 "$work/execmodes/factory.sh"
++if [ -n "$(worktree_exec_problems "$work/execmodes" factory.sh)" ]; then
++	printf '        control: a 0644 copy outside the repository is reported by the same predicate, so\n'
++	printf '        the ok above is the check working and not the check being blind.\n'
++else
++	fail=$((fail + 1))
++	printf '  FAIL  %-40s a 0644 copy read as executable.\n' "control: the mode predicate"
++fi
++
++printf 'factory/selftest.sh: %d passed, %d failed\n' "$pass" "$fail"

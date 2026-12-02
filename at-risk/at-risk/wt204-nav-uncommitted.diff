@@ -1,0 +1,187 @@
+diff --git a/internal/web/sources.go b/internal/web/sources.go
+index 8e4ddbd..49d165c 100644
+--- a/internal/web/sources.go
++++ b/internal/web/sources.go
+@@ -35,6 +35,18 @@ type pageData struct {
+ 	// page -- and every logout test written by hand-building a `csrf=<token>` body
+ 	// stays green while it does.
+ 	CSRF string
++	// Page is the template name this response was rendered from -- the same string
++	// `render` was handed, so no page has to declare it and none can disagree with the
++	// route that served it.
++	//
++	// It exists for one line of markup: the shell's nav has to put `aria-current="page"`
++	// on the link that IS this page (#204), and the alternative was a per-page "which am
++	// I" field that twelve view models would have to remember to set -- a second table of
++	// what a page is called, and the forgotten row renders a page whose own navigation
++	// lies about it. Note this is the *route* vocabulary ("dashboard"), which is not the
++	// template's own `pagename` ("status"); the two are pinned against each other by
++	// TestEachPageMarksExactlyOneNavLinkAsCurrent rather than assumed to match.
++	Page string
+ 	// Data is the view model. The templates reach it as ".", because the alternative
+ 	// -- writing "{{.Data.Banner}}" in twelve places -- makes the markup unreadable
+ 	// and hides what the page actually shows.
+@@ -162,6 +174,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, vie
+ 		CSS:  s.assetURL("app.css"),
+ 		JS:   s.assetURL("app.js"),
+ 		CSRF: csrf,
++		Page: name,
+ 		Data: view,
+ 	}); err != nil {
+ 		s.logf("web: %s %s could not render: %v", requestID(r), name, err)
+diff --git a/internal/web/static/app.css b/internal/web/static/app.css
+index 5fbc0bd..632f272 100644
+--- a/internal/web/static/app.css
++++ b/internal/web/static/app.css
+@@ -123,15 +123,104 @@ form.inline {
+ 	display: inline;
+ }
+ 
+-/* The override reason field lives inside a table cell. Left at the browser default it
+-   is about 185 px wide on its own, which is more than a phone has to spare, and a cell
+-   cannot shrink below the preferred width of its controls. */
+-input[type="text"] {
++/* Every control, in the page's own typeface, at one width model (#202).
++   Until this rule the file matched exactly one input type -- `input[type="text"]` -- and
++   `font: inherit` appeared on `button` and on no `input`, so four of the five types the
++   templates use arrived in the user-agent stylesheet in full. Measured through Chrome at a
++   360 px viewport on /settings: text 163 px, password 185 px, number 65 px, every one of
++   them Arial 13.3333 px, beside buttons at system-ui 16 px. That is the report -- "input
++   boxes are not aligned properly in some places" -- and it is every control on the page,
++   with one selector behind it.
++
++   The two halves are one commit on purpose. `ch` resolves against the element's own font,
++   so `max-width: 22ch` on an Arial 13.33 px box was 163 px while the prose it is meant to
++   line up with is 16 px: the moment `font: inherit` lands, that same untouched declaration
++   changes the rendered width. Landing either half alone would have moved the other half's
++   number without measuring it.
++
++   `number` is in the field group rather than given its own narrower box, because the claim
++   being kept is "one width model", and `testing/capture` refuses a page whose visible
++   fields compute different widths -- a rule that reads the stylesheet's intent would have
++   to encode this exception and would then be free to encode the next one silently. A
++   seconds-between-checks box the width of a password box is the cost, and it is a phone:
++   the field is already wider than it needs to be at 360 px either way.
++
++   The override reason field lives inside a table cell. Left at the browser default it is
++   about 185 px wide on its own, which is more than a phone has to spare, and a cell cannot
++   shrink below the preferred width of its controls -- that is where `width: 100%` came
++   from, and every type inherits that shape now. */
++input,
++select,
++textarea {
++	font: inherit;
++}
++
++input[type="text"],
++input[type="password"],
++input[type="number"],
++input[type="search"],
++input[type="email"] {
+ 	width: 100%;
+ 	max-width: 22ch;
+ 	box-sizing: border-box;
+ }
+ 
++/* Radio pairs and checkbox rows had no space between them: the enforcement pair ran
++   together out to the edge of the viewport because nothing separated one label from the
++   next (#202). `white-space` keeps a control welded to its own caption when the group
++   wraps, which is what makes the wrap read as two choices rather than four fragments.
++   `:has` is the only selector that reaches a label by what it contains, and where it is
++   not supported the whole rule is dropped: the group loses its spacing, which is the
++   state the page was already in, instead of losing its labels. */
++fieldset label:has(input[type="radio"]),
++fieldset label:has(input[type="checkbox"]) {
++	margin-right: .9rem;
++	white-space: nowrap;
++}
++
++/* The navigation (#204).
++
++   There was no rule here at all -- not a weak one, none: the only anchor in the file was
++   `a:focus-visible` -- so the primary navigation rendered in browser link blue, underlined,
++   weight 400, on every page including the one you are looking at. The palette two lines up
++   (`--ink`, `--muted`, `--line`) was used by everything except the row a parent uses to
++   move between pages.
++
++   Three properties mark the current page -- colour, weight, and a rule under it -- rather
++   than one, because the driver now refuses a page where the current link computes
++   identically to every sibling, and a marker that survives only while one declaration is
++   load-bearing is a marker one careless cleanup removes. The transparent border is on every
++   link so marking the current page cannot shift the baseline by 2 px.
++
++   The `aria-current="page"` this hangs off is emitted by page.tmpl from the route, not
++   inferred here: an attribute a screen reader can announce is the part that was missing for
++   somebody who cannot see the difference, and a body-class selector would have fixed the
++   photograph only. */
++nav {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: baseline;
++	column-gap: .9rem;
++	row-gap: .15rem;
++}
++
++nav a {
++	color: var(--muted);
++	text-decoration: none;
++	border-bottom: 2px solid transparent;
++	padding-bottom: .1rem;
++}
++
++nav a:hover {
++	color: var(--ink);
++}
++
++nav a[aria-current="page"] {
++	color: var(--ink);
++	font-weight: 600;
++	border-bottom-color: var(--ink);
++}
++
+ button {
+ 	font: inherit;
+ 	padding: .35rem .8rem;
+diff --git a/internal/web/templates/page.tmpl b/internal/web/templates/page.tmpl
+index 8b8b45e..39e8f98 100644
+--- a/internal/web/templates/page.tmpl
++++ b/internal/web/templates/page.tmpl
+@@ -34,11 +34,25 @@ cached as immutable for a year.
+ <body class="page-{{template "pagename" .}}">
+ <header class="masthead">
+   <h1><a href="/">parental lockout</a></h1>
++  {{- /* #204: every link in this row used to compute identically, including the one for the
++         page you are on -- measured at 360 px on all five pages: rgb(0,0,238), weight 400,
++         underline, no border, on all of them, because app.css had no selector for `nav a`
++         and the whole navigation was user-agent default. The stylesheet half of the fix
++         needs an attribute to hang off, and it has to be this attribute rather than a
++         body-class trick: marking the current page from CSS alone tells a parent looking at
++         the screen and nothing at all to a screen reader, and `aria-current` is the thing
++         the assistive technology reads.
++
++         `.Page` is filled by `render` from the route, so a page cannot forget to claim its
++         own link and cannot claim a link it is not. The POST result pages (`lock`,
++         `testlock`) match no nav href and mark nothing, which is the honest answer rather
++         than a gap: they are not in the navigation, and bolding Accounts while a parent
++         reads a lock verdict would say they are. */ -}}
+   <nav>
+-    <a href="/">Status</a>
+-    <a href="/users">Accounts</a>
+-    <a href="/audit">Audit</a>
+-    <a href="/profiles">Profiles</a>
++    <a href="/"{{if eq .Page "dashboard"}} aria-current="page"{{end}}>Status</a>
++    <a href="/users"{{if eq .Page "users"}} aria-current="page"{{end}}>Accounts</a>
++    <a href="/audit"{{if eq .Page "audit"}} aria-current="page"{{end}}>Audit</a>
++    <a href="/profiles"{{if eq .Page "profiles"}} aria-current="page"{{end}}>Profiles</a>
+     {{/* Settings is a link, not a form, even though the page it opens ends in a write: the
+         navigation itself changes nothing, and a GET that mutates is the thing this repo's
+         POST-only rule exists to stop.
+@@ -48,7 +62,7 @@ cached as immutable for a year.
+         elements with {{- -}} removes the space that separated them: this line shipped as
+         "ProfilesSettings" in the masthead and the 360 px photograph is what showed it.
+         TestTheMastheadLinksAreSeparatedInTheRenderedBytes is the guard. */}}
+-    <a href="/settings">Settings</a>
++    <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>Settings</a>
+     {{- /* A plain POST form, so the token has to travel in the body: csrfMiddleware
+          reads the `csrf` field (or the header, which a form cannot set). */ -}}
+     <form method="post" action="/logout" class="inline-form">
