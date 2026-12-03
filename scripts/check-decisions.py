@@ -52,7 +52,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Repo-relative, because the directories below are named the same way and a caller that points the
 # reader at a fixture tree (`--self-test`, and `factory/selftest.sh`'s behaviour legs) has to be able
 # to join all four to a different root. `LOGS` stays absolute for every existing caller.
-LOG_REL = ("DECISIONS.md", "factory/DECISIONS.md")
+LOG_REL = ("DECISIONS.md",)
 LOGS = tuple(os.path.join(ROOT, p) for p in LOG_REL)
 LOG = LOGS[0]
 MAKEFILE = os.path.join(ROOT, "Makefile")
@@ -72,7 +72,7 @@ MAKEFILE = os.path.join(ROOT, "Makefile")
 # `D-0059` to `D-0076` -- because it is the receipt each of those runs shipped with. Rewording it makes
 # every one of them describe a line no gate ever printed -- the hazard H-0192 recorded when a
 # correction rewrote a line another entry was quoting.
-ENTRY_DIRS = ("DECISIONS", "factory/DECISIONS")
+ENTRY_DIRS = ("DECISIONS",)
 ENTRY_ID = re.compile(r"^[DH]-\d{4}$")
 
 USAGE = """usage: check-decisions.py [--self-test] [--log PATH] [--citations]
@@ -88,7 +88,7 @@ promised checkpoint existence here while the code skipped it, which is how a
 fabricated checkpoint survived four passes of exactly this invocation. A `--log` run over one file still
 asks the duplicate-id rule, but against that file alone -- that is the only thing about `--log` that
 narrows. It also reports `path:line` citations for that file but does not judge them against
-POINTER_DEBT, which is a count over the pair; the closing line says which of the two it did.
+POINTER_DEBT, which is a count over the logs; the closing line says which of the two it did.
 
 With no `--log` the run reads the union: the two monoliths, then any file filed in `DECISIONS/` or
 `factory/DECISIONS/` -- one decision per file, named by its id, so `H-0220.md` holds `## H-0220 · …`.
@@ -1080,7 +1080,7 @@ def provenance_pair_problems(text, entries, resolve, message_of):
 # digit (H-0171 x2, H-0172, quotes verified at the new lines) and two by revision pin (H-0176, H-0177
 # re-read as `35cd0ea:scripts/check-decisions.py:586`, because the 539 they measured no longer exists
 # in the file and a pin, unlike a re-date, states which tree they measured).
-POINTER_DEBT = 589  # citations that owe an anchor; may only fall (H-0361 (issue #440; numbered H-0353 until the yield H-0362) re-measured 583 -> 589 beside the entry that records it, a legal +6 adoption measured at the head that ships this line: the #440 continuation repair -- a revision-qualified coordinate now fills its file into the continuation store when the path half resolves uniquely, where before a pinned row handed nothing to the bare `:NNN` rows after it and left them `not-a-path`, checked by nothing -- adopted 6 rows, all named: rows 8404 (the `factory/factory.sh` `:919` of `H-0167`), 8405 (`:632` and `:665`, same entry) and 13800 (`factory/selftest.sh` `:402`, `:725` and `:1304`, `H-0253`). No claim is new: each row already wrote the coordinate, `factory/factory.sh` and `factory/selftest.sh` are untouched at this head, and a row that was invisible is now guarded. The 123-indeterminate repair itself moved no debt: lengthened rows stayed anchored and pinned rows were never in the debt number -- the indeterminate bucket was a refused list, not the counted one; H-0308 (issue-389 review round 1) pays back the 4 that H-0307 booked as a rise, 587 -> 583, because that rise was recorded against an enforcement the shipped gate did not provide: the review of #471 at 2026-11-19T14:57:56Z ran `--citations` at 83a428e and found all four of H-0307's coordinates in the UNANCHORED bucket -- log rows 15489, 15490, 15531 and 15614, pointing at 2907, 2908, factory/selftest.sh 16162 and 15255 -- while H-0307's `Effect:` and this comment both called them anchored on the text they quote. Cause: `ANCHOR_AFTER` reads a double-quoted fragment flush against the coordinate's closing backtick, up to three spaces or apostrophes of gap, and `(`H-0093`) says` was sitting in that gap. Measured both directions on probe copies before anything was repaired: editing 2907's 54 to 55 on the shipped bytes answered rc 0 and silent -- the refusal the entry promised did not fire -- and the same edit beside one flush anchor answered rc 1 naming the row. The four now carry flush fragments on their own physical lines, so the ratcheted number is 583 on the tree that ships this line and the histogram `--citations` prints is `factory/selftest.sh` 49 and `factory/DECISIONS.md` 19: the 50 and 22 of the 587 reading, less the four. What that 587 clause itself claimed for the pair was `factory/selftest.sh` 50 and `factory/DECISIONS.md` 21, and 0 rows in the unanchored shape -- 22 is what the tree at 83a428e prints, and 4 rows had arrived in exactly the shape it denied, so both numbers are corrected here rather than inherited; the rise H-0307 recorded was legal beside its entry, and the word `anchored` in that clause was not true of the tree it was written on; H-0284's third base sync onto `b433f01` re-measured 583 on the merged pair with this entry out of the log and 583 again with it in -- 1141 citations before, 1147 after, the entry's six all anchored on their own physical line -- so the number trunk composed for trunk's corpus is verified true of the merged corpus, which is the claim the auto-merge of this file made without being asked; H-0282's second base sync onto `feb3b16` re-measured 583 on the merged corpus and the fall from 584 is row-composed, not inferred: the --citations histograms of the HEAD pair and the merged pair differ by exactly one open row -- `factory/DECISIONS.md:8469` (H-0169) `docs/factory.md:205` UNANCHORED here, re-aimed by trunk to `docs/factory.md:204` anchored there -- so the merged corpus counts that row exempt, and 584 - 1 = 583 with no other row moving across the boundary; the revision-qualified bucket grew 85 -> 89 by the union's four new revision-naming rows, none of which was ever open; H-0279's sync re-measured 584 on the merged pair and the fall from 586 is composed, not inferred: 582 open rows carried in, +2 from the rows H-0139 and H-0146 became when the #374 class refused their trunk-re-quoted present tense and they were past-tensed with the date -- the first refusals the shipped gate filed against this repository's own oldest entry; the 27 anchored drifts that merge re-aimed by the gate's named line moved no debt because they were anchored throughout; H-0268's union merge re-measured 586 on the merged pair, and the fall from this branch's 588 is composed, not inferred: this branch's logs run through the merged scanner answer 586 unanchored + 2 wrapped, and the 2 are the newline-cut anchors #369's bucket separates from the ratchet -- both live rows trunk fixed, so the merged corpus answers wrapped=0 and the 2 stop being debt without any promise being unmade; the open-row multiset diff of the same two corpora, re-measured at 12ddbc4 by H-0270 with this head's own scanner over both pairs of logs, holds 32 pure citing-line renames (14 at +2, 18 at +123) and 1 addition -- open rows 175 -> 176, the added row is main's own H-0256 Follow-up citing a bare :12339, 0 open rows lost -- and the unanchored-debt diff of the same pair is 74 rows each side over 586 on each: 5 pure renames all +2 (H-0200's :3187 row 10695->10697 and its two factory.sh rows 10697->10699, H-0210's selftest.sh:263/265 rows 11325->11327) plus 69 rows whose coordinates this merge re-aimed, entry-balanced, 0 lost 0 gained; two of the four pairs this comment formerly named, 10643->10645 and 10656->10658, name no open row in either corpus -- they are two of those re-aims, H-0200's rows at factory/common.sh 1435->1468 and 1554->1587; H-0254's row-by-row read of the review corrections of H-0253 said +11 citations and NO debt move; H-0255's multiset diff of the same two trees answers +12 -- the missed row was H-0254's own quotation of this constant: 2 self-qualify (1 revision-qualified, 1 anchored on its own quoted line), 10 land in the open shape the classifier does not count; H-0250: 546 -> 588, the 52 newly-aimed continuation rows this rule adopts, measured +52 at 3d8ff711 and every one listed in factory/DECISIONS.md)
+POINTER_DEBT = 191  # citations that owe an anchor; may only fall (D-0103 re-measured 589 -> 191 at this head beside the entry that records it: the delivery harness was removed from this repository, so this constant counts ONE log now -- the product's -- where 589 counted the pair, the second member being factory/DECISIONS.md, whose counted rows left the corpus with the file (its canonical home is vicowa-botworks/delivery-factory's one-file-per-entry DECISIONS/ tree), and 4 product rows re-pinned to `2adea1ba:` left the counted list for the revision-qualified bucket, which this rule reads no git over; the must-be-zero buckets read 0 on the tree that ships this line)
 
 # How many entries the two logs held when that number was measured, and therefore the smallest corpus
 # the number is a statement about. The ratchet is judged only at or above this size. Re-measured with the
@@ -1103,7 +1103,7 @@ POINTER_DEBT = 589  # citations that owe an anchor; may only fall (H-0361 (issue
 # from a log is the one way to move the floor. It is visible in a diff, the logs are append-only, and a
 # unit that deletes an entry to pass a citation check has told you what it did in the only place that
 # records it. The other half -- an anchored citation whose text is not there -- is refused at any size.
-POINTER_DEBT_AT = 214
+POINTER_DEBT_AT = 90
 
 
 CITATION = re.compile(r"`([^\s`]*?):(\d{1,5}(?:\s*-\s*\d{1,5})?)`")
@@ -3236,7 +3236,7 @@ def self_test():
                      "so the pair would answer one citation with two decisions" % (got,))
 
     counts[0] += 1
-    got = layout_problems("factory/DECISIONS/notes.md", parse(filed, "factory/DECISIONS/notes.md"))
+    got = layout_problems("DECISIONS/notes.md", parse(filed, "DECISIONS/notes.md"))
     if not any("is not an entry id" in g for g in got):
         fails.append("filed-not-an-id: a file named nothing-a-reader-can-resolve read %r" % (got,))
 

@@ -83,29 +83,29 @@ fmt:
 # The suite asserts both spellings are present in this file, so deleting either one makes the other
 # step go red. `manifest.py` has used this trick on itself since #144 for the same reason, with the
 # same two-step shape; the mutation attack suite above does not have it, and that is a separate gap.
-# The factory step (#228) is the first gate `factory/*.sh` has ever had. Measured on this branch:
-# `grep -rn factory Makefile .github/workflows/` returns nothing, so the four scripts that decide
-# which issue is worked next, when the queue halts, and what gets merged were linted and tested by
-# no job at all -- including the dirt verdict that halts the whole pass, which is the one command in
-# the loop that refuses to do work. It goes in this target rather than in a job of its own for the
-# reason given twenty lines above, where the attack suite is placed: a guard that runs only when
-# somebody remembers it is a guard whose evidence nobody can reproduce. It starts no repository of
-# its own -- the fixture is a throwaway under $TMPDIR -- writes nothing outside it, and costs 0.4 s
-# measured, against the 3m9s this target already costs.
+# RETIRED 3 Dec (D-0103): the delivery harness left this repository for
+# vicowa-botworks/delivery-factory -- the extraction's heir (H-0406 era), where the loop grew its
+# own gate. The two clauses that stood below, the retention census and the harness dirt verdict,
+# print retirements instead of running; they keep their line count because the decision log cites
+# this file by row. The block under #216 stays, and stays true, for a reason narrower than the one
+# it was written for: the gate now checks human commits too, and a guard that runs only when
+# somebody remembers it is a guard whose evidence nobody can reproduce -- the sentence that put it
+# in this target rather than in a job of its own, and the reason it stays there after the harness
+# it was bought for moved out.
 #
-# The decision-log gate (#216) is here for the same reason the two above it are: the delivery
-# supervisor runs sessions with nobody in the loop, and the whole licence for that is that every
-# judgement call it makes is written down with its alternatives and a checkpoint to roll back to.
-# A log that is not checked is a list of conclusions, and a list of conclusions is what is useless
-# six weeks later. It costs milliseconds -- it parses one markdown file -- and it pins its own
-# invocation, so the two lines below cannot be deleted without this target refusing.
-# The harness's own suite, on its own. `factory/selftest.sh` is pure bash and git, and every other way
-# to run it goes through `verify`, which begins with gofmt and the Go guards -- so on a machine with no
-# Go toolchain (a CI runner before the setup step, a fresh box, anyone debugging the delivery loop) the
-# suite that checks the delivery loop cannot be invoked at all. Measured 9 Nov on the #238 runner: the
-# diagnosis needed the harness suite and the only documented entry point was `make verify`.
+# The decision-log gate (#216) stays: judgement calls here are still made under review pressure,
+# and the whole licence for a fast merge is that every call is written down with its alternatives
+# and a checkpoint to roll back to. A log that is not checked is a list of conclusions, and a list
+# of conclusions is what is useless six weeks later. It costs milliseconds -- it parses one markdown
+# file -- and it pins its own invocation, so the two lines below cannot be deleted without this
+# target refusing.
+# The harness's own suite moved with the harness (D-0103): `factory/selftest.sh` is a
+# delivery-factory script now, and the bash-only entry point this target offered for machines
+# with no Go toolchain has no subject here. The target stays and names the destination, because
+# docs and old decision rows still say `make selftest`; a silently empty target would be the
+# worse lie. Run that suite where the suite lives.
 selftest:
-	@bash factory/selftest.sh
+	@echo "the factory harness suite moved to vicowa-botworks/delivery-factory (D-0103)"
 
 verify:
 	@set -e; \
@@ -124,8 +124,8 @@ verify:
 	echo "==> hand-off file"; bash scripts/check-next-md.sh; \
 	echo "==> documented label names contract"; python3 scripts/check-doc-labels.py --self-test; \
 	echo "==> documented label names"; python3 scripts/check-doc-labels.py; \
-	echo "==> journal retention census"; bash factory/retention-census.sh --self-test; \
-	echo "==> factory dirt verdict"; bash factory/selftest.sh; \
+	echo "==> journal retention census retired with the harness (D-0103)"; :; \
+	echo "==> factory dirt verdict retired with the harness (D-0103)"; :; \
 	echo "==> shellcheck"; $(MAKE) --no-print-directory check-shell; \
 	echo "==> agent deny list"; python3 scripts/check-denies.py --self-test; python3 scripts/check-denies.py; \
 	echo "==> self-test attack suite"; python3 scripts/attack-self-test.py; \
@@ -296,7 +296,7 @@ clean:
 # on the box that wrote that comment, 7m08s on the 24 Nov box that removed the
 # prerequisite with the run aborted midway, so a floor on its full cost -- and to an
 # operator installing a program it reads as a delivery audit, printing "==> decision log"
-# and "==> factory dirt verdict" before it copies a file. This file already refuses that
+# and "==> factory dirt verdict", retired with the harness (D-0103), before it copies a file. This file already refuses that
 # shape for its other slow step above: "a gate that slow gets skipped." Here it was worse
 # than skipped; it was resented, which is what #525 is. The guarantee is not deleted, it
 # rides install-verified below: its `verify` prerequisite is an ordering make must keep
