@@ -1,4 +1,4 @@
-# NEXT — #528 / agent/remove-factory-loop unit (D-0103: the delivery harness leaves this repository)
+# NEXT — #531 / agent/remove-factory-loop unit (D-0103: the delivery harness leaves this repository)
 
 State at push: branch `agent/remove-factory-loop`, this round ships `DECISIONS/D-0103.md` over
 checkpoint `74284f6`. Gate verdicts and the post-push review state ride the pull-request body,
