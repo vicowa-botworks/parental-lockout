@@ -213,9 +213,13 @@ func TestDSTAllDayRuleAcrossTransition(t *testing.T) {
 // clock still reads the day the rule was written for. Two checks, because the two
 // halves need different databases:
 //
-//   - the endpoint itself, in America/Havana, where a fall-back at 01:00 repeats
-//     midnight in a canonical zone every host has. This is the half that pins the
-//     flag, and it runs everywhere;
+//   - the endpoint itself, in the zone whose fall-back at 01:00 repeats midnight:
+//     Atlantic/Azores carries that row for 2026 (2026-10-25 01:00 WEST -> 00:00
+//     WET, measured on the 2026f database the CI pins) and America/Havana keeps it
+//     as history on 2025-11-02 — 2026f removed Cuba's 2026 fall-back (the next fold
+//     in the table is 2027-11-07), so a 2026 Havana row would describe a transition
+//     that no longer exists. This is the half that pins the flag, and it runs
+//     everywhere;
 //   - the consequence, walking every minute of the enforced day. Only the right/*
 //     leap-second variants actually free a minute this way (the 27-second offset
 //     moves the change off exact midnight), so each zone declares whether it CAN fail
@@ -255,8 +259,18 @@ func lastReadingOfNextMidnight(loc *time.Location, enforced time.Time) (time.Tim
 func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 	t.Run("endpoint is the last reading", func(t *testing.T) {
 		for _, tc := range []struct{ zone, day string }{
-			{"America/Havana", "2026-10-31"}, // fall-back at 01:00 repeats midnight
-			{"America/Havana", "2026-11-01"}, // control: the next midnight is unique
+			// 2026 case: Atlantic/Azores, the one canonical zone whose 2026 fold
+			// repeats a midnight (2026-10-25 01:00 WEST -> 00:00 WET, measured on
+			// the released 2026f database). Havana used to sit here; 2026f removed
+			// Cuba's 2026 fall-back (the next fold in the table is 2027-11-07), so
+			// its 10-31 row had become a sentence about a transition that no
+			// longer exists.
+			{"Atlantic/Azores", "2026-10-24"}, // the day before the fold: its next midnight repeats
+			{"Atlantic/Azores", "2026-10-25"}, // control: the next midnight is unique
+			// Havana's shape stays exercised as history: past transitions never
+			// leave the table, and 2025-11-02 00:00 repeats (01:00 -> 00:00 fold).
+			{"America/Havana", "2025-11-01"}, // historical: fall-back at 01:00 repeats midnight
+			{"America/Havana", "2025-11-02"}, // historical control: the next midnight is unique
 		} {
 			loc := zone(t, tc.zone)
 			enforced, err := time.Parse("2006-01-02", tc.day)
@@ -316,7 +330,17 @@ func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 			mustAmbigu bool // true: must have at least one ambiguous walked day
 		}
 		zones := []walkZone{
-			{"America/Havana", true},
+			// Atlantic/Azores took the candidate row from America/Havana when
+			// tzdata 2026f removed Cuba's 2026 fall-back: Havana now walks three
+			// days (the Mar-08 gap and the day before it) that cannot fail, which
+			// is exactly the rot this guard exists to catch -- so it was demoted
+			// to control rather than dropped, and its 23-hour day is still walked.
+			// Azores is the only canonical zone with an ambiguous next midnight in
+			// 2026 as measured on 2026f: the fold lands ON midnight (2026-10-25
+			// 01:00 WEST -> 00:00 WET), the difference between "lands on
+			// midnight" and "repeats midnight" spelled out above.
+			{"Atlantic/Azores", true},
+			{"America/Havana", false},
 			{"America/Santiago", false},
 			{"Asia/Beirut", false},
 			{"Europe/Berlin", false},

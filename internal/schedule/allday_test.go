@@ -199,12 +199,15 @@ func TestAllDayIsNotReportedAsDegraded(t *testing.T) {
 // whose clock already reads the next day.
 //
 // This is asserted rather than assumed because the two readings of "end of today"
-// differ by an hour in America/Havana, and the one that frees a minute of the
-// enforced day is the one that fails open.
+// differ by an hour in the zones carrying the shape (Atlantic/Azores in 2026,
+// America/Havana in 2025 — tzdata 2026f removed Havana's 2026 fall-back), and the
+// one that frees a minute of the enforced day is the one that fails open.
 func TestAllDayEndsAtTheLastReadingOfNextMidnight(t *testing.T) {
 	for _, tc := range []struct{ zone, day string }{
-		{"America/Havana", "2026-10-31"}, // fall-back at 01:00 repeats midnight
-		{"America/Havana", "2026-11-01"}, // control: the next midnight is unique
+		{"Atlantic/Azores", "2026-10-24"}, // the fold repeats the next midnight
+		{"Atlantic/Azores", "2026-10-25"}, // control: the next midnight is unique
+		{"America/Havana", "2025-11-01"},  // historical: fall-back at 01:00 repeats midnight
+		{"America/Havana", "2025-11-02"},  // historical control: the next midnight is unique
 	} {
 		loc := zone(t, tc.zone)
 		enforced, err := time.Parse("2006-01-02", tc.day)
