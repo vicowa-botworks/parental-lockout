@@ -109,11 +109,18 @@ jobs:
       # against belongs to the repository: fetch both halves of one pinned pair by
       # digest and replace the tree, so the scan's population is a number this file
       # states rather than one the image picks.
+      # Rotated 3 Dec 2026: 2026e-0ubuntu0.26.04.1 no longer exists in the Ubuntu
+      # pool -- both hosts answer HTTP 404 (measured the same day) because 2026f
+      # superseded it and the pool carries one point release per series. A pin to a
+      # withdrawn object cannot pass its own digest gate, so every PR died in this
+      # step before make verify could run; the replacement digests were measured at
+      # fetch from archive.ubuntu.com the day of the bump. Advancing a trust pin is
+      # a human act: the pull request that carries it is where that trust moves.
       - name: Install the pinned tz database
         env:
-          TZDATA_VERSION: 2026e-0ubuntu0.26.04.1
-          TZDATA_SHA256: 8859c96f6169bd81d6d4ec757929b9f92d56a0a906fde6fbd96f54bee476c742
-          TZDATA_LEGACY_SHA256: 6fb2a6b78f428769023fdd55d576b80dc9199c176de225c49f0b54a5a8ff5908
+          TZDATA_VERSION: 2026f-0ubuntu0.26.04.1
+          TZDATA_SHA256: 4310a039863c3dbc4924c4c9521abe7810f8b73b41c166ff421fa09b4c123afa
+          TZDATA_LEGACY_SHA256: abdaa133463f25b41673c5f587144cd2a02bba044853e350a0a40b9683245fd0
         run: |
           set -euo pipefail
           # One hostname and `--retry 3` was the whole resilience of this fetch, and
