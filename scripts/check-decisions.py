@@ -30,8 +30,12 @@ the escalation instruction to a checkpoint bullet without editing the entry that
 false pointer survived a month because every rule here was about the entry's shape. It reads the tree,
 not the history, on purpose: `factory/selftest.sh`'s `gate_reads_no_refs` leg refuses this file any git
 subcommand but `cat-file`, because a verdict that changes between a branch head and a merge commit
-reads as flaky and gets re-run until it agrees. See the block above `POINTER_DEBT` for what that
-leaves checkable and what it leaves counted instead.
+reads as flaky and gets re-run until it agrees. (That leg and the rest of `factory/selftest.sh`
+left this repository with the delivery harness on 3 Dec 2026, `D-0103` -- the canonical suite is
+delivery-factory's; the property they witnessed from outside, a verdict that reads the tree and not
+the history, is this file's own, and its `--self-test` exercises the gate against fixture trees.)
+See the block above `POINTER_DEBT` for what that leaves checkable and what it leaves counted
+instead.
 
 The self-test is in `make verify` next to this check, and the first assertion is that `verify` still
 invokes this script: the cheapest way to pass a gate is to stop calling it, and nothing in the

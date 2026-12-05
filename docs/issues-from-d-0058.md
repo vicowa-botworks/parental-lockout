@@ -18,8 +18,10 @@ Every label name below comes from one file: `docs/labels.txt` is the set this re
 refuses a documented name that file does not hold. The two names these recipes carried until #386 —
 `guard` and `testing` — are not names this repository has, so all five commands here failed at the
 label step with `could not add label: 'guard' not found`, exit 1, nothing created. What each absent
-name was replaced with, and why, is `H-0304` in `factory/DECISIONS.md`: a missing guard is
-maintenance of a checking tool, the work `kind:chore` names (the precedent is #389 and #242), and the
+name was replaced with, and why, is `H-0304` in `factory/DECISIONS.md` -- a log that left this
+repository with the delivery harness on 3 Dec 2026 (`D-0103`); the entry lives on in
+delivery-factory's `DECISIONS/` tree: a missing guard is maintenance of a checking tool, the work
+`kind:chore` names (the precedent is #389 and #242), and the
 capture tree these five rows are about is the surface `area:ui` names (the precedent is #294, #301 and
 #302). A row you read as a product defect rather than a chore takes `bug` from a filing human
 afterwards: `gh issue edit <N> --add-label bug`.

@@ -14,8 +14,9 @@ hold. The two names this recipe carried until #386 — `testing` and `ux` — ar
 repository has, so the command failed at the label step with `could not add label: 'testing' not
 found`, exit 1, nothing created. Both collapse onto `area:ui`, the label the capture tree already
 carries on #294, #301 and #302; the collapse and what it costs are recorded in `H-0304` of
-`factory/DECISIONS.md`. This row reads as a defect in a shipped driver, so a filing human adds `bug`
-beside it: `gh issue edit <N> --add-label bug`.
+`factory/DECISIONS.md` -- a log that left this repository with the delivery harness on 3 Dec 2026
+(`D-0103`); the entry lives on in delivery-factory's `DECISIONS/` tree. This row reads as a defect
+in a shipped driver, so a filing human adds `bug` beside it: `gh issue edit <N> --add-label bug`.
 
 ---
 
