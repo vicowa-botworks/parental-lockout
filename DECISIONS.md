@@ -2162,12 +2162,12 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   The second option is the failure this harness exists to end -- a tick that ends quietly while the queue
   believes it is working. So the escalation is published, not kept: a comment on #240 quoting the byte
   count and all five routes, `blocked` and `question` on its labels, a status block at the top of its
-  body, and a separate issue for the defect upstream of all of it. `factory/triage.sh:188-190` projects
+  body, and a separate issue for the defect upstream of all of it. `2adea1ba:factory/triage.sh:188-190` projects
   every review down to `{u,s,t}` and drops `.body`, so the dispatch that started this tick carried a
   timestamp and no ask. That is not a quirk of this review: any change request filed against a green
   pull request dispatches a tick with a timestamp and no ask, whoever filed it and however well the body
   was written.
-  Say what the push costs, because it does cost. `factory/triage.sh:216-228` classes a
+  Say what the push costs, because it does cost. `2adea1ba:factory/triage.sh:216-228` classes a
   `CHANGES_REQUESTED` pull request by comparing `submitted_at` with the head commit's `committer.date`,
   so committing this entry moves the head past the review and the class flips from `address_review` to
   `needs_reviewer` -- "answered by the head commit; nobody holds a request" -- although nothing has been
@@ -2183,7 +2183,7 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   it, and it is not a fix for the queue. It depends on one reviewer's `/tmp`, and the next change request
   filed with `--body @path` lands a 21-byte verdict on some other pull request and dispatches another tick
   with a timestamp and no ask. The fix that outlives this instance is on the submission side and #242 is
-  where both ends belong -- `factory/triage.sh:188-190`, which projects every review down to `{u,s,t}` and
+  where both ends belong -- `2adea1ba:factory/triage.sh:188-190`, which projects every review down to `{u,s,t}` and
   drops `.body`, and the client that let `gh api -f body=@/tmp/pr240-review.md` answer 200 with a healthy
   review row after sending 21 bytes. The reviewer's own predicate is recorded on #242: an
   `address_review` dispatch should refuse a `CHANGES_REQUESTED` whose body is empty, or 40 bytes or under,
@@ -3441,7 +3441,7 @@ Three consequences, all deliberate, and the third is no longer a prediction:
 - What lost: ids no longer run in the order the decisions were taken. `D-0060` was decided at 11:32 and
   `D-0059` at 12:32; the log now prints them the other way round, because ascending order is what the
   gate enforces (`:161`) and free ids only grow upward — the allocator is “the first free id ABOVE
-  every id seen”, not the lowest gap (`factory/next-decision-id.sh:12-13`), so a renumbering can only
+  every id seen”, not the lowest gap (`2adea1ba:factory/next-decision-id.sh:12-13`), so a renumbering can only
   ever be a demotion in the chronology. `D-0059` states “nothing was renumbered”, true of `b4584bf`
   and false of this tree; it gets a dated correction bullet rather than an edit (#1180), and the eight
   `D-0058` citations inside it are now ambiguous to a reader who does not reach that bullet. The

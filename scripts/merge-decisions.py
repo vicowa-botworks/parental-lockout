@@ -95,8 +95,15 @@ if _spec is None or _spec.loader is None:
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
-LOGS = gate.LOG_REL  # ("DECISIONS.md", "factory/DECISIONS.md") -- the union's whole world
-SERIES = {"DECISIONS.md": "D", "factory/DECISIONS.md": "H"}
+LOGS = gate.LOG_REL  # ("DECISIONS.md",) since D-0103 narrowed the gate's pair to this repository's
+                     # one product log: the union's whole world lost its second member when
+                     # factory/DECISIONS.md left with the tree. The union helpers below are
+                     # vestigial now -- the supervisor's factory_resolve_conflict, their only
+                     # caller, is gone with it -- and stay because the self-test still seeds the
+                     # pair shape and the narrowing belongs to the gate, not here.
+SERIES = {"DECISIONS.md": "D", "factory/DECISIONS.md": "H"}  # the H- half maps a log this tree no
+                                                             # longer has; kept for the union's
+                                                             # historical shape
 
 
 class Refuse(Exception):
