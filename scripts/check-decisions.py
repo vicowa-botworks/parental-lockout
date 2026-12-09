@@ -22,7 +22,8 @@ wrong. It refuses the entries that cannot be argued with later:
     anchor at all, and a pointer whose name belongs to more than one file
 
 An entry is `## D-0007 · title` followed by `- Field: value` lines, and the six field names are the
-contract this file and `.opencode/skills/factory/SKILL.md` share.
+contract this file and `.opencode/skills/factory/SKILL.md` shared -- that skill left this repository
+with the delivery harness on 3 Dec 2026, `D-0103`, and delivery-factory's copy is the live partner now.
 
 The citation rule exists because a coordinate is a promise that a reader can go and look, and a merge
 can take the ground out from under it. Merging `origin/main` into `issue-310` moved `AGENTS.md:38` from
