@@ -4,12 +4,12 @@
 
 PROVENANCE (#13, decided 29 Nov). This file exists byte-identically in two repositories.
 The canonical copy lives in `vicowa-botworks/delivery-factory` (its `H-0416` records the
-decision): that is the repository whose `make verify` runs this tool's `--self-test` against
-the gate version the contract is written to, and the decision-log machinery this tool reads --
-`check-decisions.py`, `next-decision-id.sh`, `scripts/extraction-commit-map` -- is canonical
-there. A copy anywhere else, including the repository this tool was born in
-(`parental-lockout` 7031e19), is vendored for local use: fixes land in delivery-factory first
-and are carried across deliberately, never silently.
+decision): the decision-log machinery this tool reads -- `check-decisions.py`,
+`next-decision-id.sh`, `scripts/extraction-commit-map` -- is canonical there. No gate in
+either repository currently runs this tool's `--self-test`, so the carry-across rule is
+guarded by hand, not by a tripwire. A copy anywhere else, including the repository this
+tool was born in (`parental-lockout` 7031e19), is vendored for local use: fixes land in
+delivery-factory first and are carried across deliberately, never silently.
 
 WHAT THIS IS. `DECISIONS.md` and `factory/DECISIONS.md` are append-only logs that reached 5,651 and
 19,253 lines, and the split (#429, H-0263) says an entry is one file. Phase 1 (#442) taught the gate
