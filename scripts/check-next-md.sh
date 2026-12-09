@@ -79,8 +79,8 @@ Checks the tick hand-off file (NEXT.md) and the contract that tells a tick to wr
 
   * NEXT.md has exactly one level-1 heading naming the unit that wrote it, at least two sections, and
     a section naming what is still owed
-  * NEXT.md, .opencode/skills/factory/SKILL.md and AGENTS.md name no repository path that is missing
-  * the skill still carries the hand-off section, and `make verify` still runs this step -- not only
+  * NEXT.md and AGENTS.md (and a factory skill, if the tree still ships one) name no missing path
+  * a factory skill that is present still carries the hand-off section, and `make verify` still runs this step -- not only
     this step'"'"'s self-test -- and this file'
 
 PROBLEMS=
@@ -179,7 +179,7 @@ EOF
 # ---------------------------------------------------------------------------- leg 2: phantom paths
 leg_paths() { # <root>
 	local root=$1 rel f p missing='' scanned=0
-	for rel in NEXT.md .opencode/skills/factory/SKILL.md AGENTS.md; do
+	for rel in NEXT.md AGENTS.md; do  # the factory skill left with the harness (D-0103); the file watch stays
 		f=$root/$rel
 		[ -f "$f" ] || continue
 		scanned=$((scanned + 1))
@@ -240,7 +240,7 @@ leg_contract() { # <root>
 	skill=$root/.opencode/skills/factory/SKILL.md
 	makefile=$root/Makefile
 	if [ ! -f "$skill" ]; then
-		add_problem "no \`$skill\`: the tick-facing contract has no source in the tree, which is what let a dispatch invent a gate for NEXT.md"
+		: ; # D-0103 retired the tick contract: a product tree may work with no factory skill at all
 	elif ! grep -q 'NEXT\.md' "$skill"; then
 		add_problem "\`$skill\` never mentions NEXT.md: the skill promises a hand-off file and names no artifact, so the next unit improvises one -- and improvised this gate's name for it"
 	elif ! grep -q 'scripts/check-next-md\.sh' "$skill"; then
@@ -262,7 +262,7 @@ leg_contract() { # <root>
 		return 0
 	fi
 	printf '  ok    %-32s %s line(s) in the skill, %s step(s) and %s self-test step(s) in `make verify`\n' \
-		"the contract has a source" "$(grep -c 'NEXT\.md' "$skill" || true)" "$plain" "$selft"
+		"the contract reads clean" "$({ [ -f "$skill" ] && grep -c 'NEXT\.md' "$skill"; } 2>/dev/null || echo 0)" "$plain" "$selft"
 	return 0
 }
 
@@ -408,7 +408,7 @@ self_test() {
 
 	write_good_tree "$SELFTEST_BOX"
 	rm -f "$SELFTEST_BOX/.opencode/skills/factory/SKILL.md"
-	st_refuse "the skill file is gone" "no source in the tree"
+	st_accept "the skill file is gone (D-0103: a skill-free tree satisfies the contract)"
 
 	# The witness, and the reason this self-test step exists next to the plain one. A step can never
 	# witness its own deletion -- the deleted clause is the only thing that ran the program which would
