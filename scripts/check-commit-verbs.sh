@@ -45,7 +45,10 @@ fi
 # force-push, and every merge on this repository is a merge commit, so a merged message is permanent)
 # -- and a waiver names its commit and its numbers exactly, so it cannot cover a claim nobody has read
 # yet. Anything found that the list does not name is a failure, and every waiver is REPRINTED on every
-# run: a suppressed finding is a finding nobody can audit.
+# run: a suppressed finding is a finding nobody can audit. The waiver file itself left this
+# repository with the delivery harness on 3 Dec 2026, `D-0103` -- the canonical
+# `factory/close-verb-waivers` lives in vicowa-botworks/delivery-factory now, so the `[ -f ]` guard
+# below keeps this mechanism inert on this tree; the waiver branches fire only where the file exists.
 WAIVERS=$root/factory/close-verb-waivers
 
 basis=""
