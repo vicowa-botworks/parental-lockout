@@ -140,16 +140,16 @@ jobs:
           # pinned bytes. The step records which host served each half, so a future
           # red run names the degraded host instead of guessing one. What this
           # trades: if both hosts fully hang, the step burns its retries slowly
-          # (worst case ~12 capped attempts per half) instead of dying fast -- red
+          # (worst case ~18 capped attempts per half) instead of dying fast -- red
           # for a real archive-wide outage is honest; red for one degraded hostname
           # is not.
-          pool_hosts=(https://us.archive.ubuntu.com/ubuntu https://archive.ubuntu.com/ubuntu)
+          pool_hosts=(https://us.archive.ubuntu.com/ubuntu/pool/main/t/tzdata https://archive.ubuntu.com/ubuntu/pool/main/t/tzdata https://launchpad.net/ubuntu/+archive/primary/+files)
           fetch_pinned() { # fetch_pinned <out> <pool filename> -- first host that delivers wins
             local out=$1 name=$2 host rc=0
             for host in "${pool_hosts[@]}"; do
               if curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 \
                    --connect-timeout 10 --max-time 180 \
-                   -o "$out" "$host/pool/main/t/tzdata/$name"; then
+                   -o "$out" "$host/$name"; then
                 echo "pinned fetch: $name served by $host"
                 return 0
               else
