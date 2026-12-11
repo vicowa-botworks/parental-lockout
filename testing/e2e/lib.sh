@@ -191,3 +191,49 @@ daemon_pid() {
 	done
 	return 1
 }
+
+# ---------------------------------------------------------------- the verdict path
+#
+# The two functions below are the harness's judgment path, and they live here for one
+# reason: a judgment that only exists inside e2e.sh's top level is a judgment no test can
+# run, and the top level locks the operator's screen. e2e.sh and
+# testing/e2e/verdict-selftest.sh both source this file, so the rule the verdict rests on
+# and the ladder the verdict comes down have exactly one source, and the test drives the
+# shipped code instead of a copy of it (#529: the ladder claimed a confirmation on runs
+# that never confirmed it, and nothing in the tree could catch that).
+
+# lock_confirmed <hint> <locker> -- the two-signal rule in one place.
+#
+# A session counts as confirmed locked only when logind reports LockedHint=yes AND a
+# trusted locker is running for the uid being judged. Neither signal is enough alone: the
+# hint is writable by the session user with no privilege (#29), so a hint with no locker is
+# a claim, not a measurement; and a locker with no hint means the desktop never raised it,
+# which on this harness is the same unconfirmed state. Both e2e.sh polling loops ask this.
+lock_confirmed() {
+	[ "${1:-}" = "yes" ] && [ -n "${2:-}" ]
+}
+
+# verdict_for <locked> <relocked> -- the e2e verdict ladder in one place. It echoes the
+# verdict line; the caller says it.
+#
+# <locked> is yes when the confirmation polling saw both signals agree, empty otherwise.
+# <relocked> is yes when the re-lock was seen after the unlock, empty when it was not, and
+# "skipped" when there was no terminal to ask at.
+#
+# The ladder consults <locked> FIRST, whatever <relocked> holds: a run that never confirmed
+# says so on every branch below it (#529). The no-terminal branch used to come first and
+# printed "it locked and confirmed" without consulting <locked> at all, on runs whose own
+# transcript said NOT CONFIRMED. The order is the fix, and verdict-selftest.sh pins both
+# shapes so a future reorder cannot silently restore the claim.
+verdict_for() {
+	local locked=${1:-} relocked=${2:-}
+	if [ -z "$locked" ]; then
+		printf 'FAIL: the screen never reached LockedHint=yes with the locker running.\n'
+	elif [ "$relocked" = "skipped" ]; then
+		printf 'INCONCLUSIVE: it locked and confirmed, but the re-lock step was skipped for want of a terminal.\n'
+	elif [ -n "$locked" ] && [ -n "$relocked" ]; then
+		printf 'PASS: the screen locked, was confirmed by both signals, and re-locked after the unlock.\n'
+	else
+		printf 'PARTIAL: it locked and confirmed, but did not re-lock within 40s.\n'
+	fi
+}

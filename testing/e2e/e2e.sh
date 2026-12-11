@@ -21,6 +21,11 @@
 #
 # Output: testing/e2e/runs/<timestamp>/transcript.txt -- that file is the deliverable, and it is
 # what issue #13's first acceptance criterion asks to be pasted into the PR.
+#
+# The verdict line is not self-attesting. It is one line of the transcript, and the transcript
+# is the finding: paste the verdict with the transcript body, never alone. Issue #529 is the run
+# that makes the distinction concrete -- a headless run whose own page said NOT CONFIRMED three
+# times and whose verdict line claimed a confirmation those measurements refuted.
 
 set -uo pipefail
 
@@ -224,7 +229,7 @@ for i in $(seq 1 24); do
 	sleep 2
 	hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
 	locker=$(locker_pid "$TARGET_UID")
-	if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
+	if lock_confirmed "$hint" "$locker"; then
 		locked=yes
 		say "CONFIRMED at $((i * 2))s: LockedHint=yes and the locker is running (pid $locker)"
 		say "  accepted by: $(locker_rule "$(exe_name "$locker")")"
@@ -265,7 +270,7 @@ if has_tty; then
 		sleep 2
 		hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
 		locker=$(locker_pid "$TARGET_UID")
-		if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
+		if lock_confirmed "$hint" "$locker"; then
 			relocked=yes
 			say "RE-LOCKED at $((i * 2))s after the unlock: hint=yes and the locker is running (pid $locker)"
 			say "  accepted by: $(locker_rule "$(exe_name "$locker")")"
@@ -303,13 +308,8 @@ tail -25 "$DAEMONLOG" | sed 's/^/    /'
 
 say
 say "=== 8. verdict"
-if [ "$relocked" = skipped ]; then
-	say "INCONCLUSIVE: it locked and confirmed, but the re-lock step was skipped for want of a terminal."
-elif [ -n "$locked" ] && [ -n "$relocked" ]; then
-	say "PASS: the screen locked, was confirmed by both signals, and re-locked after the unlock."
-elif [ -n "$locked" ]; then
-	say "PARTIAL: it locked and confirmed, but did not re-lock within 40s."
-else
-	say "FAIL: the screen never reached LockedHint=yes with the locker running."
-fi
+# The ladder lives in lib.sh as verdict_for so a test can run it without a desktop: it
+# consults the confirmation FIRST, whatever else was skipped (#529). verdict-selftest.sh
+# pins every branch, the two headless ones included.
+say "$(verdict_for "$locked" "$relocked")"
 say "The transcript is the deliverable: $TRANSCRIPT"

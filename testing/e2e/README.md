@@ -1,12 +1,15 @@
 # End-to-end checks
 
-Two scripts, both manual, neither of which CI can run. Read the one you are about to
-execute; each says what it costs at the top.
+Two scripts run against a real desktop session, both manual, neither of which CI can
+run. Read the one you are about to execute; each says what it costs at the top. A third
+file in this directory, `verdict-selftest.sh`, is not a run against a machine at all --
+it pins the judgment path the verdicts come down (#529), and `make verify` runs it.
 
 | script | what it answers | needs root? | locks your screen? |
 |---|---|---|---|
 | `e2e.sh` | does the whole loop work against a real desktop session — configure, serve, lock, unlock by hand, re-lock, audit trail | yes | yes, repeatedly, on purpose |
 | `forge-hint.sh` | is `LockedHint` still writable by the controlled user, and does enforcement ignore it | only for the second half | only in root mode |
+| `verdict-selftest.sh` | does the verdict ladder still say what it should on every shape of run, including the ones that never confirmed | no | no |
 
 ## `e2e.sh`
 
@@ -55,6 +58,32 @@ The root half proves the other side: it forges the hint as the target user and i
 the loop keeps writing `lock.asserted` while the session's own hint says it is already
 locked. A loop that believed the hint would go quiet, which is the one-line-autostart
 defeat #29 was filed for.
+
+## `verdict-selftest.sh`
+
+```sh
+bash testing/e2e/verdict-selftest.sh   # no root, no desktop, no screen locking
+```
+
+The two scripts above emit a verdict; this is the test that the emitting still judges
+honestly. #529: the ladder in `e2e.sh` tested the no-terminal branch before the
+confirmation branch, and that branch is set independently of whether the lock ever
+confirmed, so the first headless run of the harness printed `INCONCLUSIVE: it locked and
+confirmed ...` on three consecutive runs whose own transcripts said NOT CONFIRMED. The
+ladder only ran inside the harness, and the harness needs a desktop, logind, root and an
+operator -- so nothing in the tree could catch it.
+
+This test sources the real `lib.sh` -- the shipped `lock_confirmed` and `verdict_for`,
+not copies -- stubs the two signals the verdict's inputs come from (`locker_pid` and
+`loginctl`, as #529's test plan names them), and asserts the verdict text for every
+shape of run: never confirmed, with and without a terminal; the forged hint alone; and
+the three confirmed shapes, whose wording is pinned byte-for-byte. Two wiring pins keep
+`e2e.sh` on the shared functions, so re-inlining the ladder is a red test rather than a
+silent regression. `make verify` runs it.
+
+What it does not do is judge locks on a real machine: it cannot tell you whether your
+desktop locks. It tells you that whatever `e2e.sh` reports was produced by the rule the
+rule should be.
 
 ## Why the locker is found through `/proc/<pid>/exe`
 
