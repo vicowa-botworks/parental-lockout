@@ -1,7 +1,7 @@
 {
   "package": "./internal/platform/",
   "_about": "Each entry puts one known bug back into internal/platform and the suite must fail. See scripts/mutate.py for what the run checks and what equivalent means. Run: make mutate",
-  "expected_mutants": 117,
+  "expected_mutants": 119,
   "mutants": [
     {
       "id": "D10",
@@ -176,9 +176,9 @@
       "id": "J2",
       "package": "./internal/platform/",
       "file": "internal/platform/locker.go",
-      "old": "\t\tif filepath.Base(parentArgv[0]) != ksmserverProgram {\n\t\t\tcontinue\n\t\t}\n\t\tif !isCompositorBinary(strconv.Itoa(ppid), uid) {\n\t\t\tcontinue\n\t\t}",
-      "new": "\t\tif false {\n\t\t\tcontinue\n\t\t}\n\t\tif false {\n\t\t\tcontinue\n\t\t}",
-      "note": "the parent is never asked to be the compositor -- both the argv[0] name and the resolved-binary check, because either one alone catches the impostor and mutating only the cheap pre-filter is masked by the guard after it"
+      "old": "\t\tparentName := filepath.Base(parentArgv[0])\n\t\tif !parentNameIsAccepted(parentName, sessionType) {\n\t\t\tcontinue\n\t\t}\n\t\tif !isCompositorBinary(strconv.Itoa(ppid), uid, parentName) {\n\t\t\tcontinue\n\t\t}",
+      "new": "\t\tparentName := filepath.Base(parentArgv[0])\n\t\t_ = parentName\n\t\tif false {\n\t\t\tcontinue\n\t\t}\n\t\tif false {\n\t\t\tcontinue\n\t\t}",
+      "note": "the parent is never asked to be the compositor -- both the argv[0] name and the resolved-binary check, because either one alone catches the impostor and mutating only the cheap pre-filter is masked by the guard after it. Re-pointed at the session-type-aware pair #530 introduced, which replaced the ksmserver-only gates this row used to name."
     },
     {
       "id": "J3",
@@ -237,6 +237,22 @@
       "note": "an unparsable PPid swallowed as pid 0"
     },
     {
+      "id": "J10",
+      "package": "./internal/platform/",
+      "file": "internal/platform/locker.go",
+      "old": "\t\tparentName := filepath.Base(parentArgv[0])\n\t\tif !parentNameIsAccepted(parentName, sessionType) {",
+      "new": "\t\tparentName := filepath.Base(parentArgv[0])\n\t\tif !parentNameIsAccepted(parentName, \"wayland\") {",
+      "note": "the walk judges every session as Wayland, so the unmeasured session types accept the kwin_wayland parent -- the fail-open direction of #530. TestLockerRunningFailsClosedOnEveryUnmeasuredSessionType kills it."
+    },
+    {
+      "id": "J11",
+      "package": "./internal/platform/",
+      "file": "internal/platform/locker.go",
+      "old": "\t\tc.yes[lockerKey{uid, sessionType}] = true",
+      "new": "\t\tc.yes[lockerKey{uid, \"\"}] = true",
+      "note": "the cache write drops the session type, so a YES recorded under the Wayland rule vouches for an X11 read of the same uid. TestACacheKeyIsTheSessionTypeToo kills it."
+    },
+    {
       "id": "K1",
       "package": "./internal/platform/",
       "file": "internal/platform/locker.go",
@@ -264,7 +280,7 @@
       "id": "K7",
       "file": "internal/platform/locker.go",
       "old": "\tc, _ := ctx.Value(cacheKey{}).(*lockerCache)",
-      "new": "\tvar globalCache = &lockerCache{yes: map[uint32]bool{}}\n\tc := globalCache",
+      "new": "\tvar globalCache = &lockerCache{yes: map[lockerKey]bool{}}\n\tc := globalCache",
       "note": "the cache is process-wide instead of per-operation, so a YES outlives the lock that recorded it and a later reader is told a dead locker is still running",
       "package": "./internal/platform/"
     },

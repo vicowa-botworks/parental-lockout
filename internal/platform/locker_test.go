@@ -198,8 +198,9 @@ func baseOf(s string) string {
 }
 
 const (
-	measuredLocker    = "/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet"
-	measuredKsmserver = "/usr/bin/ksmserver"
+	measuredLocker      = "/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet"
+	measuredKsmserver   = "/usr/bin/ksmserver"
+	measuredKwinWayland = "/usr/bin/kwin_wayland"
 )
 
 // fixtureUID is the uid the fixture's session belongs to.
@@ -224,7 +225,7 @@ func TestLockerRunningAcceptsTheMeasuredTree(t *testing.T) {
 		add(2224790, 7619, fixtureUID, measuredLocker, "--graceTime", "5000", "--ksldfd", "56").
 		use()
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("lockerRunning: %v", err)
 	}
@@ -242,7 +243,7 @@ func TestLockerRunningRejectsAHintWithNoLockerBehindIt(t *testing.T) {
 		add(300, 7619, fixtureUID, "/usr/bin/plasmashell").
 		use()
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("lockerRunning: %v", err)
 	}
@@ -278,7 +279,7 @@ func TestLockerRunningRejectsALockerThatIsNotKsmserversChild(t *testing.T) {
 				add(5000, parent.pid, fixtureUID, measuredLocker, "--graceTime", "5000").
 				use()
 
-			yes, err := lockerRunning(context.Background(), fixtureUID)
+			yes, err := lockerRunning(context.Background(), fixtureUID, "")
 			if err != nil {
 				t.Fatalf("lockerRunning: %v", err)
 			}
@@ -297,7 +298,7 @@ func TestLockerRunningRejectsAnotherUsersLocker(t *testing.T) {
 		add(2224790, 7619, 1001, measuredLocker).
 		use()
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("lockerRunning: %v", err)
 	}
@@ -326,7 +327,7 @@ func TestLockerRunningMatchesOnCmdlineNotTheTruncatedName(t *testing.T) {
 		t.Errorf("fixture status is %q, want the 15-char truncated name", raw)
 	}
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil || !yes {
 		t.Fatalf("lockerRunning = %v, %v; want the full argv0 to match", yes, err)
 	}
@@ -338,7 +339,7 @@ func TestLockerRunningMatchesOnCmdlineNotTheTruncatedName(t *testing.T) {
 	imp.add(7619, 6695, fixtureUID, measuredKsmserver)
 	imp.add(9000, 7619, fixtureUID, "/usr/bin/kscreenlocker_g")
 	imp.use()
-	yes, err = lockerRunning(context.Background(), fixtureUID)
+	yes, err = lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,12 +396,12 @@ func TestLockerRunningMatchesTheEffectiveUidNotTheRealOne(t *testing.T) {
 	}
 	f.use()
 
-	yes, err := lockerRunning(context.Background(), desktopUID)
+	yes, err := lockerRunning(context.Background(), desktopUID, "")
 	if err != nil || !yes {
 		t.Fatalf("lockerRunning for the effective uid = %v, %v; want it to count", yes, err)
 	}
 	// And the real uid is not the session's.
-	if yes, err := lockerRunning(context.Background(), realUID); err != nil || yes {
+	if yes, err := lockerRunning(context.Background(), realUID, ""); err != nil || yes {
 		t.Errorf("lockerRunning for the real uid = %v, %v; want it not to count", yes, err)
 	}
 }
@@ -408,7 +409,7 @@ func TestLockerRunningMatchesTheEffectiveUidNotTheRealOne(t *testing.T) {
 func TestLockerRunningEmptyTreeIsNothingNotAnError(t *testing.T) {
 	newProcFixture(t).use()
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("lockerRunning: %v", err)
 	}
@@ -435,7 +436,7 @@ func TestLockerRunningWalkesPastOrdinaryProcNoise(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("lockerRunning: %v", err)
 	}
@@ -452,7 +453,7 @@ func TestLockerRunningErrorsWhenProcCannotBeRead(t *testing.T) {
 	procRoot = missing
 	t.Cleanup(func() { procRoot = old })
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err == nil {
 		t.Fatal("an unreadable procRoot reported " + fmt.Sprint(yes) + " instead of faulting")
 	}
@@ -469,7 +470,7 @@ func TestLockerRunningHonoursACancelledContext(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := lockerRunning(ctx, 1000); !errors.Is(err, context.Canceled) {
+	if _, err := lockerRunning(ctx, 1000, ""); !errors.Is(err, context.Canceled) {
 		t.Errorf("lockerRunning after cancel = %v, want context.Canceled", err)
 	}
 }
@@ -547,7 +548,7 @@ func TestALockerInAWriteableDirectoryIsRejectedEvenThoughTheBinaryIsNot(t *testi
 	}
 	f.use()
 
-	yes, err := lockerRunning(context.Background(), fixtureUID)
+	yes, err := lockerRunning(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +561,125 @@ func TestALockerInAWriteableDirectoryIsRejectedEvenThoughTheBinaryIsNot(t *testi
 	if err := os.Chmod(f.binDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if yes, err := lockerRunning(context.Background(), fixtureUID); err != nil || !yes {
+	if yes, err := lockerRunning(context.Background(), fixtureUID, ""); err != nil || !yes {
 		t.Errorf("with the directory at 0755 the same tree gave %v, %v; want it to corroborate, so the assertion above proves nothing", yes, err)
+	}
+}
+
+// The tree measured on the same VM's Wayland seat on 2026-12-02 (issue #530):
+//
+//	2407  1418  1000 .../libexec/kscreenlocker_greet --graceTime 5000 ...
+//	1418  ...   1000 /usr/bin/kwin_wayland
+//
+// On Wayland the compositor spawns the locker, so the parent is kwin_wayland and
+// ksmserver is not in the greeter's ancestry at all. This is the shape that must
+// corroborate a lock on a wayland session, and it is the shape #530's defect was
+// about: the old rule demanded ksmserver here and could never corroborate.
+func TestLockerRunningOnAWaylandSessionAcceptsTheMeasuredKwinTree(t *testing.T) {
+	newProcFixture(t).
+		add(1418, 1, fixtureUID, measuredKwinWayland).
+		add(2407, 1418, fixtureUID, measuredLocker, "--graceTime", "5000").
+		use()
+
+	yes, err := lockerRunning(context.Background(), fixtureUID, sessionTypeWayland)
+	if err != nil {
+		t.Fatalf("lockerRunning: %v", err)
+	}
+	if !yes {
+		t.Error("the measured Wayland locked tree did not corroborate a lock")
+	}
+}
+
+// The rule fails closed on every session type that has no measured parent of its own.
+// The kwin tree corroborates on wayland and nothing else: the kwin parent was measured
+// on Wayland and nowhere else, and widening the rule on a guess is how a forged tree
+// becomes acceptable. An empty type -- a session whose Type could not be read -- is in
+// this list on purpose: it is the unmeasured shape, not the Wayland one.
+func TestLockerRunningFailsClosedOnEveryUnmeasuredSessionType(t *testing.T) {
+	for _, sessionType := range []string{"", "x11", "tty", "mir", "Wayland", "wayland ", "kde"} {
+		t.Run(fmt.Sprintf("type=%q", sessionType), func(t *testing.T) {
+			newProcFixture(t).
+				add(1418, 1, fixtureUID, measuredKwinWayland).
+				add(2407, 1418, fixtureUID, measuredLocker, "--graceTime", "5000").
+				use()
+
+			yes, err := lockerRunning(context.Background(), fixtureUID, sessionType)
+			if err != nil {
+				t.Fatalf("lockerRunning: %v", err)
+			}
+			if yes {
+				t.Errorf("the kwin_wayland tree corroborated a lock on session type %q, which has no measured parent of its own", sessionType)
+			}
+		})
+	}
+}
+
+// Widening the rule for Wayland does not narrow it for X11: ksmserver is the measured
+// parent there, and it keeps corroborating on every session type, wayland included. A
+// session that reports wayland but still parents its greeter to ksmserver is a machine
+// this project has not measured, and the measured ksmserver tree is the answer for it.
+func TestKsmserverParentCorroboratesOnEverySessionType(t *testing.T) {
+	for _, sessionType := range []string{"", "x11", "wayland", "tty"} {
+		t.Run(fmt.Sprintf("type=%q", sessionType), func(t *testing.T) {
+			newProcFixture(t).
+				add(6695, 1, fixtureUID, "/usr/lib/systemd/systemd --user").
+				add(7619, 6695, fixtureUID, measuredKsmserver).
+				add(2224790, 7619, fixtureUID, measuredLocker, "--graceTime", "5000").
+				use()
+
+			yes, err := lockerRunning(context.Background(), fixtureUID, sessionType)
+			if err != nil {
+				t.Fatalf("lockerRunning: %v", err)
+			}
+			if !yes {
+				t.Errorf("the ksmserver tree failed to corroborate on session type %q", sessionType)
+			}
+		})
+	}
+}
+
+// Wayland does not widen the rule to other plausible names either. kwin_x11 is the X11
+// compositor's name, and a tree parented to kwin_x11 has been measured on no session
+// type, so it corroborates nothing -- the same impostor resistance the ksmserver rule
+// has, name for name.
+func TestAWaylandSessionDoesNotAcceptOtherCompositorNames(t *testing.T) {
+	for _, parent := range []struct{ argv, why string }{
+		{"/usr/bin/kwin_x11", "the X11 compositor's name"},
+		{"/usr/bin/plasmashell", "the shell, not the compositor"},
+		{"/usr/bin/bash", "a shell"},
+	} {
+		t.Run(parent.why, func(t *testing.T) {
+			newProcFixture(t).
+				add(1418, 1, fixtureUID, parent.argv).
+				add(2407, 1418, fixtureUID, measuredLocker, "--graceTime", "5000").
+				use()
+
+			yes, err := lockerRunning(context.Background(), fixtureUID, sessionTypeWayland)
+			if err != nil {
+				t.Fatalf("lockerRunning: %v", err)
+			}
+			if yes {
+				t.Errorf("a locker parented to %s corroborated a lock on a Wayland session", parent.argv)
+			}
+		})
+	}
+}
+
+// The Wayland half of the rule gets the same exe check as the X11 half: argv[0] is
+// free and the resolved binary is not. A process claiming to be kwin_wayland whose exe
+// resolves to something else is the impostor #29's mitigation was built for, arriving
+// through the new branch of the rule.
+func TestTheWaylandParentIsJudgedByItsExeNotItsName(t *testing.T) {
+	f := newProcFixture(t)
+	f.add(2407, 1418, fixtureUID, measuredLocker)
+	f.forge(1418, 1, fixtureUID, measuredKwinWayland, "sleep")
+	f.use()
+
+	yes, err := lockerRunning(context.Background(), fixtureUID, sessionTypeWayland)
+	if err != nil {
+		t.Fatalf("lockerRunning: %v", err)
+	}
+	if yes {
+		t.Error("a parent whose argv[0] claims kwin_wayland but whose exe is not corroborated a lock")
 	}
 }

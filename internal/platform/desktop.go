@@ -202,7 +202,7 @@ func (d *desktop) LockConfirmed(ctx context.Context, s Session) (bool, error) {
 	if !d.corroborate {
 		return true, nil
 	}
-	alive, err := lockerRunningCached(ctx, s.UID)
+	alive, err := lockerRunningCached(ctx, s.UID, s.Type)
 	if err != nil {
 		// Not the same as "unlocked". The hint said locked and the corroborator
 		// could not look; that belongs in the fault column, and the chain already
@@ -254,8 +254,9 @@ func (d *desktop) Probe(ctx context.Context) []BackendStatus {
 // landing rather than the screen being locked.
 func corroborationNote(corroborated bool) string {
 	if corroborated {
-		return "corroborated by a live kscreenlocker_greet parented to ksmserver, which the " +
-			"session user cannot produce by writing a property"
+		return "corroborated by a live kscreenlocker_greet parented to ksmserver on an X11 " +
+			"session or kwin_wayland on a Wayland one, which the session user cannot produce " +
+			"by writing a property"
 	}
 	return "uncorroborated: LockedHint is writable by the session user, so a yes here is weaker " +
 		"than the screen being locked and Chain.Lock discounts it unless the state changed"
