@@ -237,3 +237,59 @@ verdict_for() {
 		printf 'PARTIAL: it locked and confirmed, but did not re-lock within 40s.\n'
 	fi
 }
+
+# transcript_contradiction <locked> <relocked> <transcript> <audit> <run_start> -- the
+# transcript checks itself. It is the file that holds both measurements: the verdict line
+# and the evidence the verdict was judged on -- so a verdict that claims a confirmation
+# the same page refutes is caught here rather than pasted as a finding (#529, whose
+# scope asks for exactly this). Echoes the contradiction to say, or nothing when the
+# page agrees with itself; the caller fails loud on anything echoed.
+#
+# Two refutations are checked, and only when the verdict claims a confirmation (a FAIL
+# verdict claiming nothing has nothing to contradict):
+#
+#   * the transcript's own confirmation line. "NOT CONFIRMED after" is what the
+#     polling loop says when both signals never agreed; a confirming verdict standing
+#     above it is the page against itself.
+#   * the audit, within the run's window. A lock.unconfirmed event at or after
+#     <run_start> refutes a confirmation the way the incident's own audit did. The file
+#     is shared across runs on the box, so the timestamp is the attribution: an event
+#     before the window is another run's evidence and is not read.
+#
+# An audit that cannot be read refutes nothing -- the counter failing is not a
+# measurement, and step 6 prints the audit either way.
+transcript_contradiction() {
+	local locked=${1:-} relocked=${2:-} transcript=$3 audit=${4:-} run_start=${5:-}
+	case "$(verdict_for "$locked" "$relocked")" in
+	FAIL:*) return 0 ;;
+	esac
+	if grep -q 'NOT CONFIRMED after' "$transcript"; then
+		printf 'the verdict claims a confirmation, but this transcript says NOT CONFIRMED after 48s\n'
+		return 0
+	fi
+	if [ -n "$run_start" ] && [ -f "$audit" ]; then
+		local n
+		n=$(python3 - "$audit" "$run_start" <<'PY'
+import json, sys
+path, start = sys.argv[1], sys.argv[2][:19]
+n = 0
+for line in open(path, encoding="utf-8"):
+	line = line.strip()
+	if not line:
+		continue
+	try:
+		e = json.loads(line)
+	except ValueError:
+		continue
+	if e.get("kind") == "lock.unconfirmed" and str(e.get("at", ""))[:19] >= start:
+		n += 1
+print(n)
+PY
+		) || n=""
+		if [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null; then
+			printf 'the verdict claims a confirmation, but the audit holds %s lock.unconfirmed event(s) at or after %s\n' "$n" "$run_start"
+			return 0
+		fi
+	fi
+	return 0
+}

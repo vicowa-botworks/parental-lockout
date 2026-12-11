@@ -218,6 +218,11 @@ say
 say "=== 3. starting the daemon. YOUR SCREEN WILL LOCK. Have your password ready."
 say "    (the poll is 5s in this config, so the lock is re-asserted about every 5s until you"
 say "     unlock -- that re-assertion is the thing being tested)"
+# The attribution window: the audit file is shared across runs on the box, and a counter
+# read without a window sums every run's events as this one's (#529 measured three runs'
+# worth read as one). Timestamps are what attribute an event, so the window opens here.
+RUN_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+say "run starts at $RUN_START -- step 6 attributes the audit events to this run by timestamp"
 "$PLOCK" serve --config "$CONFDIR/config.json" --state-dir "$STATEDIR" >"$DAEMONLOG" 2>&1 &
 DAEMON_PID=$!
 say "daemon pid $DAEMON_PID"
@@ -293,12 +298,40 @@ fi
 # ---------------------------------------------------------------- the trail
 say
 say "=== 6. the audit trail -- the operator's only evidence"
+# Every count below is labelled with its window: the file is shared across runs on this
+# box, and #529 measured a run reading three runs' counters as its own evidence.
 run "wc -l $AUDIT 2>&1"
 run "tail -12 $AUDIT 2>&1"
+say "counters -- this run's window first, then the whole file:"
 # There is no `plock audit` command yet: #47 lands the reader as a library, and the CLI surface
 # is still open. Reading the file directly is the honest version of this step, and the gap is
 # recorded in docs/security.md's "Not defended" table.
-run "python3 -c \"import json,sys,collections; c=collections.Counter(json.loads(l)['kind'] for l in open('$AUDIT')); print(dict(c))\" 2>&1"
+python3 - "$AUDIT" "$RUN_START" <<'PY' >>"$TRANSCRIPT" 2>&1
+import collections, json, sys
+path, start = sys.argv[1], sys.argv[2][:19]
+run_c, all_c, bad = collections.Counter(), collections.Counter(), 0
+try:
+	lines = open(path, encoding="utf-8").read().splitlines()
+except OSError:
+	lines = []
+	print("the audit file at %s could not be read -- nothing to attribute" % path)
+for line in lines:
+	if not line.strip():
+		continue
+	try:
+		e = json.loads(line)
+	except ValueError:
+		bad += 1
+		continue
+	kind = e.get("kind", "?")
+	all_c[kind] += 1
+	if str(e.get("at", ""))[:19] >= start:
+		run_c[kind] += 1
+print("this run (events at or after %s): %s" % (sys.argv[2], dict(run_c)))
+print("whole file (shared across runs): %s" % dict(all_c))
+if bad:
+	print("%d line(s) are not JSON; counted in neither" % bad)
+PY
 
 say
 say "=== 7. the daemon's own log"
@@ -312,4 +345,16 @@ say "=== 8. verdict"
 # consults the confirmation FIRST, whatever else was skipped (#529). verdict-selftest.sh
 # pins every branch, the two headless ones included.
 say "$(verdict_for "$locked" "$relocked")"
+# The transcript is the file that holds both measurements -- the verdict line just
+# printed, and the evidence the verdict was judged on -- so it carries its own check
+# (#529's scope): a verdict claiming a confirmation this page refutes exits loud instead
+# of being pasted as a finding.
+contra=$(transcript_contradiction "$locked" "$relocked" "$TRANSCRIPT" "$AUDIT" "$RUN_START")
+if [ -n "$contra" ]; then
+	say "CONTRADICTION: $contra"
+	say "This transcript disagrees with itself; the verdict line above may not be pasted as"
+	say "a finding. Report the contradiction with it, or fix the run and re-run."
+	exit 1
+fi
+say "no contradiction on the page: the verdict and the measurements above agree"
 say "The transcript is the deliverable: $TRANSCRIPT"

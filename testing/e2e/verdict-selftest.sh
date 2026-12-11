@@ -201,6 +201,90 @@ else
 	ok
 fi
 
+# Same reason as the pin above: the backslashed dollars must reach grep as literal dollar
+# signs, not expand here.
+# shellcheck disable=SC2016
+if grep -Eq 'transcript_contradiction "\$locked" "\$relocked"' "$HERE/e2e.sh"; then
+	ok
+else
+	no "e2e.sh does not call transcript_contradiction with \$locked and \$relocked: the transcript has no self-check"
+fi
+
+# ------------------------------------------------- the transcript's own contradiction check
+#
+# The transcript is the file that holds both measurements -- the verdict line and the
+# evidence the verdict was judged on -- so it carries its own check (#529's scope). The
+# fixtures are files in a throwaway directory: the function reads the transcript and the
+# audit, never the machine.
+
+WORK=$(mktemp -d) || {
+	printf 'verdict-selftest: cannot make a work directory\n' >&2
+	exit 1
+}
+trap 'rm -rf "$WORK"' EXIT
+
+# Shape: the FAIL verdict above a page that says NOT CONFIRMED. The page agrees with
+# itself -- this is the fixed shape of the incident, not the defect.
+printf 'NOT CONFIRMED after 48s -- LockedHint=yes locker=none\n' >"$WORK/t1"
+: >"$WORK/a1"
+out=$(transcript_contradiction "" skipped "$WORK/t1" "$WORK/a1" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "FAIL verdict above a NOT CONFIRMED page is consistent, got \"$out\""
+fi
+
+# Shape: a confirming verdict above the same page. The shipped ladder cannot produce
+# this pair -- that is the fix -- but the check exists for the file, not for the ladder:
+# a future regression that breaks the pairing is caught here, on the page.
+out=$(transcript_contradiction yes yes "$WORK/t1" "$WORK/a1" "2026-12-11T00:00:00Z")
+if [ -n "$out" ]; then
+	ok
+else
+	no "a confirming verdict above a NOT CONFIRMED page must be caught"
+fi
+
+# Shape: a confirming verdict above a clean page and a clean audit. Consistent.
+printf 'PASS: the screen locked\n' >"$WORK/t2"
+printf '{"at":"2026-12-11T00:00:05Z","kind":"lockout.entered"}\n{"at":"2026-12-11T00:00:06Z","kind":"lock.asserted"}\n' >"$WORK/a2"
+out=$(transcript_contradiction yes "" "$WORK/t2" "$WORK/a2" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "a confirming verdict above a clean page is consistent, got \"$out\""
+fi
+
+# Shape: the incident's own combination -- a confirming verdict, and an audit holding
+# lock.unconfirmed inside the run's window. The page refutes the verdict.
+printf 'PASS: the screen locked\n' >"$WORK/t3"
+printf '{"at":"2026-12-11T00:00:05Z","kind":"lock.unconfirmed"}\n' >"$WORK/a3"
+out=$(transcript_contradiction yes yes "$WORK/t3" "$WORK/a3" "2026-12-11T00:00:00Z")
+case $out in
+*lock.unconfirmed*) ok ;;
+*) no "an in-window lock.unconfirmed must refute a confirming verdict, got \"$out\"" ;;
+esac
+
+# Shape: lock.unconfirmed BEFORE the window. The file is shared across runs on the box,
+# so that event is another run's evidence and must not refute this one.
+printf 'PASS: the screen locked\n' >"$WORK/t4"
+printf '{"at":"2026-12-10T23:59:59Z","kind":"lock.unconfirmed"}\n' >"$WORK/a4"
+out=$(transcript_contradiction yes yes "$WORK/t4" "$WORK/a4" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "an out-of-window lock.unconfirmed is another run's evidence, got \"$out\""
+fi
+
+# Shape: no audit file at all. Absence is not a refutation: the check is for the page
+# contradicting itself, not for the daemon having logged something.
+printf 'PASS: the screen locked\n' >"$WORK/t5"
+out=$(transcript_contradiction yes yes "$WORK/t5" "$WORK/absent-audit" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "a missing audit file is not a refutation, got \"$out\""
+fi
+
 # ------------------------------------------------- the tally
 
 printf 'verdict-selftest: %s ok, %s failed\n' "$pass" "$fail"
