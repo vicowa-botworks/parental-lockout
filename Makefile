@@ -152,6 +152,7 @@ verify:
 			fi; \
 		done; \
 	done; \
+	echo "==> e2e verdict self-test"; bash testing/e2e/verdict-selftest.sh; \
 	echo "==> fixture window guard"; ./scripts/check-fixture-window.sh; \
 	echo "==> go vet"; $(GO) vet ./...; \
 	echo "==> go build"; $(GO) build ./...; \

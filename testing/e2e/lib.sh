@@ -191,3 +191,105 @@ daemon_pid() {
 	done
 	return 1
 }
+
+# ---------------------------------------------------------------- the verdict path
+#
+# The two functions below are the harness's judgment path, and they live here for one
+# reason: a judgment that only exists inside e2e.sh's top level is a judgment no test can
+# run, and the top level locks the operator's screen. e2e.sh and
+# testing/e2e/verdict-selftest.sh both source this file, so the rule the verdict rests on
+# and the ladder the verdict comes down have exactly one source, and the test drives the
+# shipped code instead of a copy of it (#529: the ladder claimed a confirmation on runs
+# that never confirmed it, and nothing in the tree could catch that).
+
+# lock_confirmed <hint> <locker> -- the two-signal rule in one place.
+#
+# A session counts as confirmed locked only when logind reports LockedHint=yes AND a
+# trusted locker is running for the uid being judged. Neither signal is enough alone: the
+# hint is writable by the session user with no privilege (#29), so a hint with no locker is
+# a claim, not a measurement; and a locker with no hint means the desktop never raised it,
+# which on this harness is the same unconfirmed state. Both e2e.sh polling loops ask this.
+lock_confirmed() {
+	[ "${1:-}" = "yes" ] && [ -n "${2:-}" ]
+}
+
+# verdict_for <locked> <relocked> -- the e2e verdict ladder in one place. It echoes the
+# verdict line; the caller says it.
+#
+# <locked> is yes when the confirmation polling saw both signals agree, empty otherwise.
+# <relocked> is yes when the re-lock was seen after the unlock, empty when it was not, and
+# "skipped" when there was no terminal to ask at.
+#
+# The ladder consults <locked> FIRST, whatever <relocked> holds: a run that never confirmed
+# says so on every branch below it (#529). The no-terminal branch used to come first and
+# printed "it locked and confirmed" without consulting <locked> at all, on runs whose own
+# transcript said NOT CONFIRMED. The order is the fix, and verdict-selftest.sh pins both
+# shapes so a future reorder cannot silently restore the claim.
+verdict_for() {
+	local locked=${1:-} relocked=${2:-}
+	if [ -z "$locked" ]; then
+		printf 'FAIL: the screen never reached LockedHint=yes with the locker running.\n'
+	elif [ "$relocked" = "skipped" ]; then
+		printf 'INCONCLUSIVE: it locked and confirmed, but the re-lock step was skipped for want of a terminal.\n'
+	elif [ -n "$locked" ] && [ -n "$relocked" ]; then
+		printf 'PASS: the screen locked, was confirmed by both signals, and re-locked after the unlock.\n'
+	else
+		printf 'PARTIAL: it locked and confirmed, but did not re-lock within 40s.\n'
+	fi
+}
+
+# transcript_contradiction <locked> <relocked> <transcript> <audit> <run_start> -- the
+# transcript checks itself. It is the file that holds both measurements: the verdict line
+# and the evidence the verdict was judged on -- so a verdict that claims a confirmation
+# the same page refutes is caught here rather than pasted as a finding (#529, whose
+# scope asks for exactly this). Echoes the contradiction to say, or nothing when the
+# page agrees with itself; the caller fails loud on anything echoed.
+#
+# Two refutations are checked, and only when the verdict claims a confirmation (a FAIL
+# verdict claiming nothing has nothing to contradict):
+#
+#   * the transcript's own confirmation line. "NOT CONFIRMED after" is what the
+#     polling loop says when both signals never agreed; a confirming verdict standing
+#     above it is the page against itself.
+#   * the audit, within the run's window. A lock.unconfirmed event at or after
+#     <run_start> refutes a confirmation the way the incident's own audit did. The file
+#     is shared across runs on the box, so the timestamp is the attribution: an event
+#     before the window is another run's evidence and is not read.
+#
+# An audit that cannot be read refutes nothing -- the counter failing is not a
+# measurement, and step 6 prints the audit either way.
+transcript_contradiction() {
+	local locked=${1:-} relocked=${2:-} transcript=$3 audit=${4:-} run_start=${5:-}
+	case "$(verdict_for "$locked" "$relocked")" in
+	FAIL:*) return 0 ;;
+	esac
+	if grep -q 'NOT CONFIRMED after' "$transcript"; then
+		printf 'the verdict claims a confirmation, but this transcript says NOT CONFIRMED after 48s\n'
+		return 0
+	fi
+	if [ -n "$run_start" ] && [ -f "$audit" ]; then
+		local n
+		n=$(python3 - "$audit" "$run_start" <<'PY'
+import json, sys
+path, start = sys.argv[1], sys.argv[2][:19]
+n = 0
+for line in open(path, encoding="utf-8"):
+	line = line.strip()
+	if not line:
+		continue
+	try:
+		e = json.loads(line)
+	except ValueError:
+		continue
+	if e.get("kind") == "lock.unconfirmed" and str(e.get("at", ""))[:19] >= start:
+		n += 1
+print(n)
+PY
+		) || n=""
+		if [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null; then
+			printf 'the verdict claims a confirmation, but the audit holds %s lock.unconfirmed event(s) at or after %s\n' "$n" "$run_start"
+			return 0
+		fi
+	fi
+	return 0
+}
