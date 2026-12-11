@@ -168,6 +168,12 @@ SESS=$(session_of "$TARGET")
 	exit 1
 }
 
+# The seat's Type says which parent the greeter is expected to have: the locker's parent
+# rule is session-type aware (#530), so locker_pid needs it to judge the tree. Empty when
+# it cannot be read, and locker_pid then takes the ksmserver-only rule -- the same
+# failure direction the Go side takes.
+SESS_TYPE=$(session_type "$SESS")
+
 say "=== plock end-to-end against the real session"
 say "binary   : $PLOCK"
 say "target   : $TARGET (uid $TARGET_UID) session $SESS"
@@ -223,7 +229,7 @@ locker=""
 for i in $(seq 1 24); do
 	sleep 2
 	hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
-	locker=$(locker_pid "$TARGET_UID")
+	locker=$(locker_pid "$TARGET_UID" "$SESS_TYPE")
 	if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
 		locked=yes
 		say "CONFIRMED at $((i * 2))s: LockedHint=yes and the locker is running (pid $locker)"
@@ -264,7 +270,7 @@ if has_tty; then
 	for i in $(seq 1 20); do
 		sleep 2
 		hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
-		locker=$(locker_pid "$TARGET_UID")
+		locker=$(locker_pid "$TARGET_UID" "$SESS_TYPE")
 		if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
 			relocked=yes
 			say "RE-LOCKED at $((i * 2))s after the unlock: hint=yes and the locker is running (pid $locker)"

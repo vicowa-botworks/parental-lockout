@@ -33,7 +33,8 @@ Linux with systemd. Both desktop backends are measured on real hardware — KDE 
 and GNOME 50.1 — and [docs/platforms.md](docs/platforms.md) carries each measurement with the
 command that reproduces it. The difference that matters to an operator is corroboration:
 Plasma confirms a lock on a second signal — a live `kscreenlocker_greet` parented to ksmserver
-— which the session user cannot produce by writing a property, and GNOME has none, so on a
+on an X11 session, or to kwin_wayland on a Wayland one — which the session user cannot produce
+by writing a property, and GNOME has none, so on a
 GNOME-only machine a lock is confirmed on the tick that moves logind's hint and reported
 unconfirmed on every tick after it. You need root on the machine, and one other device on the
 same network to act as the parent's browser; a phone is fine.
@@ -141,8 +142,9 @@ password out from under the parent who set it.
 
 Run `doctor` before you enable anything. It asks each configured backend whether it is usable
 and, critically, whether a lock can be *confirmed* — and confirmation is the machine-specific
-part: on Plasma it depends on ksmserver being alive and on `kscreenlocker_greet` being parented
-by it, which is exactly what a distribution update changes. If `doctor` says nothing is usable,
+part: on Plasma it depends on the session's locker parent being alive — ksmserver on X11,
+kwin_wayland on a Wayland session — and on `kscreenlocker_greet` being parented by it, which
+is exactly what a distribution update changes. If `doctor` says nothing is usable,
 `plock serve` refuses to start, and that refusal is correct behaviour rather than a bug to work
 around.
 

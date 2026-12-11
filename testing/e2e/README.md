@@ -88,12 +88,17 @@ makes it point at a locker that is not running.
    binary merely *named* `kscreenlocker_greet`, which the session user can put anywhere
    they own. A file they own, or one that is group- or world-writable, is a file they
    chose the bytes of.
-3. **for the KDE locker, its parent is `ksmserver`, passing requirement 2 as well.** The
-   locker is a child of the process that owns `org.freedesktop.ScreenSaver` and answers
-   the `Lock` call, so this makes the check about a process tree rather than one name:
-   two `execve` calls as the session user produce a tree whose names are both lies. The
-   GNOME locker has no measured parent, so requirement 3 is not applied to it and the
-   transcript says so instead of implying the same strength.
+3. **for the KDE locker, its parent is the one its session type's rule accepts, passing
+   requirement 2 as well.** On an X11 session that is `ksmserver`, the process that owns
+   `org.freedesktop.ScreenSaver` and answers the `Lock` call; on a Wayland session the
+   compositor `kwin_wayland` spawns the locker instead (#530, measured 2026-12-02, Plasma
+   6.6.7, Ubuntu 26.04.1 — the same VM's X11 seat answering parent `ksmserver`). This makes
+   the check about a process tree rather than one name: two `execve` calls as the session
+   user produce a tree whose names are both lies. `ksmserver` is the measured parent on
+   every session type; `kwin_wayland` was measured on a Wayland seat and nowhere else, so
+   an unreadable session type takes the `ksmserver`-only rule and fails closed. The GNOME
+   locker has no measured parent, so requirement 3 is not applied to it and the transcript
+   says so instead of implying the same strength.
 
 That is a copy of a Go function, and deliberately so. The obvious alternative is to ask
 the daemon, which already implements the rule — but then the harness's *independent*
@@ -109,6 +114,20 @@ four user sessions, none of which had a tty, three of which were remote `ssh` se
 For the unprivileged forge that is not cosmetic — pick a remote session instead of the
 desktop one and the script forges a hint on a session that was never the subject, and the
 "no locker is running" it then reports is trivially true there.
+
+## Session types this covers, and the run that is owed
+
+The parent rule covers the two shapes that have been measured: `ksmserver` on X11 and
+`kwin_wayland` on Wayland (issue #530, measured 2026-12-02, Plasma 6.6.7, Ubuntu 26.04.1 —
+the table is in `docs/platforms.md`). Every other session type takes the `ksmserver`-only
+rule and fails closed, and the transcript names the rule that judged the tree.
+
+What has not happened yet is a full end-to-end run on a Wayland seat with this rule in
+place: the acceptance transcripts this project quotes are the X11 ones, and #530's table is
+the measurement that motivated the fix, not a passing artifact. The Wayland run is owed on
+the measured build, and the rule is to be re-checked on a second Plasma version rather than
+widened silently (#530). Until that run exists, do not quote a Wayland PASS from this code;
+quote the measurement table instead.
 
 ## Output
 

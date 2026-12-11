@@ -234,10 +234,30 @@ $ loginctl show-session 3 -p LockedHint
 LockedHint=yes
 ```
 
-The locker is a child of `ksmserver` — the process that owns `org.freedesktop.ScreenSaver`
-and answers the `Lock` call. So a KDE confirmation requires **both** the hint and a live
-`kscreenlocker_greet` owned by that session's uid whose parent is `ksmserver`. Unlocked
-reads `LockedHint=no` with no locker running, which is the other half of the calibration.
+The locker is a child of the process that owns `org.freedesktop.ScreenSaver` and answers
+the `Lock` call — on an X11 session that is `ksmserver`; on a Wayland session the
+compositor `kwin_wayland` spawns it instead (#530). A KDE confirmation therefore requires
+**both** the hint and a live `kscreenlocker_greet` owned by that session's uid whose parent
+is the one its session type's rule accepts. Unlocked reads `LockedHint=no` with no locker
+running, which is the other half of the calibration.
+
+The parent differs by session type, and it was measured rather than assumed — same VM,
+same build, same account, one variable: the session type (issue #530, 2026-12-02, Ubuntu
+26.04.1, Plasma 6.6.7, `startplasma-wayland` / `startplasma-x11`, sddm autologin of a
+second user on seat0):
+
+| seat | greeter parent |
+| --- | --- |
+| Wayland (`Session=plasma`, `DisplayServer=wayland`) | `pid 2407 → 1418 (kwin_wayland)` |
+| X11 (`Session=plasmax11`, `DisplayServer=x11`) | `pid 2407 → 2258 (ksmserver)` |
+
+`ksmserver` runs in the Wayland session too; it is simply not in the greeter's ancestry
+there. The rule keys on the session's logind `Type`: `ksmserver` is the measured parent on
+every session type, `kwin_wayland` was measured on a Wayland seat and nowhere else, so
+every other type — including a `Type` that could not be read — takes the `ksmserver`-only
+rule and fails closed rather than widening on a guess. `kwin_wayland` parentage has been
+observed on one build; the rule is to be re-checked on a second Plasma version rather than
+widened silently (#530).
 
 Two details that cost a look:
 
@@ -277,24 +297,30 @@ would break the real desktop to stop the fake one. What does not vary is that th
 user cannot write into the directory the real locker lives in.
 
 The impostor therefore now needs a binary named `kscreenlocker_greet` that the session user
-cannot modify, parented by one named `ksmserver` that the session user cannot modify — the
-real pair, or a write that needs root. That is a bar raised, not a wall: the locker still
-runs as the child's own uid, and nothing here proves the screen is locked.
+cannot modify, parented by one named `ksmserver` — or `kwin_wayland` on a Wayland session,
+the other measured parent (#530) — that the session user cannot modify: the real pair, or a
+write that needs root. That is a bar raised, not a wall: the locker still runs as the
+child's own uid, and nothing here proves the screen is locked.
 
 `locker_test.go` drives a synthetic `/proc`, and a fixture *is* a claimed identity, so it
 structurally cannot catch a false claim. `locker_forged_test.go` is the case that can: it
 execs a helper with `argv[0] = "/usr/bin/ksmserver"` that spawns `/bin/sleep` with
 `argv[0] = "kscreenlocker_greet"`, against the real `/proc`, and asserts rejection — with a
 positive control that resolves our own binary first, so the rejection cannot be vacuous.
+The same attack is aimed at the branch #530 added: a parent claiming `/usr/bin/kwin_wayland`,
+judged under the `wayland` session type, is rejected the same way, because on the new branch
+a forged name is still a forged name.
 
 **Cost of the walk.** `lockerRunning` reads `/proc/<pid>/status` for every process on the
 machine, and it runs on every `LockConfirmed`, which `confirmWithSettle` calls repeatedly
 inside the settle window, per backend. The uid filter now runs before anything is resolved,
 which is what keeps the expensive reads (`cmdline`, `exe`) to the session's own processes.
-`ctx.Err()` bounds the walk against the lock budget but not against the tick; caching the
-answer for the duration of one `Chain.Lock` is the obvious next step and is filed as a
-follow-up rather than done here, because a cache of a security answer needs its own
-reasoning about staleness.
+`ctx.Err()` bounds the walk against the lock budget but not against the tick, so a single
+`Chain.Lock` memoizes the answer: `lockerCache` remembers a YES for the duration of one
+lock operation, keyed on the session — uid and session type together, so a YES reached
+under one session type's parent rule cannot vouch for a read under another's (#530). Only
+a YES is remembered: the settle window exists precisely because the locker spawns after the
+request returns, and a cache of "no" would suppress the evidence it is waiting for.
 
 **GNOME is not corroborating, and now that is a measurement rather than a guess.** GNOME
 draws its lock screen inside `gnome-shell`, so there is no separate locker to find. The
