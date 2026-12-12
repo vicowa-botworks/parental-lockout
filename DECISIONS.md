@@ -3686,3 +3686,57 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   `## D-0065 ` heading across every ref under `refs/heads` and `refs/remotes` prints nothing and exits 1
   at `083ef53`, this draft being the only text anywhere carrying the heading (#303: the read is the only
   lock there is).
+
+## D-0111 · The conflict unit for #535 was dispatched to resolve a merge two recorded verdicts forbid: the pull request's body recommends dropping the branch, the blocking review demands closure with the diff untouched, and the conflict is the harness removal meeting the WIP that preserves it
+
+- Question: The supervisor dispatched `conflict:535` on the strength of the API's `CONFLICTING`/
+  `DIRTY`: "resolve it deliberately, keeping both intents", with "checks pass" in the dispatch.
+  Read back before acting, neither premise holds. The conflict is exactly two modify/delete paths
+  -- `git merge-tree --write-tree HEAD origin/main` lists `factory/common.sh` and
+  `factory/selftest.sh`, "deleted in origin/main and modified in HEAD", at head `49616ce` against
+  `origin/main` `dd267762`, merge-base `3044b805`. The deletion is the harness removal of D-0103
+  (`730c154f`, 3 Dec: "the delivery harness leaves this repository; it runs only in
+  delivery-factory"); `git ls-tree origin/main -- factory/` is empty and `git cat-file -e
+  origin/main:factory/common.sh` refuses. The pull request's own body recommends dropping: "The
+  work inside should be dropped: it is superseded, and its files no longer exist on `main`." The
+  blocking review (hermesvicowa, MEMBER, `CHANGES_REQUESTED`, 2026-12-11T20:48:51Z, filed against
+  this same head) states the disposition: "Close without merging. No changes to the branch are
+  requested; the diff should stand exactly as it is until closure." Issue #248 is CLOSED
+  (2026-11-12T17:30:42Z), and the mechanism this WIP drafts was re-adjudicated and shipped in
+  delivery-factory as H-0183. "Checks pass" measures as an empty `statusCheckRollup` -- `[]` at
+  head, `total_count: 0` per the review: CI has never run on this branch. A modify/delete conflict
+  has no tree state that keeps both sides: one side loses. What is the honest unit?
+- Options: resolve keeping the branch's two files, resurrecting the removed harness directory on
+  the branch against the removal | resolve accepting the removal, leaving the pull request an
+  empty diff and the review's "stand exactly as it is" broken | escalate: publish the measurements
+  on the pull request, mark it needs-human, record this entry, and hand the merge-or-close
+  disposition to a person
+- Chose: escalated
+- Why: the first option is not this tick's to take. D-0103 (`730c154f`) is a decision recorded in
+  this repository's history, and the harness rules name "anything a user has already decided in
+  this repository's history" as an escalation class, not a tie-break. The second option contradicts
+  the only review this pull request carries -- the reviewer's explicit "the diff should stand
+  exactly as it is until closure" -- and turns the pull request into an empty-diff no-op. Neither
+  option is what "keeping both intents" means: both intents survive only outside a merge. Closure
+  leaves `main` untouched, so the removal stands, and leaves the WIP reachable at `49616ce` on the
+  branch, because closing does not delete the branch, so the preservation stands; a merge either
+  resurrects the removed files against D-0103 or empties the diff against the review. The
+  dispatch's "checks pass" is also unmeasured -- the rollup is empty -- so there is no green state
+  to carry into a merge. So the escalation is published, not kept: a comment on the pull request
+  (issuecomment-7655330160) carrying the five measurements and the exact command owed, the
+  `needs-human` label from `factory/escalation-label.sh`, and this entry. What the tick did not
+  touch: the two WIP files, byte for byte -- the diff the review said must stand, standing. The
+  supervisor's own merge attempt had already refused the same ground at 16:02:39Z (journal
+  `CONFLICT-UNRESOLVED`, `UNION-REFUSED reason=no-log-conflict`), backing out clean. The id is
+  `D-0111`, not the `D-0093` the allocator printed: the heading lock across every ref (the read
+  D-0065 names as the only lock there is) found `D-0093` filed on `main` at
+  `DECISIONS/D-0093.md`, which this branch's vintage allocator cannot see because it reads only
+  the two monolith logs -- "reads nothing else" is its own contract line. `D-0111` is the first
+  free id above the union's true ceiling, measured over 488 headings across `refs/heads`,
+  `refs/remotes` and `stash@{0}`.
+- Checkpoint: n/a
+- Awaiting: a human disposition of pull request #535: close it without merging -- `gh pr close 535`
+  (the broker verb `pr-close` exists; the branch stays, which is what preserves the WIP) -- or
+  state explicitly that the merge should proceed despite D-0103 and the blocking review, which
+  would need the `CHANGES_REQUESTED` review dismissed and the conflict resolved by keeping the
+  branch's files against the removal: a reversal of a recorded decision, not a tick's to make.
