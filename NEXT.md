@@ -1,11 +1,39 @@
-# NEXT — issue-529 / the e2e verdict path unit (D-0106, D-0107, D-0112, D-0114)
+# NEXT — #539 / agent/provision-farm-harness unit (D-0110, D-0115, D-0116)
 
-State at push: branch `issue-529`, this round ships the verdict-path fix, its self-test,
-the transcript's own check, the D-0112 merge of origin/main, and the audit window's
-instant comparison, over checkpoints `1310e062`, `3e84c8aa`, `ebdef42d` and `c1d7c612`.
-Gate verdicts and the post-push review state ride the pull-request body, never this file.
+State at push: branch `agent/provision-farm-harness`, this round ships the farm
+harness (D-0110), the auth guard the digest-pinned shellcheck accepts (D-0115),
+and the merge of `origin/main` (D-0116: the NEXT.md conflict yields to both
+intents), over checkpoints `18bbd352`, `20f879c7` and `fdb70257`. Gate verdicts
+and the post-push review state ride the pull-request body, never this file.
 
 ## What this unit shipped
+
+- `testing/farm/farm-provision.sh` — create / status / console / destroy
+  throwaway test instances on the bottestfarm Proxmox node over its API
+  alone: clone from the template only, tag with `farm-harness`, budgeted
+  agent wait, tag-guarded purge with zero-residue verification, token via a
+  curl stdin config that never reaches argv or the transcript.
+- `testing/farm/README.md` — the runbook, the measured farm facts (2026-12-12
+  probes) the budgets come from, the guard table, and the first real
+  create-to-destroy run this unit made, with what it left owed.
+- `.gitignore` — `testing/farm/runs/`, the same class as the e2e transcripts:
+  a transcript names a host, and the run directory is where a console
+  ticket's one-shot password is allowed to live.
+- `DECISIONS/D-0110.md` — the harness's shape, what lost, and why the farm
+  stays out of `make verify`.
+- `DECISIONS/D-0115.md` — the auth guard's if form: the CI-pinned shellcheck
+  (v0.10.0) reads the `&&`-`||` chain as SC2015 while the host's 0.11.0 passes
+  it; the rewrite passes both, rc=0 over 26 scripts at each version.
+- The D-0116 merge of `origin/main` — trunk's fourteen commits land here whole,
+  and the one file both sides rewrote, this page, yields to the union: the farm
+  unit's hand-off above and below, trunk's page carried whole as the record and
+  its still-owed content carried forward.
+
+## What the D-0116 merge carries from trunk (issue-529 unit; PR #534 merged at 361ed241)
+
+Trunk's hand-off page, preserved verbatim as the record of what the merge brings
+in -- its owed items live in the section below, and its "Review of this branch's
+pull request" item is spent, #534 having merged at 361ed241:
 
 - `testing/e2e/lib.sh`: the judgment path now lives with the locker rule — `lock_confirmed`
   (the two-signal rule), `verdict_for` (the ladder, confirmation first) and
@@ -33,12 +61,57 @@ Gate verdicts and the post-push review state ride the pull-request body, never t
 
 ## What is still owed (all of it, none silent)
 
-1. Issue #529's last acceptance criterion is a manual run: on the Wayland seat that printed
-   `INCONCLUSIVE: it locked and confirmed…`, the same run must now print the failure, with
-   the `NOT CONFIRMED after 48s` line still present below it. No Wayland seat was available
-   to this unit; whoever holds one owes that run and its transcript.
-2. #530 is no longer out: its session-type-aware locker rule rides this branch via the
-   D-0112 merge, so the harness can finally corroborate a Wayland lock -- which makes the
-   seat run in item 1 the more meaningful run, since a Wayland lock can now be confirmed,
-   and refuted, on both signals.
-3. Review of this branch's pull request; a human merges.
+1. Review of this branch's pull request. Approvals come from others; a human
+   merges.
+   Two reviews stand REQUEST_CHANGES at `dfd8d6c4`, with two blockers:
+   the SC2015 gate failure, fixed at `72fff932` (D-0115); and the "unit-tested"
+   claim for the two residue predicates, which has no test artefact in the
+   tree -- owed as the reviewer framed it, a self-test feeding the recorded
+   response shapes (an empty `[]` volume list, a purged config answering 500
+   with `data:null`) into the two predicates, or a corrected claim. The three
+   non-blocking notes (the collision check's fail-open parse, the VNC ticket
+   file's umask window, the header's URL claim) are owed with them.
+2. The boot-console observation on #539: a person with PVE web credentials
+   looks at a hung fresh clone's boot screen and records why early boot
+   stalls (3 of 5 clones hung: running, uptime 969 s, guest cpu 0, no agent
+   within 900 s; two verified in 13 s; kid-desktop on the same image
+   answers). Until that is answered, whether `create` verifies is luck, and
+   the harness can only tell you which — it dies loudly by design on the
+   agent wait, leaving a hung VM tagged and destroyable. Two real
+   create → status → console → destroy cycles ran inside this unit; the
+   second passed end-to-end (all legs rc=0, residue CLEAN in ~5 s); their
+   transcripts are in the gitignored run directories.
+3. The guest-delivery path, owed on #539: measured 2026-12-12, the token
+   cannot upload a cloud-init snippet (six shapes refused; the snippets store
+   is opaque in both directions). What remains is a farm-side answer — a
+   token with a snippet-write path, or an operator with node access — not the
+   measurement. The harness deliberately has no `deliver` subcommand.
+4. Whether a clone self-configures at first boot from the template's
+   bootstrap snippet — unobservable until item 2 is answered, because the
+   guest never reaches the stage where self-configuration would show.
+5. Carried forward from trunk's hand-off page (issue-529 unit) -- the words
+   below are trunk's, and the referents in them are trunk's:
+   - Issue #529's last acceptance criterion is a manual run: on the Wayland seat that printed
+     `INCONCLUSIVE: it locked and confirmed…`, the same run must now print the failure, with
+     the `NOT CONFIRMED after 48s` line still present below it. No Wayland seat was available
+     to this unit; whoever holds one owes that run and its transcript.
+   - #530 is no longer out: its session-type-aware locker rule rides this branch via the
+     D-0112 merge, so the harness can finally corroborate a Wayland lock -- which makes the
+     seat run in item 1 the more meaningful run, since a Wayland lock can now be confirmed,
+     and refuted, on both signals.
+   Trunk's third owed item -- "Review of this branch's pull request; a human merges" -- is
+   spent: #534 merged at 361ed241, the merge this page's D-0116 entry records.
+
+## Hard rules for whoever picks this up
+
+- The full gate is `make verify`; work on a branch off `main`, review on the
+  pull request, a human merges.
+- The farm is external: never wire the harness into `make verify` or CI
+  (D-0110). It is still linted and shape-guarded where the gate can see it.
+- Destroy purges only a VM tagged `farm-harness`, never a template, and must
+  verify zero residue before it calls itself successful. That guard is
+  load-bearing; do not widen it to name- or id-based ownership.
+- Farm probes on the shared node create real VMs: always purge, always
+  verify residue, and leave `cluster/nextid` where you found it.
+- New decision entries are filed one per file as `DECISIONS/D-NNNN.md`;
+  `DECISIONS.md` is read, never appended.
