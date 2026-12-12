@@ -96,8 +96,13 @@ CODE_FILE=$RUNDIR/.code
 trap 'rm -f -- "$RESPONSE" "$CODE_FILE"' EXIT INT TERM
 
 require_auth() {
-	[ -n "${PM_API_TOKEN_ID:-}" ] && [ -n "${PM_API_TOKEN_SECRET:-}" ] ||
+	# The if form, not `[ -n A ] && [ -n B ] || die`: the linter the CI
+	# pins (shellcheck v0.10.0) reads the `&&`-`||` shape as SC2015, and
+	# the version drift is measured -- 0.11.0 passes what 0.10.0 refuses,
+	# so a local lint green proved nothing here (D-0115).
+	if [ -z "${PM_API_TOKEN_ID:-}" ] || [ -z "${PM_API_TOKEN_SECRET:-}" ]; then
 		die "PM_API_TOKEN_ID and PM_API_TOKEN_SECRET must be exported first; this script never stores them and never prints them"
+	fi
 }
 
 require_vmid() {
