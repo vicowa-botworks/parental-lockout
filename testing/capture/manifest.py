@@ -77,11 +77,15 @@ it is what keeps a manifest at /1 rather than making it claim something.
 """
 
 import argparse
+import atexit
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -1393,14 +1397,94 @@ def main(argv=None):
 # --------------------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------------------
+# The boxes' afterlife (#542).
+#
+# Every box `_box()` creates used to stay on disk forever: the suite has no cleanup, and the
+# attack suite runs the suite once per row in child processes, so one gate run leaked hundreds of
+# `plock-manifest-*` directories -- measured 1668 dirs / 99 MB on 12 Dec, on a /tmp that is a
+# tmpfs with a per-user quota `df` does not show. Two halves close it, and neither can see the
+# other's case, which is why both ship: `atexit` takes the boxes of every run that ends, and the
+# stale sweep at the top of `self_test()` reclaims what a killed run (SIGKILL, timeout, power
+# loss) left behind. The two rules at the bottom of `self_test()` pin both functions.
+# --------------------------------------------------------------------------------------
+
+BOX_PREFIX = "plock-manifest-"
+# A day: no run of this suite lasts anywhere near it -- the whole gate is minutes -- so a box
+# whose mtime is older than this belongs to no run that can still need it. The guard is what
+# makes the sweep safe beside a live run and beside anything else on a shared /tmp that merely
+# sits there.
+BOX_MAX_AGE_SECONDS = 86400
+
+_BOXES = []  # every box this process has created, so the run can take its temp dirs with it
+
+
+def _sweep_boxes():
+    """Remove every box this process created, and forget them.
+
+    Registered with `atexit`, so a run that ends any way Python lets an interpreter end --
+    `sys.exit` from a rule, a failed tally, the last rule -- takes its boxes with it. A run that
+    is killed cannot be reached from inside (`SIGKILL` skips `atexit`); that is what
+    `_sweep_stale_boxes` is for. Removal is best-effort on purpose: a box that cannot be removed
+    is not worth failing a green run over, and the stale sweep reclaims it once it ages past the
+    guard.
+    """
+    boxes, _BOXES[:] = _BOXES[:], []
+    for box in boxes:
+        shutil.rmtree(box, ignore_errors=True)
+    return len(boxes)
+
+
+atexit.register(_sweep_boxes)
+
+
+def _sweep_stale_boxes(directory=None, max_age=BOX_MAX_AGE_SECONDS, now=None):
+    """Remove own-prefix boxes in `directory` that an earlier, killed run left behind (#542).
+
+    Only directories whose name carries `BOX_PREFIX` are candidates, only ones whose mtime is
+    older than `max_age` seconds before `now`, and never a symlink: the guards are what make the
+    sweep safe beside a live run -- a live box is minutes old, not days -- and beside anything
+    else on a shared /tmp that merely sits there. `directory` and `now` are seams the
+    self-test's rule drives; the suite itself calls it with the process's temp dir and the
+    current time. Returns the names removed, so the caller can report what was reclaimed.
+    """
+    directory = directory or tempfile.gettempdir()
+    now = time.time() if now is None else now
+    removed = []
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return removed
+    for name in names:
+        if not name.startswith(BOX_PREFIX):
+            continue
+        path = os.path.join(directory, name)
+        if os.path.islink(path) or not os.path.isdir(path):
+            continue
+        try:
+            if now - os.path.getmtime(path) <= max_age:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        # `lexists`, not `exists`: the candidate was already checked to be a real directory, and
+        # the check must not read a dangling link as a box that survived.
+        if not os.path.lexists(path):
+            removed.append(name)
+    return removed
+
+
 def _box():
     """A directory that looks like the repo: templates, static, and an empty artifact dir.
 
     No git and no browser: every rule below answers what the tool does when git says a source
     moved, and that is driven through `run=` rather than by waiting for a commit.
+
+    The box is registered for the run's `atexit` sweep the moment it exists (#542): every caller
+    gets the cleanup whether the run ends cleanly, fails its tally, or raises.
     """
-    import tempfile
-    box = tempfile.mkdtemp(prefix="plock-manifest-")
+    box = tempfile.mkdtemp(prefix=BOX_PREFIX)
+    _BOXES.append(box)
     for rel in list(SHARED_SOURCES) + [f"internal/web/templates/{a}.tmpl"
                                        for a in ("dashboard", "users", "profiles", "audit",
                                                  "settings", "lock", "testlock")]:
@@ -1493,6 +1577,13 @@ DRIVER = [_Page("/", "dashboard"), _Page("/users", "users"), _Page("/profiles", 
 
 def self_test():
     global ROOT
+    # The killed-run half of #542's fix, before anything else: boxes a dead run left in the temp
+    # dir are reclaimed here, and the report line says so. The age guard is what keeps this from
+    # touching a box a live run could still need.
+    stale = _sweep_stale_boxes()
+    if stale:
+        print(f"capture manifest self-test: reclaimed {len(stale)} stale {BOX_PREFIX}* box(es) "
+              f"from {tempfile.gettempdir()}, older than {BOX_MAX_AGE_SECONDS // 3600} h (#542)")
     ran, bad = [], []
 
     def rule(name, complaint):
@@ -3105,7 +3196,77 @@ def self_test():
     rule("a claimed frame whose bytes came back identical is dated at the page it was re-taken from",
          in_box(a_claimed_frame_whose_bytes_did_not_move_is_still_dated_at_the_page))
 
-    EXPECTED = 54
+    def stale_boxes_are_reclaimed_and_fresh_and_foreign_ones_are_not():
+        """#542's killed-run half: the age guard reclaims residue without touching a live box.
+
+        Driven through `directory=` inside this rule's own box, so the fixtures are temp-box
+        files like every other rule's and the rule writes nothing outside one; the suite's own
+        call at the top drives the same function over the process's temp dir.
+        """
+        base = _box()
+        yard = os.path.join(base, "stale-yard")
+        os.makedirs(yard)
+        stale = os.path.join(yard, BOX_PREFIX + "stale-1")
+        stale2 = os.path.join(yard, BOX_PREFIX + "stale-2")
+        fresh = os.path.join(yard, BOX_PREFIX + "fresh")
+        foreign = os.path.join(yard, "plock-not-ours")
+        not_a_box = os.path.join(yard, BOX_PREFIX + "a-file-not-a-box")
+        for d in (stale, stale2, fresh, foreign):
+            os.makedirs(d)
+        with open(not_a_box, "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        link = os.path.join(yard, BOX_PREFIX + "a-symlink")
+        os.symlink(fresh, link)
+        old = time.time() - 2 * BOX_MAX_AGE_SECONDS
+        for d in (stale, stale2, foreign):
+            os.utime(d, (old, old))
+        removed = _sweep_stale_boxes(directory=yard)
+        complaints = []
+        for d in (stale, stale2):
+            if os.path.exists(d):
+                complaints.append(f"a stale own-prefix box survived the sweep: "
+                                  f"{os.path.basename(d)}")
+        if not os.path.exists(fresh):
+            complaints.append("the sweep removed a fresh own-prefix box: the age guard does not "
+                              "guard")
+        if not os.path.exists(foreign):
+            complaints.append("the sweep removed a directory that is not its prefix")
+        if not os.path.exists(not_a_box):
+            complaints.append("the sweep removed a file, not a box")
+        if not os.path.islink(link) or not os.path.exists(fresh):
+            complaints.append("the sweep followed a symlink instead of skipping it")
+        expected = sorted(os.path.basename(d) for d in (stale, stale2))
+        if sorted(removed) != expected:
+            complaints.append(f"the sweep reported {sorted(removed)}, expected exactly {expected}")
+        return "; ".join(complaints) or None
+
+    rule("the stale sweep reclaims own-prefix boxes past the age guard and leaves fresh, foreign, "
+         "file and symlink ones alone",
+         stale_boxes_are_reclaimed_and_fresh_and_foreign_ones_are_not())
+
+    def a_registered_box_is_removed_by_the_sweep():
+        """#542's steady half, on the functions themselves: every `_box()` registers, and the
+        sweep a run exits through takes every registered box with it.
+
+        Last of the two on purpose: this is the only rule that calls the sweep for the whole run,
+        so a run that reaches it ends with nothing registered -- the order is what makes the
+        suite's own completion leak nothing, registration switched off or not (#542's attack
+        suite measures the switched-off child too).
+        """
+        box = _box()
+        if box not in _BOXES:
+            return "a box was created but never registered, so the run would leak it (#542)"
+        _sweep_boxes()
+        if os.path.exists(box):
+            return "the sweep finished and the box is still on disk (#542)"
+        if _BOXES:
+            return f"the sweep left {len(_BOXES)} registration(s) behind (#542)"
+        return None
+
+    rule("the box sweep removes every box the run registered, and forgets them",
+         a_registered_box_is_removed_by_the_sweep())
+
+    EXPECTED = 56
     if len(ran) != EXPECTED:
         bad.append(f"expected {EXPECTED} rules, ran {len(ran)} -- one was deleted, or never "
                    f"reached (a `return` in self_test() skips everything below it)")
