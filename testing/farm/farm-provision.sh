@@ -1,0 +1,516 @@
+#!/usr/bin/env bash
+# farm-provision.sh -- create, inspect, console, and destroy throwaway test
+# instances on the bottestfarm Proxmox node, over its API and nothing else.
+#
+# Why this exists (#539): the farm is provisioned for this project's e2e
+# testing -- pool `testlab`, template `plock-kde-tmpl` -- and nothing in this
+# repository could use it. Measured 2026-12-12 by four bounded probes with
+# zero residue each: the token's clone/config/destroy/power/console scope
+# works; the guests sit on an isolated bridge unreachable from this host, so
+# the API is the only channel; the clone task is thin and answers in ~3 s;
+# and a fresh clone's early boot is intermittent: two of five clones verified
+# in 13 s (the harness's create leg, twice -- agent answering, DHCP address on
+# vmbr1), while three hung in early boot -- no agent in 420-900 s with the VM
+# running and guest cpu at 0 at 969 s -- though kid-desktop on the same image
+# answers. create verifies or fails loudly on the agent either way; the
+# boot-console look is owed to a person on #539 (the VNC port refuses from
+# this host; the web UI on 443 answers). Graceful shutdown lands in 10 s for
+# the healthy clone and needs the force-stop fallback for the hung one.
+# Every one of those facts is a guard or a budget below, not a comment.
+#
+# What it costs: `create` clones a 16 GiB disk from the template and boots it
+# on the farm node; `destroy` purges exactly that VM and verifies nothing of it
+# remains. It never touches a VM it did not tag, and never touches a template.
+#
+#   export PM_API_TOKEN_ID=...        # required, from your secrets; never
+#   export PM_API_TOKEN_SECRET=...    # stored or printed by this script
+#   testing/farm/farm-provision.sh create [NAME]
+#   testing/farm/farm-provision.sh status VMID
+#   testing/farm/farm-provision.sh console VMID
+#   testing/farm/farm-provision.sh destroy VMID
+#
+# Environment (all optional except the two tokens):
+#   PM_API_URL          default https://bottestfarm.internal.vicowa.com/api2/json
+#   FARM_NODE           default bottestfarm
+#   FARM_TEMPLATE       default 9001 (plock-kde-tmpl: "Clone me, never run me")
+#   FARM_POOL           default testlab, the pool this project's instances belong in
+#   FARM_STORAGE        default local-lvm, where the template's disks live
+#   FARM_CLONE_WAIT     seconds to wait for the clone task to finish (120)
+#   FARM_AGENT_WAIT     seconds to wait for the guest agent after start (420)
+#   FARM_DESTROY_WAIT   seconds to wait for a graceful shutdown before forcing (120)
+#   FARM_RESIDUE_WAIT   seconds to wait for a purge to finish verifying (90)
+#   FARM_POLL           seconds between polls (5)
+#
+# Output: testing/farm/runs/<timestamp>-<pid>/transcript.txt, gitignored like
+# the e2e runs. The pid keeps two subcommands called in the same second from
+# sharing -- and truncating -- one transcript (measured 2026-12-12: console
+# and destroy in one second lost console's lines). A console ticket's
+# one-shot password is written to a mode-600 file
+# in the run directory instead of the transcript, so the transcript stays
+# quotable in a PR and the secret stays out of it.
+#
+# Guards, each a measured farm fact encoded as a refusal:
+#   * create clones only from a VM whose config says template=1.
+#   * destroy refuses a template and any VM whose tags do not include
+#     `farm-harness`: this script purges only what this script created.
+#   * destroy verifies residue after purge -- config gone, vmid absent from
+#     cluster resources, no vm-<id> volumes on storage -- and exits non-zero
+#     naming what remains. A destroy that cannot verify has not succeeded.
+#   * the API token reaches curl through a stdin config, so `ps` reads no token
+#     in argv, and it never reaches the transcript; the scratch files live in
+#     the run directory and die with an EXIT trap.
+#   * a VMID argument must be digits; a NAME must be letters, digits and dashes.
+#     Nothing else reaches a URL from this script.
+#
+# What this v1 deliberately does NOT do: deliver plock into the guest. The
+# guests are unreachable from this host (no SSH, measured), and the snippet
+# upload a delivery would ride on is measured unavailable to this token (six
+# shapes refused, 2026-12-12 -- see README). A delivery that guessed either
+# way would be the second signal agreeing with itself. See README.
+
+set -uo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+RUNDIR=${RUNDIR:-$HERE/runs/$(date +%Y%m%d-%H%M%S)-$$}
+TRANSCRIPT=${TRANSCRIPT:-$RUNDIR/transcript.txt}
+
+API=${PM_API_URL:-https://bottestfarm.internal.vicowa.com/api2/json}
+NODE=${FARM_NODE:-bottestfarm}
+TEMPLATE=${FARM_TEMPLATE:-9001}
+POOL=${FARM_POOL:-testlab}
+STORAGE=${FARM_STORAGE:-local-lvm}
+TAG=farm-harness
+CLONE_WAIT=${FARM_CLONE_WAIT:-120}
+AGENT_WAIT=${FARM_AGENT_WAIT:-420}
+DESTROY_WAIT=${FARM_DESTROY_WAIT:-120}
+RESIDUE_WAIT=${FARM_RESIDUE_WAIT:-90}
+POLL=${FARM_POLL:-5}
+
+say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$TRANSCRIPT"; }
+die() { printf 'FAIL: %s\n' "$*" | tee -a "$TRANSCRIPT" >&2; exit 1; }
+
+mkdir -p "$RUNDIR" || { printf 'cannot create %s\n' "$RUNDIR" >&2; exit 1; }
+: >"$TRANSCRIPT" || { printf 'cannot write %s\n' "$TRANSCRIPT" >&2; exit 1; }
+RESPONSE=$RUNDIR/.response
+CODE_FILE=$RUNDIR/.code
+trap 'rm -f -- "$RESPONSE" "$CODE_FILE"' EXIT INT TERM
+
+require_auth() {
+	[ -n "${PM_API_TOKEN_ID:-}" ] && [ -n "${PM_API_TOKEN_SECRET:-}" ] ||
+		die "PM_API_TOKEN_ID and PM_API_TOKEN_SECRET must be exported first; this script never stores them and never prints them"
+}
+
+require_vmid() {
+	case ${1:-} in
+	'' | *[!0-9]*) die "VMID must be digits; got '${1:-}' -- nothing else reaches a URL from this script" ;;
+	esac
+}
+
+require_name() {
+	case ${1:-} in
+	'' | *[!A-Za-z0-9-]*) die "NAME must be letters, digits and dashes; got '${1:-}'" ;;
+	esac
+}
+
+# api_raw <METHOD> <path> [curl args...] -- one PVE API call: the response body
+# on stdout, the HTTP code in the code file, and nothing written to the
+# transcript. The code travels in a file rather than a variable because every
+# caller reads the body through $( ), and a variable set inside a subshell dies
+# with it. The token rides in a curl stdin config, so `ps` reads no token in
+# argv. Polling loops call this and stay silent; one-shot calls check the code
+# and say the reason the API gave, because a refusal with its reason is
+# actionable and a code alone is not.
+api_raw() {
+	local method=$1 path=$2
+	shift 2
+	: >"$RESPONSE" || return 1
+	printf 'header = "Authorization: PVEAPIToken=%s=%s"\n' \
+		"$PM_API_TOKEN_ID" "$PM_API_TOKEN_SECRET" |
+		curl -sS --max-time 30 -X "$method" --config - \
+			-o "$RESPONSE" -w '%{http_code}' "$@" "$API$path" >"$CODE_FILE" ||
+		{ : >"$CODE_FILE"; return 1; }
+	cat -- "$RESPONSE"
+}
+
+code() { cat -- "$CODE_FILE" 2>/dev/null; }
+
+# api_error -- the message the API itself gave in $RESPONSE, or the raw body.
+api_error() {
+	python3 -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    m = (json.loads(raw).get("message") or "").strip()
+except ValueError:
+    m = ""
+print(m if m else raw[:200])
+'
+}
+
+# jprint <python expression over d> -- parse the JSON body on stdin and print
+# one value. The expression is this script's own text at a fixed call site,
+# never an operator's input; values that must reach an expression are validated
+# first (digits, name charset) so they can only interpolate into a fixed
+# expression. A body that is not JSON refuses with the reason: an empty line
+# would read as an answer.
+jprint() {
+	python3 -c '
+import json, os, sys
+raw = sys.stdin.read()
+try:
+    d = json.loads(raw)
+except ValueError:
+    sys.exit("jprint: the response body is not JSON; refusing to read a field from it")
+try:
+    v = eval(sys.argv[1], {"d": d, "os": os})
+except Exception as exc:
+    sys.exit("jprint: %s -- in %r" % (exc, sys.argv[1]))
+if v is not None:
+    print(v)
+' "$1"
+}
+
+# refuse <what> -- say the API's own refusal for the last call and exit. The
+# reason the API gave is the transcript's, not a guess at it.
+refuse() {
+	die "the API refused ${1}: HTTP $(code) -- $(api_error <"$RESPONSE")"
+}
+
+# vm_config <vmid> -- the config JSON on stdout, refusing loudly when the read
+# itself fails. A vmid that does not exist answers data:null with HTTP 200, so
+# "absent" is a value here, not an error; callers judge it.
+vm_config() {
+	local body
+	body=$(api_raw GET "/nodes/$NODE/qemu/$1/config") ||
+		die "cannot read the config of VM $1 (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "reading the config of VM $1"
+	printf '%s\n' "$body"
+}
+
+# vm_status <vmid> -- the run state ("running", "stopped", ...), or nothing.
+vm_status() {
+	local body
+	body=$(api_raw GET "/nodes/$NODE/qemu/$1/status/current") ||
+		die "cannot read the status of VM $1 (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "reading the status of VM $1"
+	printf '%s' "$body" | jprint 'str(d["data"].get("status", ""))'
+}
+
+# ---------------------------------------------------------------- subcommands
+
+cmd_create() {
+	local name
+	name=${1:-"farm-$(date -u +%Y%m%d-%H%M%S)"}
+	local body newid upid exitcode waited=0 ips
+	require_name "$name"
+	require_auth
+
+	# The source must be a template. "Clone me, never run me" is the template's
+	# own description, and a clone of a running VM is a copy of a state nobody
+	# meant as an image.
+	body=$(vm_config "$TEMPLATE") || exit 1
+	printf '%s' "$body" | jprint 'd["data"].get("template") in (1, "1")' |
+		grep -qx True ||
+		die "source $TEMPLATE is not a template (its config does not say template=1); refusing to clone a VM that was never meant as an image"
+
+	# A name collision is refused before anything is created, not reconciled
+	# after: two instances with one name are two subjects for one transcript.
+	# The name is interpolated into the expression only because require_name
+	# already limited its charset -- an env var would not survive the pipeline
+	# to the python process at all.
+	body=$(api_raw GET /cluster/resources) ||
+		die "cannot list cluster resources (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "listing cluster resources"
+	if printf '%s' "$body" |
+		jprint "any(r.get(\"name\") == \"$name\" for r in d[\"data\"])" |
+		grep -qx True; then
+		die "a resource named $name already exists; create refuses to share a name"
+	fi
+
+	body=$(api_raw GET /cluster/nextid) ||
+		die "cannot ask the cluster for a free vmid (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "asking the cluster for a free vmid"
+	newid=$(printf '%s' "$body" | jprint 'str(d["data"])')
+	require_vmid "$newid"
+
+	body=$(api_raw POST "/nodes/$NODE/qemu/$TEMPLATE/clone" \
+		--data-urlencode "newid=$newid" \
+		--data-urlencode "name=$name" \
+		--data-urlencode "pool=$POOL" \
+		--data-urlencode "description=parental-lockout farm-harness instance; throwaway -- destroy purges it") ||
+		die "cannot clone $TEMPLATE as $newid (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "cloning $TEMPLATE as $newid ($name)"
+
+	# The clone answer is a task UPID, and the start waits on the TASK. The
+	# UPID keeps its trailing colon -- stripped, the status endpoint answers
+	# 400 "unable to parse worker upid" (measured 2026-12-12) -- and carries
+	# the token's `user@realm!name` shape, so @ and ! belong to the charset.
+	upid=$(printf '%s' "$body" | jprint 'str(d["data"])')
+	case $upid in
+	UPID:*) ;;
+	*) die "the clone answer carried no task UPID; refusing to start a clone whose task cannot be waited on: $(printf '%s' "$body" | head -c 200)" ;;
+	esac
+	case $upid in
+	*:);; *) upid="$upid:" ;;
+	esac
+	case $upid in
+	*[^A-Za-z0-9._:@!-]*) die "the clone task UPID carries characters that do not belong in a URL: $upid" ;;
+	esac
+	say "clone of $TEMPLATE accepted as vmid $newid ($name), task $upid; waiting up to $CLONE_WAIT s for the task"
+
+	waited=0
+	while :; do
+		body=$(api_raw GET "/nodes/$NODE/tasks/$upid/status" 2>/dev/null) || body=
+		if [ "$(code)" = 200 ]; then
+			exitcode=$(printf '%s' "$body" | jprint 'd["data"].get("exitstatus")' 2>/dev/null) || exitcode=
+			if [ -n "$exitcode" ]; then
+				# PVE reports success as the string "OK", not 0 (measured).
+				[ "$exitcode" = OK ] ||
+					die "the clone task for $newid finished with exitstatus $exitcode; the VM may exist -- check with 'status $newid', and destroy purges it"
+				break
+			fi
+		fi
+		[ "$waited" -lt "$CLONE_WAIT" ] ||
+			die "the clone task for $newid has not finished within $CLONE_WAIT s; the VM may exist -- check with 'status $newid' before retrying anything"
+		sleep "$POLL"
+		waited=$((waited + POLL))
+	done
+	say "clone task for $newid finished after ~${waited}s"
+
+	# The tag is what makes this VM destroyable by this script, so a failed tag
+	# is not a cosmetic failure: an untagged VM is one the destroy guard will
+	# (correctly) refuse, and the operator is owed the exact recovery.
+	waited=0
+	while :; do
+		body=$(api_raw PUT "/nodes/$NODE/qemu/$newid/config" --data-urlencode "tags=$TAG" 2>/dev/null) || body=
+		[ "$(code)" = 200 ] && break
+		[ "$waited" -lt "$CLONE_WAIT" ] ||
+			die "the clone exists as $newid but tagging it with $TAG failed (HTTP $(code)); destroy refuses untagged VMs, so purge it deliberately (DELETE /nodes/$NODE/qemu/$newid?purge=1) or tag it by hand, then retry destroy"
+		sleep "$POLL"
+		waited=$((waited + POLL))
+	done
+	say "clone $newid tagged $TAG"
+
+	body=$(api_raw POST "/nodes/$NODE/qemu/$newid/status/start") ||
+		die "the clone exists as $newid but starting it failed (the curl call failed; see the terminal); destroy it or start it by hand"
+	[ "$(code)" = 200 ] || refuse "starting $newid"
+	say "started $newid; waiting up to $AGENT_WAIT s for the guest agent"
+
+	waited=0
+	while [ "$waited" -lt "$AGENT_WAIT" ]; do
+		body=$(api_raw GET "/nodes/$NODE/qemu/$newid/agent/network-get-interfaces" 2>/dev/null) || body=
+		if [ "$(code)" = 200 ] &&
+			printf '%s' "$body" | jprint 'isinstance(d["data"].get("result"), list)' 2>/dev/null |
+			grep -qx True; then
+			break
+		fi
+		sleep "$POLL"
+		waited=$((waited + POLL))
+	done
+	if [ "$waited" -ge "$AGENT_WAIT" ]; then
+		say "WARN: the guest agent did not answer within $AGENT_WAIT s; VM $newid exists, is running, and carries $TAG, but it is NOT verified ready"
+		die "create did not verify: guest agent silent on $newid within $AGENT_WAIT s -- investigate via console, or destroy $newid"
+	fi
+	ips=$(printf '%s' "$body" |
+		jprint '", ".join(a["ip-address"] for i in d["data"]["result"] for a in i.get("ip-addresses", []) if a.get("ip-address-type") == "ipv4")' 2>/dev/null) || ips=
+	say "VM $newid ($name) created and verified: running, agent answering, addresses ${ips:-none-reported}"
+	say "next: console it with '$0 console $newid'; when done, 'destroy $newid' purges it and verifies zero residue"
+	say "transcript: $TRANSCRIPT"
+}
+
+cmd_status() {
+	local vmid=$1 body st
+	require_auth
+	body=$(vm_config "$vmid") || exit 1
+	printf '%s' "$body" | jprint 'd["data"] is not None' | grep -qx True ||
+		die "VM $vmid does not exist (the config read answered data:null)"
+	st=$(vm_status "$vmid") || exit 1
+	say "VM $vmid: status=$st template=$(printf '%s' "$body" | jprint 'd["data"].get("template") in (1, "1")') tags=$(printf '%s' "$body" | jprint '(d["data"].get("tags") or "")') ipconfig=$(printf '%s' "$body" | jprint '(d["data"].get("ipconfig0") or "")')"
+	body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/agent/network-get-interfaces" 2>/dev/null) || body=
+	if [ "$(code)" = 200 ]; then
+		say "VM $vmid: guest agent answers; addresses $(printf '%s' "$body" | jprint '", ".join(a["ip-address"] for i in d["data"]["result"] for a in i.get("ip-addresses", []) if a.get("ip-address-type") == "ipv4")' 2>/dev/null)"
+	else
+		say "VM $vmid: guest agent does not answer (HTTP $(code 2>/dev/null || echo curl-failed))"
+	fi
+}
+
+cmd_console() {
+	local vmid=$1 body st ticket port
+	require_auth
+	body=$(vm_config "$vmid") || exit 1
+	printf '%s' "$body" | jprint 'd["data"] is not None' | grep -qx True ||
+		die "VM $vmid does not exist (the config read answered data:null)"
+	printf '%s' "$body" | jprint 'd["data"].get("template") in (1, "1")' |
+		grep -qx True &&
+		die "VM $vmid is a template; its own description says never run it, and a console ticket is the first step toward running it"
+	st=$(vm_status "$vmid") || exit 1
+	[ "$st" = running ] ||
+		die "VM $vmid is not running (status: ${st:-unknown}); a ticket against a stopped VM is a guess -- start it first"
+	body=$(api_raw POST "/nodes/$NODE/qemu/$vmid/vncproxy") ||
+		die "cannot request a console ticket for $vmid (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "requesting a console ticket for $vmid"
+	ticket=$(printf '%s' "$body" | jprint 'str(d["data"].get("ticket", ""))')
+	port=$(printf '%s' "$body" | jprint 'str(d["data"].get("port", ""))')
+	{ [ -n "$ticket" ] && [ -n "$port" ]; } ||
+		die "the vncproxy answer carried no ticket or port; it was not a ticket answer: $(printf '%s' "$body" | head -c 200)"
+	# The password is a secret for this session only and the transcript must
+	# stay quotable, so it goes to a mode-600 file in the run directory and the
+	# transcript says where, not what.
+	printf '%s\n%s\n%s\n' "$ticket" "$port" "$(printf '%s' "$body" | jprint 'str(d["data"].get("password", ""))')" \
+		>"$RUNDIR/vnc-ticket-$vmid.txt"
+	chmod 600 "$RUNDIR/vnc-ticket-$vmid.txt"
+	say "VM $vmid console: VNC port $port on the farm node; the ticket and its one-shot password are in $RUNDIR/vnc-ticket-$vmid.txt (mode 600, gitignored, not in this transcript)"
+	say "measured 2026-12-12: the ticket is granted, but a direct connect to the port was refused from the dev host and the vncproxy task logged 'connection timed out'; the node's web UI on 443 answers. Use the node's web console, or a host that can reach the VNC port. Tickets are not revocable via the API (DELETE answers 501)."
+}
+
+cmd_destroy() {
+	local vmid=$1 body st residue waited=0 left present cs
+	require_auth
+
+	# Guard 1: it must exist. An absence is a refusal, not a success: "destroyed
+	# 9999" when 9999 never existed is the false report this script exists to
+	# prevent.
+	body=$(vm_config "$vmid") || exit 1
+	printf '%s' "$body" | jprint 'd["data"] is not None' | grep -qx True ||
+		die "VM $vmid does not exist; there is nothing to destroy"
+
+	# Guard 2: never a template. The farm's templates are shared ground.
+	printf '%s' "$body" | jprint 'd["data"].get("template") in (1, "1")' |
+		grep -qx True &&
+		die "VM $vmid is a template; this script purges only what it created"
+
+	# Guard 3: it must carry this harness's tag. A VM without the tag was not
+	# created by this script, and purging it would be a guess about ownership.
+	# TAG is this script's own constant, so it interpolates into the fixed
+	# expression; an env var would not survive the pipeline to the python.
+	if ! printf '%s' "$body" |
+		jprint "\"$TAG\" in (d[\"data\"].get(\"tags\") or \"\").split(\";\")" |
+		grep -qx True; then
+		die "VM $vmid does not carry the $TAG tag; this script purges only what it created -- purging an untagged VM would be a guess about ownership"
+	fi
+
+	st=$(vm_status "$vmid") || exit 1
+	if [ "$st" != stopped ]; then
+		say "VM $vmid is $st; asking for a graceful shutdown (budget $DESTROY_WAIT s -- measured: a fresh clone's agent may not answer inside it, and the force stop is the fallback the probes measured)"
+		api_raw POST "/nodes/$NODE/qemu/$vmid/status/shutdown" >/dev/null 2>&1 || true
+		waited=0
+		while [ "$waited" -lt "$DESTROY_WAIT" ]; do
+			body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/status/current" 2>/dev/null) || body=
+			if [ "$(code)" = 200 ]; then
+				st=$(printf '%s' "$body" | jprint 'str(d["data"].get("status", ""))' 2>/dev/null) || st=
+			fi
+			[ "$st" = stopped ] && break
+			sleep "$POLL"
+			waited=$((waited + POLL))
+		done
+		if [ "$st" != stopped ]; then
+			say "graceful shutdown did not complete within $DESTROY_WAIT s (state: ${st:-unknown}); force stopping -- the measured fallback"
+			api_raw POST "/nodes/$NODE/qemu/$vmid/status/stop" >/dev/null 2>&1 || true
+			sleep "$POLL"
+		fi
+	fi
+
+	say "purging VM $vmid (DELETE ?purge=1&destroy-unreferenced-disks=1)"
+	api_raw DELETE "/nodes/$NODE/qemu/$vmid?purge=1&destroy-unreferenced-disks=1" >/dev/null ||
+		die "cannot purge VM $vmid (the curl call failed; see the terminal). The VM may still exist -- re-run destroy, it is idempotent up to this point"
+	[ "$(code)" = 200 ] || refuse "purging VM $vmid"
+
+	# The verification is the deliverable: a destroy that cannot prove zero
+	# residue has not succeeded, and says so with the objects that remain.
+	say "verifying zero residue (budget $RESIDUE_WAIT s): config gone, vmid absent from resources, no vm-$vmid* volumes on $STORAGE"
+	# Each predicate must tell "gone" from "unreadable": a read that did not
+	# parse is not evidence of absence, and a purge that cannot be verified has
+	# not succeeded. Measured 2026-12-12: a purged vmid's config answers HTTP
+	# 500 with data:null -- the status code is not the signal, the parsed field
+	# is. And an empty volume list prints as "[]", which is a value, not an
+	# absence: the first live run judged a perfectly clean farm NOT CLEAN on it.
+	residue=
+	waited=0
+	while :; do
+		residue=
+		body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/config" 2>/dev/null) || body=
+		cs=$(printf '%s' "$body" | jprint 'str(d["data"] is None)' 2>/dev/null) || cs=
+		case $cs in
+		True) ;;
+		False) residue="config still present" ;;
+		*) residue="config unreadable (the answer did not parse)" ;;
+		esac
+		body=$(api_raw GET /cluster/resources 2>/dev/null) || body=
+		if [ "$(code)" = 200 ]; then
+			present=$(printf '%s' "$body" | jprint "any(r.get(\"vmid\") == $vmid for r in d[\"data\"])" 2>/dev/null) || present=
+			case $present in
+			True) residue="${residue:+$residue,} vmid still in cluster resources" ;;
+			False) ;;
+			*) residue="${residue:+$residue,} resources unreadable (the answer did not parse)" ;;
+			esac
+		else
+			residue="${residue:+$residue,} resources unreadable (HTTP $(code))"
+		fi
+		body=$(api_raw GET "/nodes/$NODE/storage/$STORAGE/content?content=images" 2>/dev/null) || body=
+		if [ "$(code)" = 200 ]; then
+			left=$(printf '%s' "$body" | jprint "[v['volid'] for v in d['data'] if v['volid'].startswith('vm-$vmid-')]" 2>/dev/null) || left=UNPARSEABLE
+			case $left in
+			"" | "[]") ;;
+			UNPARSEABLE) residue="${residue:+$residue,} volumes unreadable (the answer did not parse)" ;;
+			*) residue="${residue:+$residue,} volumes: $left" ;;
+			esac
+		else
+			residue="${residue:+$residue,} volumes unreadable (HTTP $(code))"
+		fi
+		[ -z "$residue" ] && break
+		[ "$waited" -lt "$RESIDUE_WAIT" ] || break
+		sleep "$POLL"
+		waited=$((waited + POLL))
+	done
+	if [ -n "$residue" ]; then
+		die "RESIDUE NOT CLEAN after ~${waited}s: $residue -- the purge did not finish or left objects behind; nothing else was touched, and the objects named above are what a person owes"
+	fi
+	say "RESIDUE: CLEAN after ~${waited}s -- config gone, vmid absent from resources, no vm-$vmid* volumes on $STORAGE"
+	say "transcript: $TRANSCRIPT"
+}
+
+usage() {
+	printf '%s\n' \
+		"usage: testing/farm/farm-provision.sh create [NAME]" \
+		"       testing/farm/farm-provision.sh status VMID" \
+		"       testing/farm/farm-provision.sh console VMID" \
+		"       testing/farm/farm-provision.sh destroy VMID" \
+		"" \
+		"Tokens: PM_API_TOKEN_ID and PM_API_TOKEN_SECRET, exported. Never stored, never printed." \
+		"The header of this script is the --help: budgets, guards, and the measured farm facts."
+}
+
+main() {
+	case ${1:-} in
+	create)
+		shift
+		cmd_create "${1:-}"
+		;;
+	status)
+		shift
+		require_vmid "${1:-}"
+		cmd_status "${1}"
+		;;
+	console)
+		shift
+		require_vmid "${1:-}"
+		cmd_console "${1}"
+		;;
+	destroy)
+		shift
+		require_vmid "${1:-}"
+		cmd_destroy "${1}"
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		printf 'farm-provision: unknown subcommand or no subcommand given\n\n' >&2
+		usage >&2
+		exit 2
+		;;
+	esac
+}
+
+main "$@"

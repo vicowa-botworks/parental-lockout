@@ -58,3 +58,9 @@ __pycache__/
 # packaging artifacts (scripts/package.sh); never commit a built package
 /dist
 
+# Farm harness runs (#539): the same class as the e2e transcripts above --
+# a transcript names a host and a vmid, and the run directory is where a
+# console ticket's one-shot password is allowed to live (mode 600, per the
+# harness). Neither belongs in a commit.
+testing/farm/runs/
+
