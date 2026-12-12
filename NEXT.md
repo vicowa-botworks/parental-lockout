@@ -1,8 +1,9 @@
-# NEXT — issue-529 / the e2e verdict path unit (D-0106, D-0107)
+# NEXT — issue-529 / the e2e verdict path unit (D-0106, D-0107, D-0112, D-0114)
 
-State at push: branch `issue-529`, this round ships the verdict-path fix, its self-test and
-the transcript's own check over checkpoints `1310e062` and `3e84c8aa`. Gate verdicts and the
-post-push review state ride the pull-request body, never this file.
+State at push: branch `issue-529`, this round ships the verdict-path fix, its self-test,
+the transcript's own check, the D-0112 merge of origin/main, and the audit window's
+instant comparison, over checkpoints `1310e062`, `3e84c8aa`, `ebdef42d` and `c1d7c612`.
+Gate verdicts and the post-push review state ride the pull-request body, never this file.
 
 ## What this unit shipped
 
@@ -20,6 +21,15 @@ post-push review state ride the pull-request body, never this file.
   trust.
 - `DECISIONS/D-0106.md`, `DECISIONS/D-0107.md`, `testing/e2e/README.md`, `Makefile`, and
   the two `Makefile:156` citation re-aims the new verify line forced.
+- The D-0112 merge of `origin/main`: #530's session-type-aware `locker_pid` call and this
+  branch's `lock_confirmed` gate stand together in both polling loops, and D-0112 records
+  how both recorded intents survive the conflict git marked.
+- D-0114: the audit window compares instants, not string prefixes. The window opens on a
+  Z-stamped UTC instant and the daemon stamps events in the box's local RFC3339Nano, so
+  both window blocks now parse both sides as aware instants; a timestamp that names no
+  instant is absent, and step 6 says so on the page. The self-test stands at 24
+  assertions: the two daemon-shape fixtures are the re-review's own measurements, red
+  against the pre-fix code at the checkpoint and green after.
 
 ## What is still owed (all of it, none silent)
 
@@ -27,8 +37,8 @@ post-push review state ride the pull-request body, never this file.
    `INCONCLUSIVE: it locked and confirmed…`, the same run must now print the failure, with
    the `NOT CONFIRMED after 48s` line still present below it. No Wayland seat was available
    to this unit; whoever holds one owes that run and its transcript.
-2. #530 — the locker corroboration accepts a ksmserver parent and so never fires on Plasma 6
-   Wayland. Deliberately out of this unit's scope, per the ticket: it makes the harness
-   honest about never confirming; it does not manufacture a confirmation. The ladder is
-   wrong whichever way #530 lands, which is why the two are separable.
+2. #530 is no longer out: its session-type-aware locker rule rides this branch via the
+   D-0112 merge, so the harness can finally corroborate a Wayland lock -- which makes the
+   seat run in item 1 the more meaningful run, since a Wayland lock can now be confirmed,
+   and refuted, on both signals.
 3. Review of this branch's pull request; a human merges.

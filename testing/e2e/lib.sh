@@ -308,9 +308,31 @@ transcript_contradiction() {
 	fi
 	if [ -n "$run_start" ] && [ -f "$audit" ]; then
 		local n
+		# The window compares instants, not string prefixes: it opens on the Z-stamped
+		# UTC instant `date -u` writes, and the daemon stamps its events with local
+		# RFC3339Nano carrying the box's offset. A prefix comparison reads the two
+		# frames' digits against each other -- west of UTC an in-window event reads
+		# before the window and the refutation dies silently, east of UTC a prior
+		# run's event reads inside it and contradicts a healthy run (both measured at
+		# 00d260d2, PR #534's re-review). So both sides parse to aware instants, and
+		# anything that will not parse -- garbage, naive, absent -- is absent, the
+		# same rule an unreadable audit file gets. The step-6 block in e2e.sh mirrors
+		# this one; a change here is a change there.
 		n=$(python3 - "$audit" "$run_start" <<'PY'
 import json, sys
-path, start = sys.argv[1], sys.argv[2][:19]
+from datetime import datetime
+
+def instant(s):
+	try:
+		dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+	except ValueError:
+		return None
+	return None if dt.tzinfo is None else dt
+
+path = sys.argv[1]
+start = instant(sys.argv[2])
+if start is None:
+	sys.exit(1)
 n = 0
 for line in open(path, encoding="utf-8"):
 	line = line.strip()
@@ -320,7 +342,8 @@ for line in open(path, encoding="utf-8"):
 		e = json.loads(line)
 	except ValueError:
 		continue
-	if e.get("kind") == "lock.unconfirmed" and str(e.get("at", ""))[:19] >= start:
+	at = instant(e.get("at"))
+	if e.get("kind") == "lock.unconfirmed" and at is not None and at >= start:
 		n += 1
 print(n)
 PY

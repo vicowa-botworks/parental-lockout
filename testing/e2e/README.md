@@ -84,10 +84,14 @@ verdict text for every shape of run: never confirmed, with and without a termina
 forged hint alone; and the three confirmed shapes, whose wording is pinned byte-for-byte.
 The contradiction check is pinned by its own shapes: both refutations (the page's own
 `NOT CONFIRMED` line, an in-window `lock.unconfirmed`), the window's direction (another
-run's event on the shared file must not refute this one), and absence (a missing audit
-file is not a refutation). Three wiring pins keep `e2e.sh` on the shared functions, so
-re-inlining the ladder or dropping the self-check is a red test rather than a silent
-regression. `make verify` runs it.
+run's event on the shared file must not refute this one) in both timestamp frames the
+comparison has to serve -- the fixture's Z and the daemon's own offset-suffixed
+RFC3339Nano, because a string-prefix comparison of the two frames dies west of UTC and
+contradicts a healthy run east of it -- a timestamp that names no instant (garbage,
+naive, absent) refuting nothing, and absence (a missing audit file is not a refutation).
+Four wiring pins keep `e2e.sh` on the shared functions and both window blocks parsing
+instants, so re-inlining the ladder, dropping the self-check, or falling back to string
+comparison is a red test rather than a silent regression. `make verify` runs it.
 
 What it does not do is judge locks on a real machine: it cannot tell you whether your
 desktop locks. It tells you that whatever `e2e.sh` reports was produced by the rule the

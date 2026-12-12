@@ -210,6 +210,18 @@ else
 	no "e2e.sh does not call transcript_contradiction with \$locked and \$relocked: the transcript has no self-check"
 fi
 
+# And the same reason once more: the window compares two timestamp frames -- the Z-stamped
+# UTC instant the run opens on and the local RFC3339Nano the daemon stamps its events
+# with -- and a string-prefix comparison reads the two frames' digits against each other
+# (measured dead west of UTC and false east of it, at 00d260d2). Both blocks that compare
+# them parse instants; a block that has fallen back to string prefixes is red here rather
+# than dead in a timezone.
+if grep -q 'fromisoformat' "$HERE/lib.sh" && grep -q 'fromisoformat' "$HERE/e2e.sh"; then
+	ok
+else
+	no "lib.sh's contradiction block or e2e.sh's step-6 block does not parse timestamps as instants: the window compares two frames as strings again"
+fi
+
 # ------------------------------------------------- the transcript's own contradiction check
 #
 # The transcript is the file that holds both measurements -- the verdict line and the
@@ -275,10 +287,49 @@ else
 	no "an out-of-window lock.unconfirmed is another run's evidence, got \"$out\""
 fi
 
+# Shape: the daemon's own stamp -- local RFC3339Nano with the box's offset, not the
+# fixture's Z -- and IN this run's window: 2026-12-10T19:30:00.123456789-05:00 is
+# 2026-12-11T00:30:00Z, half an hour after the window opens. A string-prefix
+# comparison reads the -05:00 digits against the Z window and misses it, so the
+# refutation dies everywhere west of UTC (measured at 00d260d2, PR #534's
+# re-review). The instant comparison must catch it.
+printf 'PASS: the screen locked\n' >"$WORK/t5"
+printf '{"at":"2026-12-10T19:30:00.123456789-05:00","kind":"lock.unconfirmed"}\n' >"$WORK/a5"
+out=$(transcript_contradiction yes yes "$WORK/t5" "$WORK/a5" "2026-12-11T00:00:00Z")
+case $out in
+*lock.unconfirmed*) ok ;;
+*) no "an in-window lock.unconfirmed in the daemon's own -05:00 shape must refute a confirming verdict, got \"$out\"" ;;
+esac
+
+# Shape: the same daemon stamp east of UTC, and OUT of this run's window:
+# 2026-12-11T00:59:59.000000001+01:00 is 2026-12-10T23:59:59Z, a second before the
+# window opens -- another run's evidence. A string-prefix comparison reads it inside
+# the window and contradicts a healthy run; the instant comparison must keep it out.
+printf 'PASS: the screen locked\n' >"$WORK/t6"
+printf '{"at":"2026-12-11T00:59:59.000000001+01:00","kind":"lock.unconfirmed"}\n' >"$WORK/a6"
+out=$(transcript_contradiction yes yes "$WORK/t6" "$WORK/a6" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "an out-of-window lock.unconfirmed in the daemon's own +01:00 shape is another run's evidence, got \"$out\""
+fi
+
+# Shape: an event whose timestamp will not name an instant -- garbage, naive (no
+# offset to place it in), or absent. Absent, it refutes nothing: the window
+# attributes instants, and an unattributable event is not evidence this run made.
+printf 'PASS: the screen locked\n' >"$WORK/t7"
+printf '{"at":"not-a-time","kind":"lock.unconfirmed"}\n{"kind":"lock.unconfirmed"}\n{"at":"2026-12-11T00:00:05","kind":"lock.unconfirmed"}\n' >"$WORK/a7"
+out=$(transcript_contradiction yes yes "$WORK/t7" "$WORK/a7" "2026-12-11T00:00:00Z")
+if [ -z "$out" ]; then
+	ok
+else
+	no "an unattributable lock.unconfirmed refutes nothing, got \"$out\""
+fi
+
 # Shape: no audit file at all. Absence is not a refutation: the check is for the page
 # contradicting itself, not for the daemon having logged something.
-printf 'PASS: the screen locked\n' >"$WORK/t5"
-out=$(transcript_contradiction yes yes "$WORK/t5" "$WORK/absent-audit" "2026-12-11T00:00:00Z")
+printf 'PASS: the screen locked\n' >"$WORK/t8"
+out=$(transcript_contradiction yes yes "$WORK/t8" "$WORK/absent-audit" "2026-12-11T00:00:00Z")
 if [ -z "$out" ]; then
 	ok
 else

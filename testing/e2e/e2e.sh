@@ -312,10 +312,26 @@ say "counters -- this run's window first, then the whole file:"
 # There is no `plock audit` command yet: #47 lands the reader as a library, and the CLI surface
 # is still open. Reading the file directly is the honest version of this step, and the gap is
 # recorded in docs/security.md's "Not defended" table.
+# The window comparison parses both frames as instants, for the reason
+# transcript_contradiction's block in lib.sh carries in its comment: the daemon
+# stamps events in the box's local RFC3339Nano and the window opens on a Z-stamped
+# UTC instant, and a string prefix compares digits from two frames. This block
+# mirrors lib.sh's; a change here is a change there. An event whose timestamp will
+# not name an instant is counted in the whole file and in neither run's window.
 python3 - "$AUDIT" "$RUN_START" <<'PY' >>"$TRANSCRIPT" 2>&1
 import collections, json, sys
-path, start = sys.argv[1], sys.argv[2][:19]
-run_c, all_c, bad = collections.Counter(), collections.Counter(), 0
+from datetime import datetime
+
+def instant(s):
+	try:
+		dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+	except ValueError:
+		return None
+	return None if dt.tzinfo is None else dt
+
+path = sys.argv[1]
+start = instant(sys.argv[2])
+run_c, all_c, bad, unattributed = collections.Counter(), collections.Counter(), 0, 0
 try:
 	lines = open(path, encoding="utf-8").read().splitlines()
 except OSError:
@@ -331,12 +347,20 @@ for line in lines:
 		continue
 	kind = e.get("kind", "?")
 	all_c[kind] += 1
-	if str(e.get("at", ""))[:19] >= start:
+	at = instant(e.get("at"))
+	if at is None:
+		unattributed += 1
+	elif start is not None and at >= start:
 		run_c[kind] += 1
-print("this run (events at or after %s): %s" % (sys.argv[2], dict(run_c)))
+if start is None:
+	print("this run: the window start %s is not a parseable instant; no event is attributed to it" % sys.argv[2])
+else:
+	print("this run (events at or after %s): %s" % (sys.argv[2], dict(run_c)))
 print("whole file (shared across runs): %s" % dict(all_c))
 if bad:
 	print("%d line(s) are not JSON; counted in neither" % bad)
+if unattributed:
+	print("%d event(s) carry no parseable timestamp; counted in the whole file only" % unattributed)
 PY
 
 say
