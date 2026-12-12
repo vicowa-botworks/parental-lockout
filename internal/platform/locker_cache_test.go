@@ -28,7 +28,7 @@ func TestANotYetAnswerIsNeverReusedWithinOneOperation(t *testing.T) {
 	uid := fixtureUID
 	// The locker is not there yet, exactly as at the instant lock-session returns.
 	ctx := withLockerCache(context.Background())
-	yes, err := lockerRunningCached(ctx, uid)
+	yes, err := lockerRunningCached(ctx, uid, "")
 	if err != nil {
 		t.Fatalf("first read: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestANotYetAnswerIsNeverReusedWithinOneOperation(t *testing.T) {
 	f.addWithExe(4242, 7619, uid, "kscreenlocker_greet", "/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet")
 	f.add(7619, 1, uid, "/usr/bin/ksmserver")
 
-	yes, err = lockerRunningCached(ctx, uid)
+	yes, err = lockerRunningCached(ctx, uid, "")
 	if err != nil {
 		t.Fatalf("second read: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestAYesIsRememberedForTheRestOfTheOperation(t *testing.T) {
 	t.Cleanup(func() { procRoot = prev })
 
 	ctx := withLockerCache(context.Background())
-	yes, err := lockerRunningCached(ctx, fixtureUID)
+	yes, err := lockerRunningCached(ctx, fixtureUID, "")
 	if err != nil || !yes {
 		t.Fatalf("first read = (%v, %v), want (true, nil)", yes, err)
 	}
@@ -70,7 +70,7 @@ func TestAYesIsRememberedForTheRestOfTheOperation(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(f.root, "4242")); err != nil {
 		t.Fatal(err)
 	}
-	yes, err = lockerRunningCached(ctx, fixtureUID)
+	yes, err = lockerRunningCached(ctx, fixtureUID, "")
 	if err != nil {
 		t.Fatalf("cached read: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestAYesIsRememberedForTheRestOfTheOperation(t *testing.T) {
 
 	// And the next operation, with a fresh cache, must see the truth.
 	fresh := withLockerCache(context.Background())
-	yes, err = lockerRunningCached(fresh, fixtureUID)
+	yes, err = lockerRunningCached(fresh, fixtureUID, "")
 	if err != nil {
 		t.Fatalf("fresh-operation read: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestAnUnreadableProcIsNotRememberedAsNotRunning(t *testing.T) {
 	t.Cleanup(func() { procRoot = prev })
 
 	ctx := withLockerCache(context.Background())
-	if _, err := lockerRunningCached(ctx, fixtureUID); err == nil {
+	if _, err := lockerRunningCached(ctx, fixtureUID, ""); err == nil {
 		t.Fatal("an unreadable procRoot reported no error")
 	}
 
@@ -112,7 +112,7 @@ func TestAnUnreadableProcIsNotRememberedAsNotRunning(t *testing.T) {
 	f.addWithExe(4242, 7619, fixtureUID, "kscreenlocker_greet", "/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet")
 	f.add(7619, 1, fixtureUID, "/usr/bin/ksmserver")
 
-	yes, err := lockerRunningCached(ctx, fixtureUID)
+	yes, err := lockerRunningCached(ctx, fixtureUID, "")
 	if err != nil {
 		t.Fatalf("read after procRoot recovered: %v", err)
 	}
@@ -140,11 +140,11 @@ func TestTwoOperationsDoNotShareALockerAnswer(t *testing.T) {
 	one := withLockerCache(context.Background())
 	two := withLockerCache(context.Background())
 
-	yes, err := lockerRunningCached(one, fixtureUID)
+	yes, err := lockerRunningCached(one, fixtureUID, "")
 	if err != nil || !yes {
 		t.Fatalf("operation one = (%v, %v), want (true, nil)", yes, err)
 	}
-	yes, err = lockerRunningCached(two, otherUID)
+	yes, err = lockerRunningCached(two, otherUID, "")
 	if err != nil {
 		t.Fatalf("operation two: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestACallerOutsideAnOperationIsNotServedFromTheCache(t *testing.T) {
 
 	// An operation records a YES.
 	op := withLockerCache(context.Background())
-	if yes, err := lockerRunningCached(op, fixtureUID); err != nil || !yes {
+	if yes, err := lockerRunningCached(op, fixtureUID, ""); err != nil || !yes {
 		t.Fatalf("setup read = (%v, %v), want (true, nil)", yes, err)
 	}
 
@@ -182,12 +182,40 @@ func TestACallerOutsideAnOperationIsNotServedFromTheCache(t *testing.T) {
 	}
 
 	// A reader with no operation context must walk and say NO.
-	yes, err := lockerRunningCached(context.Background(), fixtureUID)
+	yes, err := lockerRunningCached(context.Background(), fixtureUID, "")
 	if err != nil {
 		t.Fatalf("uncached read: %v", err)
 	}
 	if yes {
 		t.Error("a context with no cache was answered from an earlier operation's YES")
+	}
+}
+
+// The cache key is the session, not just the uid, and this is the only world where it
+// shows: a YES recorded on a Wayland session (the kwin_wayland tree) must not vouch for
+// the same uid read on an X11 one, where the kwin tree is not the shape the rule
+// accepts. A cache that forgot the session type would answer YES from the wrong rule --
+// corroborating an X11-shaped read on the strength of a Wayland-shaped tree.
+func TestACacheKeyIsTheSessionTypeToo(t *testing.T) {
+	f := newProcFixture(t)
+	f.add(1418, 1, fixtureUID, measuredKwinWayland)
+	f.add(2407, 1418, fixtureUID, measuredLocker)
+	f.use()
+
+	ctx := withLockerCache(context.Background())
+	yes, err := lockerRunningCached(ctx, fixtureUID, sessionTypeWayland)
+	if err != nil || !yes {
+		t.Fatalf("wayland read = (%v, %v), want (true, nil)", yes, err)
+	}
+
+	// Same uid, same tree, X11 rule: the kwin tree is not what that rule accepts, so
+	// this read has to walk and answer NO. The cached YES belongs to a different rule.
+	yes, err = lockerRunningCached(ctx, fixtureUID, "")
+	if err != nil {
+		t.Fatalf("x11 read: %v", err)
+	}
+	if yes {
+		t.Error("a YES recorded under the Wayland rule vouched for an X11 read: the cache key forgot the session type")
 	}
 }
 
@@ -235,7 +263,7 @@ type countingConfirmer struct {
 
 func (c *countingConfirmer) LockConfirmed(ctx context.Context, s Session) (bool, error) {
 	c.reads++
-	running, err := lockerRunningCached(ctx, c.uid)
+	running, err := lockerRunningCached(ctx, c.uid, "")
 	if err != nil {
 		return false, err
 	}

@@ -209,6 +209,41 @@ func TestDesktopConfirmationNeedsTheLockerOnKdeAndNotOnGnome(t *testing.T) {
 	})
 }
 
+// The wayland half of #530, through the registered backend rather than the locker walk
+// alone: a Wayland session whose locker is parented to the compositor -- the shape
+// measured on 2026-12-02 -- must confirm, and the session's own type has to reach the
+// walk. A backend that passed a fixed session type instead of the session's would fail
+// here: the kwin tree is only accepted under the wayland rule.
+func TestAWaylandSessionConfirmsThroughTheRegisteredKdeBackend(t *testing.T) {
+	hintYes := &fakeRunner{respond: func(argv []string) ([]byte, error) {
+		if argv[0] == "loginctl" {
+			return []byte("LockedHint=yes\n"), nil
+		}
+		return []byte("()"), nil
+	}}
+	newProcFixture(t).
+		add(1418, 1, desktopUID, measuredKwinWayland).
+		add(2407, 1418, desktopUID, measuredLocker, "--graceTime", "5000").use()
+	b, err := newRegistered(t, "kde", hintYes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes, err := b.(Confirmer).LockConfirmed(context.Background(), waylandSession("3"))
+	if err != nil || !yes {
+		t.Fatalf("LockConfirmed = %v, %v; want the measured Wayland tree to confirm through the session's own type", yes, err)
+	}
+
+	// And the converse: the same tree on an X11 session does not confirm, so the test
+	// above is about the session type reaching the walk and not about the tree alone.
+	yes, err = b.(Confirmer).LockConfirmed(context.Background(), desktopSession("3"))
+	if err != nil {
+		t.Fatalf("LockConfirmed on x11: %v", err)
+	}
+	if yes {
+		t.Error("the kwin tree confirmed on an X11 session: the session type is not reaching the locker walk")
+	}
+}
+
 // The re-assert tick on a machine that really is locked, through the backend the
 // shipped config builds rather than a fake that claims to be one.
 //

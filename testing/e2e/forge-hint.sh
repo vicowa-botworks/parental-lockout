@@ -149,12 +149,16 @@ trap 'restore_hint; exit 130' INT TERM
 if [ "$(id -u)" != 0 ]; then
 	sess=$(session_of)
 	[ -n "$sess" ] || die "no desktop session for uid $(id -u); this has to run from the graphical login"
+	# The seat's Type says which parent the greeter is expected to have; the parent
+	# rule is session-type aware (#530). Empty when it cannot be read, and locker_pid
+	# then takes the ksmserver-only rule.
+	sess_type=$(session_type "$sess")
 	path=$(object_path "$sess")
 	[ -n "$path" ] || die "logind would not give an object path for session $sess"
 
 	before=$(hint_of "$sess")
 	say "session $sess ($path), uid $(id -u) ($(id -un)), hint starts at '$before'"
-	if [ "$before" = "yes" ] && [ -z "$(locker_pid "$(id -u)")" ]; then
+	if [ "$before" = "yes" ] && [ -z "$(locker_pid "$(id -u)" "$sess_type")" ]; then
 		# Worth saying out loud: this is the state the script goes on to manufacture on purpose,
 		# and it is already true here. Restoring what was found is still the right contract -- the
 		# operator may have a reason -- but a stale 'yes' is worth clearing deliberately.
@@ -198,7 +202,7 @@ if [ "$(id -u)" != 0 ]; then
 
 	if [ -n "$forge" ]; then
 		say "FORGED: the hint now reads '$mid' and nothing but a D-Bus call by uid $(id -u) did that."
-		locker=$(locker_pid "$(id -u)")
+		locker=$(locker_pid "$(id -u)" "$sess_type")
 		if [ "$want" = true ] && [ -z "$locker" ]; then
 			say "and no locker is running (pid list empty) while the hint says 'locked'."
 			say "  -> a check that trusts LockedHint alone would report a lock on a screen that is"
@@ -227,6 +231,10 @@ TARGET=${1:-}
 id -u "$TARGET" >/dev/null 2>&1 || die "no such user: $TARGET"
 sess=$(session_of "$TARGET")
 [ -n "$sess" ] || die "$TARGET has no desktop session to test"
+# The seat's Type says which parent the greeter is expected to have; the parent
+# rule is session-type aware (#530). Empty when it cannot be read, and locker_pid
+# then takes the ksmserver-only rule.
+sess_type=$(session_type "$sess")
 path=$(object_path "$sess")
 [ -n "$path" ] || die "logind would not give an object path for session $sess"
 [ -r "$AUDIT" ] || die "cannot read $AUDIT -- is the daemon running, and did testing/e2e/e2e.sh configure it?"
@@ -236,7 +244,7 @@ plock_pid=$(daemon_pid)
 
 say "target $TARGET (uid $(id -u "$TARGET")) session $sess, daemon pid $plock_pid"
 before=$(asserted "$TARGET") || die "counting $AUDIT failed"
-locker=$(locker_pid "$(id -u "$TARGET")")
+locker=$(locker_pid "$(id -u "$TARGET")" "$sess_type")
 say "lock.asserted for $TARGET so far: ${before:-0}; locker running: ${locker:-no}"
 
 before_hint=$(hint_of "$sess")
@@ -259,7 +267,7 @@ during=$(hint_of "$sess")
 say "watching for $WAIT s while the hint claims the session is already locked..."
 sleep "$WAIT"
 after=$(asserted "$TARGET")
-locker=$(locker_pid "$(id -u "$TARGET")")
+locker=$(locker_pid "$(id -u "$TARGET")" "$sess_type")
 say "lock.asserted now: ${after:-?} (was ${before:-0}); locker running: ${locker:-no}"
 
 restore_hint

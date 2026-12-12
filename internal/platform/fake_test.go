@@ -124,6 +124,15 @@ func desktopSession(id string) Session {
 	}
 }
 
+// waylandSession is desktopSession with logind's Type switched to wayland: the session
+// type the locker's parent rule is keyed on (#530). Same shape, one field changed, so
+// a test that needs the other type does not have to spell the session out.
+func waylandSession(id string) Session {
+	s := desktopSession(id)
+	s.Type = "wayland"
+	return s
+}
+
 // confirming makes a Mock also satisfy Confirmer.
 //
 // Mock itself deliberately does NOT implement Confirmer. That is not an oversight: the

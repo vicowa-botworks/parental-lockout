@@ -57,7 +57,8 @@ trusted_exe() {
 	not_writable_by "$dir" "$uid"
 }
 
-# locker_pid <uid> -- the pid of a locker running as <uid>, and nothing if there is none.
+# locker_pid <uid> [session-type] -- the pid of a locker running as <uid>, and nothing if
+# there is none.
 #
 # Why not pgrep: `pgrep -f 'kscreenlocker_greet|gsd-screensaver'` matches command LINES, so
 # any shell whose argv merely contains that pattern -- a wrapper, a `bash -c`, an editor with
@@ -75,16 +76,24 @@ trusted_exe() {
 #      another.
 #   2. the executable the kernel started is the expected program, from a file and directory the
 #      uid cannot write.
-#   3. for the KDE locker, its parent is ksmserver, passing requirement 2 as well. The locker
-#      is a child of the process that owns org.freedesktop.ScreenSaver and answers the Lock
-#      call, so requiring both halves makes the check about a process tree rather than one
-#      name -- two execve calls as the session user produce a tree whose names are both lies.
+#   3. for the KDE locker, its parent is the one this session type's rule accepts, passing
+#      requirement 2 as well: ksmserver on an X11 session, kwin_wayland on a Wayland one. The
+#      session manager spawns the locker on X11; on Wayland the compositor does (#530,
+#      measured 2026-12-02). Requiring both halves makes the check about a process tree rather
+#      than one name -- two execve calls as the session user produce a tree whose names are
+#      both lies.
+#
+# The session type is the optional second argument, and only the Wayland rule keys on it:
+# ksmserver is the measured parent on every session type, kwin_wayland was measured on a
+# Wayland seat and nowhere else, so an empty type -- a session whose type could not be read --
+# takes the ksmserver-only rule and fails closed on the unmeasured shape. This mirrors
+# locker.go's parentNameIsAccepted; if the two ever disagree, the Go file is the source.
 #
 # The GNOME locker has no measured parent, so requirement 3 is not applied to it and the
 # answer says so rather than implying the same strength. That asymmetry is a fact about what
 # has been observed on hardware, not a shortcut.
 locker_pid() {
-	local want_uid=${1:-} p uid exe name ppid
+	local want_uid=${1:-} want_type=${2:-} p uid exe name ppid pexe ppidname
 	[ -n "$want_uid" ] || {
 		echo "locker_pid needs the uid whose locker to look for" >&2
 		return 2
@@ -99,7 +108,19 @@ locker_pid() {
 		kscreenlocker_greet)
 			trusted_exe "${p##*/}" kscreenlocker_greet "$want_uid" || continue
 			ppid=$(awk '/^PPid:/{print $2; exit}' "$p/status" 2>/dev/null) || continue
-			trusted_exe "$ppid" ksmserver "$want_uid" || continue
+			# The parent's name is read from its resolved binary, not taken on
+			# trust, and then the session-type rule is applied: ksmserver on every
+			# type, kwin_wayland only on a Wayland one (#530). trusted_exe then
+			# checks the same binary for the writability requirement 2 exists for.
+			pexe=$(readlink -- "/proc/$ppid/exe" 2>/dev/null) || continue
+			case $pexe in *" (deleted)") continue ;; esac
+			ppidname=${pexe##*/}
+			case $ppidname in
+			ksmserver) ;;
+			kwin_wayland) [ "$want_type" = wayland ] || continue ;;
+			*) continue ;;
+			esac
+			trusted_exe "$ppid" "$ppidname" "$want_uid" || continue
 			basename -- "$p"
 			return 0
 			;;
@@ -121,7 +142,7 @@ locker_pid() {
 locker_rule() {
 	case ${1:-} in
 	kscreenlocker_greet)
-		printf 'uid, /proc/exe plus file and directory writability, and a ksmserver parent passing both\n'
+		printf 'uid, /proc/exe plus file and directory writability, and a parent passing both: ksmserver (the X11 shape), or kwin_wayland on a Wayland session -- measured 2026-12-02, Plasma 6.6.7, Ubuntu 26.04.1 (#530); every other session type takes the ksmserver-only rule and fails closed\n'
 		;;
 	gsd-screensaver)
 		printf 'uid and /proc/exe plus writability; no parent rule, because no GNOME parent has been measured\n'
@@ -171,6 +192,24 @@ session_of() {
 	fi
 	loginctl list-sessions --no-legend 2>/dev/null |
 		awk -v u="$u" '$2==u && $6=="user" && $7!="" && $7!="-" {print $1; exit}'
+}
+
+# session_type <session-id> -- the logind Type of this session (x11, wayland, tty, ...),
+# or nothing if it cannot be read.
+#
+# The locker's parent rule is session-type aware (#530): kwin_wayland parents the greeter
+# on a Wayland seat and ksmserver parents it on X11, so only the session's own Type can
+# say which half of the rule applies. Callers pass the same session id the rest of the
+# run judges, so the type cannot drift from the session it describes. An unreadable type
+# stays empty, and locker_pid's empty-type branch takes the ksmserver-only rule -- the
+# same failure direction the Go side takes.
+session_type() {
+	local sid=${1:-}
+	[ -n "$sid" ] || {
+		echo "session_type needs a session id" >&2
+		return 2
+	}
+	loginctl show-session "$sid" -p Type --value 2>/dev/null
 }
 
 # daemon_pid -- the pid of a running `plock serve`, found by the executable the kernel

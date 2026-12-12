@@ -30,18 +30,37 @@ import (
 //	$ ps -o args= -p 7619
 //	/usr/bin/ksmserver
 //
-// so the locker is a child of ksmserver — the process that owns
-// org.freedesktop.ScreenSaver and answers the Lock call this backend sends. Requiring
-// both halves, the locker and that specific parent, is what makes the check about a
-// process tree rather than one property. Neither half is decided by a name: argv[0] is
-// whatever the caller passed to execve, and the reviewer showed that two execve calls as
-// the session user produce a tree whose names are both lies. Identity comes from
-// /proc/<pid>/exe, and the resolved binary must be one the session user could not have
-// written. The locker runs as uid 1000, the same uid as the child, so that is a bar raised
-// and not a wall; docs/platforms.md's threat model says so rather than implying otherwise.
+// so on an X11 session the locker is a child of ksmserver — the process that owns
+// org.freedesktop.ScreenSaver and answers the Lock call this backend sends. On a
+// Wayland session the compositor spawns it instead, measured 2026-12-02 (issue #530:
+// same VM, same build, one variable -- the session type): the greeter's parent is
+// kwin_wayland, and ksmserver is running in the same session without being in the
+// greeter's ancestry. The parent rule is keyed on that measurement and on nothing
+// else: ksmserver on X11, kwin_wayland on Wayland, and every other session type --
+// including one that could not be read -- takes the ksmserver-only rule, so an
+// unmeasured seat fails closed rather than widening the rule on a guess.
+// Requiring both halves, the locker and its session type's parent, is what makes the
+// check about a process tree rather than one property. Neither half is decided by a
+// name: argv[0] is whatever the caller passed to execve, and the reviewer showed that
+// two execve calls as the session user produce a tree whose names are both lies.
+// Identity comes from /proc/<pid>/exe, and the resolved binary must be one the session
+// user could not have written. The locker runs as uid 1000, the same uid as the child,
+// so that is a bar raised and not a wall; docs/platforms.md's threat model says so
+// rather than implying otherwise.
 const (
 	kdeLockerProgram = "kscreenlocker_greet"
 	ksmserverProgram = "ksmserver"
+	// kwinWaylandProgram is the locker's parent on a Wayland session: the compositor
+	// spawns the locker there, where ksmserver -- the session manager -- spawns it on
+	// X11. Measured 2026-12-02, issue #530's table (Plasma 6.6.7, Ubuntu 26.04.1:
+	// greeter pid 2407, parent 1418 kwin_wayland; the same VM's X11 seat answering
+	// parent ksmserver).
+	kwinWaylandProgram = "kwin_wayland"
+	// sessionTypeWayland is the logind session Type the Wayland half of the parent
+	// rule is keyed on. Any other value -- including the empty string a session type
+	// that could not be read arrives as -- takes the ksmserver-only rule, so an
+	// unmeasured seat fails closed instead of widening the rule on a guess (#530).
+	sessionTypeWayland = "wayland"
 )
 
 // procRoot is /proc behind a variable so the walk can be tested against a fixture — the
@@ -54,7 +73,11 @@ const (
 var procRoot = "/proc"
 
 // lockerRunning reports whether a KDE locker owned by uid is alive as a child of the
-// session's compositor.
+// parent its session type's rule accepts: ksmserver on an X11 session, kwin_wayland on
+// a Wayland one (#530). sessionType is the session's logind Type -- x11, wayland, tty,
+// or "" when it could not be read -- and only the wayland type has a measured parent of
+// its own, so every other type, an unreadable one included, takes the ksmserver-only
+// rule and fails closed.
 //
 // A process that vanishes mid-walk is skipped rather than reported: it was not the
 // locker, and a machine under load loses short-lived processes constantly. A procRoot
@@ -69,6 +92,12 @@ var procRoot = "/proc"
 // operation can walk the process table eleven times to reach the same answer eleven times.
 //
 // Only a YES is remembered, and that restriction is the whole design.
+//
+// The key is the session, not just the uid: a YES recorded on a Wayland session must
+// not vouch for the same uid read on an X11 one, because the two session types have
+// different parent rules (#530). Within one operation the session type is fixed --
+// Chain.Lock corroborates one session -- so the extra field costs nothing and closes
+// the cross-rule leak.
 //
 // The settle window exists because the desktop raises LockedHint asynchronously, a moment
 // after the lock request returns -- and the locker process appears in the same moment. A
@@ -85,7 +114,16 @@ var procRoot = "/proc"
 // operation -- with a fresh cache -- each time.
 type lockerCache struct {
 	mu  sync.Mutex
-	yes map[uint32]bool
+	yes map[lockerKey]bool
+}
+
+// lockerKey is what a cached YES is remembered against: the session's uid and the
+// session type the answer was reached under (#530). Two reads of one uid under
+// different session types have different parent rules, so one cannot vouch for the
+// other.
+type lockerKey struct {
+	uid         uint32
+	sessionType string
 }
 
 type cacheKey struct{}
@@ -94,40 +132,40 @@ type cacheKey struct{}
 // which is what makes the cache per-operation without any shared mutable state on the
 // backend -- two concurrent locks for different sessions cannot see each other's answer.
 func withLockerCache(ctx context.Context) context.Context {
-	return context.WithValue(ctx, cacheKey{}, &lockerCache{yes: map[uint32]bool{}})
+	return context.WithValue(ctx, cacheKey{}, &lockerCache{yes: map[lockerKey]bool{}})
 }
 
 // lockerRunningCached is lockerRunning with the memo applied. It is the entry point every
 // caller inside a lock operation uses; lockerRunning itself stays uncached and honest so a
 // caller outside an operation -- a test, or a future diagnostic -- cannot accidentally
 // inherit an answer from a previous one.
-func lockerRunningCached(ctx context.Context, uid uint32) (bool, error) {
+func lockerRunningCached(ctx context.Context, uid uint32, sessionType string) (bool, error) {
 	c, _ := ctx.Value(cacheKey{}).(*lockerCache)
 	if c != nil {
 		c.mu.Lock()
-		found := c.yes[uid]
+		found := c.yes[lockerKey{uid, sessionType}]
 		c.mu.Unlock()
 		if found {
 			return true, nil
 		}
 	}
 
-	yes, err := lockerRunning(ctx, uid)
+	yes, err := lockerRunning(ctx, uid, sessionType)
 	// A fault is not a NO and must not be remembered as one: "cannot look" and "looked
 	// and found nothing" are different sentences to the caller, and caching the first as
 	// the second would turn a transient /proc problem into a permanent unconfirmed.
 	if yes && err == nil && c != nil {
 		c.mu.Lock()
 		if c.yes == nil {
-			c.yes = map[uint32]bool{}
+			c.yes = map[lockerKey]bool{}
 		}
-		c.yes[uid] = true
+		c.yes[lockerKey{uid, sessionType}] = true
 		c.mu.Unlock()
 	}
 	return yes, err
 }
 
-func lockerRunning(ctx context.Context, uid uint32) (bool, error) {
+func lockerRunning(ctx context.Context, uid uint32, sessionType string) (bool, error) {
 	dir, err := os.Open(procRoot)
 	if err != nil {
 		return false, fmt.Errorf("cannot open %s to look for the locker: %w", procRoot, err)
@@ -175,10 +213,11 @@ func lockerRunning(ctx context.Context, uid uint32) (bool, error) {
 		if err != nil || len(parentArgv) == 0 {
 			continue
 		}
-		if filepath.Base(parentArgv[0]) != ksmserverProgram {
+		parentName := filepath.Base(parentArgv[0])
+		if !parentNameIsAccepted(parentName, sessionType) {
 			continue
 		}
-		if !isCompositorBinary(strconv.Itoa(ppid), uid) {
+		if !isCompositorBinary(strconv.Itoa(ppid), uid, parentName) {
 			continue
 		}
 		return true, nil
@@ -213,14 +252,34 @@ func lockerRunning(ctx context.Context, uid uint32) (bool, error) {
 // cannot write to the directory the real locker lives in, while they can put a binary
 // anywhere they do own. So the impostor now needs a binary named
 // kscreenlocker_greet that the session user cannot modify, parented by one named
-// ksmserver that the session user cannot modify — which means either the real pair, or
-// a write that needs root.
+// ksmserver -- or kwin_wayland on a Wayland session -- that the session user cannot
+// modify, which means either the real pair, or a write that needs root.
 func isLockerBinary(pid string, uid uint32) bool {
 	return resolvedBinaryIsTrusted(pid, kdeLockerProgram, procRoot, uid)
 }
 
-func isCompositorBinary(pid string, uid uint32) bool {
-	return resolvedBinaryIsTrusted(pid, ksmserverProgram, procRoot, uid)
+// parentNameIsAccepted is the argv[0] half of the parent rule, and it is session-type
+// aware (#530): ksmserver parents the locker on an X11 session, and on a Wayland
+// session the compositor spawns it, so kwin_wayland parents it there. Nothing has been
+// measured about which process parents the locker on any other session type, so the
+// rule accepts nothing else -- an unmeasured seat fails closed rather than widening on
+// a guess. The name is only a pre-filter: the resolved binary behind it is checked by
+// isCompositorBinary, which is the half a forged argv[0] cannot pass.
+func parentNameIsAccepted(name, sessionType string) bool {
+	if name == ksmserverProgram {
+		return true
+	}
+	return sessionType == sessionTypeWayland && name == kwinWaylandProgram
+}
+
+// isCompositorBinary checks the parent process's resolved binary the same way the
+// locker itself is checked. It is called with the program name the session-type rule
+// already accepted (#530) -- ksmserver on X11, kwin_wayland on Wayland -- and refuses
+// a parent whose exe resolves to anything else. ksmserver is the process that owns
+// org.freedesktop.ScreenSaver on an X11 session and answers the Lock call, so it is
+// exactly the process a forged locker would need to be a child of.
+func isCompositorBinary(pid string, uid uint32, program string) bool {
+	return resolvedBinaryIsTrusted(pid, program, procRoot, uid)
 }
 
 func resolvedBinaryIsTrusted(pid, wantProgram, root string, uid uint32) bool {
