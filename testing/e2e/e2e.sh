@@ -21,6 +21,11 @@
 #
 # Output: testing/e2e/runs/<timestamp>/transcript.txt -- that file is the deliverable, and it is
 # what issue #13's first acceptance criterion asks to be pasted into the PR.
+#
+# The verdict line is not self-attesting. It is one line of the transcript, and the transcript
+# is the finding: paste the verdict with the transcript body, never alone. Issue #529 is the run
+# that makes the distinction concrete -- a headless run whose own page said NOT CONFIRMED three
+# times and whose verdict line claimed a confirmation those measurements refuted.
 
 set -uo pipefail
 
@@ -219,6 +224,11 @@ say
 say "=== 3. starting the daemon. YOUR SCREEN WILL LOCK. Have your password ready."
 say "    (the poll is 5s in this config, so the lock is re-asserted about every 5s until you"
 say "     unlock -- that re-assertion is the thing being tested)"
+# The attribution window: the audit file is shared across runs on the box, and a counter
+# read without a window sums every run's events as this one's (#529 measured three runs'
+# worth read as one). Timestamps are what attribute an event, so the window opens here.
+RUN_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+say "run starts at $RUN_START -- step 6 attributes the audit events to this run by timestamp"
 "$PLOCK" serve --config "$CONFDIR/config.json" --state-dir "$STATEDIR" >"$DAEMONLOG" 2>&1 &
 DAEMON_PID=$!
 say "daemon pid $DAEMON_PID"
@@ -230,7 +240,7 @@ for i in $(seq 1 24); do
 	sleep 2
 	hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
 	locker=$(locker_pid "$TARGET_UID" "$SESS_TYPE")
-	if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
+	if lock_confirmed "$hint" "$locker"; then
 		locked=yes
 		say "CONFIRMED at $((i * 2))s: LockedHint=yes and the locker is running (pid $locker)"
 		say "  accepted by: $(locker_rule "$(exe_name "$locker")")"
@@ -271,7 +281,7 @@ if has_tty; then
 		sleep 2
 		hint=$(loginctl show-session "$SESS" -p LockedHint --value 2>/dev/null)
 		locker=$(locker_pid "$TARGET_UID" "$SESS_TYPE")
-		if [ "$hint" = "yes" ] && [ -n "$locker" ]; then
+		if lock_confirmed "$hint" "$locker"; then
 			relocked=yes
 			say "RE-LOCKED at $((i * 2))s after the unlock: hint=yes and the locker is running (pid $locker)"
 			say "  accepted by: $(locker_rule "$(exe_name "$locker")")"
@@ -294,12 +304,64 @@ fi
 # ---------------------------------------------------------------- the trail
 say
 say "=== 6. the audit trail -- the operator's only evidence"
+# Every count below is labelled with its window: the file is shared across runs on this
+# box, and #529 measured a run reading three runs' counters as its own evidence.
 run "wc -l $AUDIT 2>&1"
 run "tail -12 $AUDIT 2>&1"
+say "counters -- this run's window first, then the whole file:"
 # There is no `plock audit` command yet: #47 lands the reader as a library, and the CLI surface
 # is still open. Reading the file directly is the honest version of this step, and the gap is
 # recorded in docs/security.md's "Not defended" table.
-run "python3 -c \"import json,sys,collections; c=collections.Counter(json.loads(l)['kind'] for l in open('$AUDIT')); print(dict(c))\" 2>&1"
+# The window comparison parses both frames as instants, for the reason
+# transcript_contradiction's block in lib.sh carries in its comment: the daemon
+# stamps events in the box's local RFC3339Nano and the window opens on a Z-stamped
+# UTC instant, and a string prefix compares digits from two frames. This block
+# mirrors lib.sh's; a change here is a change there. An event whose timestamp will
+# not name an instant is counted in the whole file and in neither run's window.
+python3 - "$AUDIT" "$RUN_START" <<'PY' >>"$TRANSCRIPT" 2>&1
+import collections, json, sys
+from datetime import datetime
+
+def instant(s):
+	try:
+		dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+	except ValueError:
+		return None
+	return None if dt.tzinfo is None else dt
+
+path = sys.argv[1]
+start = instant(sys.argv[2])
+run_c, all_c, bad, unattributed = collections.Counter(), collections.Counter(), 0, 0
+try:
+	lines = open(path, encoding="utf-8").read().splitlines()
+except OSError:
+	lines = []
+	print("the audit file at %s could not be read -- nothing to attribute" % path)
+for line in lines:
+	if not line.strip():
+		continue
+	try:
+		e = json.loads(line)
+	except ValueError:
+		bad += 1
+		continue
+	kind = e.get("kind", "?")
+	all_c[kind] += 1
+	at = instant(e.get("at"))
+	if at is None:
+		unattributed += 1
+	elif start is not None and at >= start:
+		run_c[kind] += 1
+if start is None:
+	print("this run: the window start %s is not a parseable instant; no event is attributed to it" % sys.argv[2])
+else:
+	print("this run (events at or after %s): %s" % (sys.argv[2], dict(run_c)))
+print("whole file (shared across runs): %s" % dict(all_c))
+if bad:
+	print("%d line(s) are not JSON; counted in neither" % bad)
+if unattributed:
+	print("%d event(s) carry no parseable timestamp; counted in the whole file only" % unattributed)
+PY
 
 say
 say "=== 7. the daemon's own log"
@@ -309,13 +371,20 @@ tail -25 "$DAEMONLOG" | sed 's/^/    /'
 
 say
 say "=== 8. verdict"
-if [ "$relocked" = skipped ]; then
-	say "INCONCLUSIVE: it locked and confirmed, but the re-lock step was skipped for want of a terminal."
-elif [ -n "$locked" ] && [ -n "$relocked" ]; then
-	say "PASS: the screen locked, was confirmed by both signals, and re-locked after the unlock."
-elif [ -n "$locked" ]; then
-	say "PARTIAL: it locked and confirmed, but did not re-lock within 40s."
-else
-	say "FAIL: the screen never reached LockedHint=yes with the locker running."
+# The ladder lives in lib.sh as verdict_for so a test can run it without a desktop: it
+# consults the confirmation FIRST, whatever else was skipped (#529). verdict-selftest.sh
+# pins every branch, the two headless ones included.
+say "$(verdict_for "$locked" "$relocked")"
+# The transcript is the file that holds both measurements -- the verdict line just
+# printed, and the evidence the verdict was judged on -- so it carries its own check
+# (#529's scope): a verdict claiming a confirmation this page refutes exits loud instead
+# of being pasted as a finding.
+contra=$(transcript_contradiction "$locked" "$relocked" "$TRANSCRIPT" "$AUDIT" "$RUN_START")
+if [ -n "$contra" ]; then
+	say "CONTRADICTION: $contra"
+	say "This transcript disagrees with itself; the verdict line above may not be pasted as"
+	say "a finding. Report the contradiction with it, or fix the run and re-run."
+	exit 1
 fi
+say "no contradiction on the page: the verdict and the measurements above agree"
 say "The transcript is the deliverable: $TRANSCRIPT"

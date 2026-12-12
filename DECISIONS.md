@@ -5289,7 +5289,7 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   nowhere in the file, an argument that advertised a dependency it did not have. The
   guard #355 proposed — refusing fixture windows that end at `23:59` — lost to nothing:
   this same branch later wrote it (`scripts/check-fixture-window.sh`, wired into
-  `Makefile:155` "fixture window guard"), as decision H-0202, which amends this
+  `Makefile:156` "fixture window guard"), as decision H-0202, which amends this
   bullet — the pinned gap-minute cells and the shape guard now police the class together.
 - Checkpoint: ac936ae
 - Effect: the commit carrying this entry — `unenforcedCandidates` takes `now`;
@@ -5559,7 +5559,7 @@ Three consequences, all deliberate, and the third is no longer a prediction:
   branch's only delta from base is the blank separator line before its own next entry while
   trunk's is the same coordinate re-aimed two lines down, because trunk's own `verify` recipe
   gained two `check-doc-labels` steps above that one. Measured 19 Nov here, and the anchor is on
-  the same physical line as its coordinate: `Makefile:155` "fixture window guard". That seam is
+  the same physical line as its coordinate: `Makefile:156` "fixture window guard". That seam is
   adjudicated theirs, the index's stage-2 blob was rewritten so this one entry matched base's
   bytes, and the shipped tool then unioned the whole file: `UNION entries=73 ours=1 theirs=2
   drift=0 repointed=14 files=1`. `NEXT.md` was hand-stacked first and staged for that reason —
