@@ -2,7 +2,7 @@
 """Attack ``manifest.py --self-test``: make it print a green verdict with an evidence contract broken.
 
 ``manifest.py check`` is the gate that decides whether a committed screenshot is still evidence, and
-``manifest.py --self-test`` (54 rules, the number its own verdict line prints) is the only thing that
+``manifest.py --self-test`` (56 rules, the number its own verdict line prints) is the only thing that
 checks that gate. Its sibling suites proved on their own guards that the rules are the attack surface
 (#297 measured three hollowed clauses printing ``capture self-test: 76 refusal rules hold``;
 ``attack-self-test.py`` measured 42 phantom catches on ``mutate.py``), and the capture suite's
@@ -66,7 +66,7 @@ CAPTURE = op.join(ROOT, "testing", "capture")
 TEMPLATES = op.join(ROOT, "internal", "web", "templates")
 PYTHON = sys.executable or "python3"
 
-# The two sentences self_test() ends with -- `capture manifest self-test: 54 rules hold ...` on
+# The two sentences self_test() ends with -- `capture manifest self-test: 56 rules hold ...` on
 # success and `capture manifest self-test FAILED:` before its list -- both on stdout, unlike the
 # capture suite's, whose failures go to stderr. Matching the exact heads keeps "refused" and "did
 # not run" apart, which is the same distinction #302 insists on for the manifests themselves.
@@ -173,7 +173,7 @@ ROWS = [
 
     # ---- the floors, listed rather than deleted ----
     # Each of these seven patches was measured green WITH the patch live: the guard prints
-    # `54 rules hold` with the named clause hollow. The capture suite's rule helper, reach pin and
+    # `56 rules hold` with the named clause hollow. The capture suite's rule helper, reach pin and
     # verdict arm were once the same three floors; #323 turned its helper and verdict into CANARY
     # controls and moved the rows to CAUGHT. manifest.py has no canary yet, so these rows stay
     # HOLE, and each class names the shape that would close it. A floor nobody re-measures is
@@ -206,6 +206,16 @@ ROWS = [
      "        if False:\n"
      '            problems.append(f"{page}\'s manifest names {missing[0]}, which does not exist. '
      'A page "'),
+
+    # ---- #542's two switchable call sites: the sweep functions are pinned by the self-test's
+    #      own rules, but the two lines that wire them into the run are not -- a row that switches
+    #      either off measures that honestly instead of pretending the rules see it.
+    (HOLE, "manifest.py", "the box sweep's atexit registration is switched off",
+     "atexit.register(_sweep_boxes)",
+     "pass  # the registration is switched off"),
+    (HOLE, "manifest.py", "the stale sweep's call at suite start is switched off",
+     "    stale = _sweep_stale_boxes()",
+     "    stale = []"),
 ]
 
 # Every HOLE row must name a class; every class must be described below. A row that falls back to
@@ -227,6 +237,10 @@ HOLE_CLASS = {
         "the missing-PNG-file arm is unchecked",
     "the missing-source arm is switched off":
         "the missing-source arm is unchecked",
+    "the box sweep's atexit registration is switched off":
+        "the box sweep's registration is one switchable call",
+    "the stale sweep's call at suite start is switched off":
+        "the stale sweep's suite-start call is one switchable call",
 }
 
 DOCUMENTED_HOLES = {
@@ -255,13 +269,25 @@ DOCUMENTED_HOLES = {
     "the missing-source arm is unchecked":
         "closes with a rule that drives a manifest entry naming a deleted source and seeks "
         "'which does not exist' -- the arm exists in check() and no rule reaches it.",
+    "the box sweep's registration is one switchable call":
+        "does not close with a count: a run that reaches the last rule is swept by that rule "
+        "itself, registration present or not, so a switched-off registration only shows on a run "
+        "that ends partway -- a rule that raises before the last one -- and no green-run probe "
+        "witnesses that. atexit exposes no public read of its handlers; the close is a named "
+        "seam the rules can call through to check the registration, the shape pages.py's canary "
+        "pair gave its helper.",
+    "the stale sweep's suite-start call is one switchable call":
+        "closes with a probe this suite can host: plant an old-mtime own-prefix box in the temp "
+        "dir, run the suite as a child process, and assert the child reclaims it -- a switched-off "
+        "call leaves the box standing, so the probe turns the row to CAUGHT the day it lands.",
 }
 
 # The suite's own count pin, on the pattern of the two siblings: a row deleted from ROWS makes the
 # tally smaller while every remaining row still reports its expected verdict, so the run would print
-# a confident verdict over a guard that lost a test. 31 at first run, every expectation measured
-# against this head (20 caught, 4 honest edits green, 7 holes).
-EXPECTED_ROWS = 31
+# a confident verdict over a guard that lost a test. 31 at first run, 33 since #542 added its two
+# switchable call sites; every expectation measured against this head (20 caught, 4 honest edits
+# green, 9 holes).
+EXPECTED_ROWS = 33
 
 
 def shape_problems():
