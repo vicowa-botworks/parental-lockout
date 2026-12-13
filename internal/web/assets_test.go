@@ -16,7 +16,7 @@ import (
 // value depends on being trusted.
 func TestTheAssetsAreEmbedded(t *testing.T) {
 	a := Assets()
-	for _, name := range []string{"app.css", "app.js"} {
+	for _, name := range []string{"app.css", "app.js", "login.css"} {
 		b, err := fs.ReadFile(a, name)
 		if err != nil {
 			t.Errorf("%s is not in the binary: %v", name, err)

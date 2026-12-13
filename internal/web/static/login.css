@@ -1,0 +1,70 @@
+/* The login page's own look (#559).
+
+   The login document is the one page that is not the shell: it renders no
+   navigation and no session, and it has always kept its styling out of
+   app.css -- the shell's stylesheet carries the shell's layout and its
+   dark-mode variables, neither of which the pre-auth page asks for. So its
+   styling lives here, embedded beside app.css and linked by its content
+   hash the way the shell links app.css.
+
+   Why it cannot be inline: the site CSP is `default-src 'self'` with no
+   style-src, which the browser reads as blocking inline <style> blocks and
+   every style="" attribute. An external stylesheet served from 'self' is
+   the only shape the CSP leaves, and the guard in pages_test.go exists to
+   keep the markup on that side of the line. */
+
+/* The page exists to centre the one box it holds. `margin: auto` on the card
+   centres it on both axes where there is room and collapses to the top where
+   there is not, so a short viewport scrolls instead of clipping the top of
+   the form -- the failure `align-items: center` alone would cause. */
+body {
+	margin: 0;
+	min-height: 100vh;
+	display: flex;
+}
+
+/* The box: a white surface with the slight drop shadow the ticket names. The
+   width is the card's own and yields to the viewport on a narrow screen, so
+   the inputs never overflow it. */
+.login-card {
+	margin: auto;
+	box-sizing: border-box;
+	width: 22em;
+	max-width: calc(100% - 2em);
+	padding: 1em;
+	background: #ffffff;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+	text-align: center;
+}
+
+/* The brand line above the page's own heading. The shell's demotion (#219)
+   reads the same here: the loudest words on the page stay the ones that say
+   which page this is, and the product's name stays the quieter line above. */
+.login-card .masthead__name {
+	margin: 0 0 .25em;
+	color: #5b6270;
+	font-size: .85rem;
+}
+
+/* Each input line fits the box with a 1em margin all around (#559), and the
+   input inside the line fills it -- a block-level input at the line's full
+   content width, so the label sits above the field and neither overflows the
+   box. */
+.login-card form p {
+	margin: 1em;
+}
+
+.login-card input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+}
+
+/* The submit button: the pastel blue background and the white text the
+   ticket names, with no border so the colour reads as one surface. */
+.login-card button {
+	background: #a7c7e7;
+	color: #ffffff;
+	border: 0;
+	padding: .5em 1.5em;
+}
