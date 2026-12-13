@@ -81,18 +81,21 @@ pull request" item is spent, #534 having merged at 361ed241:
    create → status → console → destroy cycles ran inside this unit; the
    second passed end-to-end (all legs rc=0, residue CLEAN in ~5 s); their
    transcripts are in the gitignored run directories.
-3. The guest SOFTWARE-delivery path, owed on #554: the network half is no
-   longer owed — D-0117's `deliver` subcommand sets a clone's
-   `ipconfig0`/`nameserver`/`searchdomain` inline and reboots a running guest
-   to apply it (measured 2026-12-13) — and neither is the standard user half
-   since D-0118: `deliver --ciuser NAME --sshkey "TYPE BLOB" [--cipassword]
-   --replace-user-data` clears the template's `cicustom` override and the
-   inline user options apply (measured 2026-12-13: user created, key decoded
-   into authorized_keys, password hashed into shadow; all verified through
-   the agent). What remains owed is arbitrary user-data — installing software
-   or customizing first boot beyond the standard options — and that needs a
-   farm-side answer: a snippet-write path, or an operator with node access.
-   Snippet upload is not offered over the PVE API at any privilege.
+3. The guest delivery path — resolved 2026-12-13, nothing owed. #554 was
+   closed as not planned by the operator: what shipped is sufficient.
+   D-0117's `deliver` sets a clone's network config inline
+   (`ipconfig0`/`nameserver`/`searchdomain`, reboot-applied,
+   agent-verified), and D-0118 added the cloud-init user half
+   (`--ciuser`/`--sshkey`/`--cipassword` behind an explicit
+   `--replace-user-data`; user, key and password hash all verified through
+   the agent). The rationale on the record: to create a testing
+   environment it is enough to create a user with a password and an ssh
+   key — from there everything else is done over ssh. Arbitrary user-data
+   documents (software installation, custom first boot beyond the standard
+   options) are deliberately dropped, not pending: the PVE API offers no
+   snippet upload at any privilege (Bugzilla #2208) and the node-access
+   fallback is no longer owed. Reopen #554 only if a farm-side need
+   re-emerges.
 4. Whether a clone self-configures at first boot from the template's
    bootstrap snippet — ANSWERED 2026-12-13: read through the guest agent's
    file-read on a healthy clone; its whole content is `package_update: true`

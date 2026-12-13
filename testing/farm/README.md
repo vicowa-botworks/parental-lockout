@@ -139,15 +139,16 @@ generate. The password never rides argv or the transcript: it reaches curl
 from a mode-600 file in the run directory and dies with the trap; the guest
 gets its hashed form.
 
-What `deliver` does NOT do is hand a clone an arbitrary user-data document.
-Both candidate paths are measured out:
-
-* SSH/file push is unreachable (isolated bridge), so nothing can be pushed in.
-* Snippet upload is not available over the PVE API at any privilege (six
-  shapes measured refused), so a new user-data snippet -- software
-  installation or first-boot customization beyond the standard options --
-  needs an operator with node access. That stays owed on #554, and the
-  harness says so instead of pretending a delivery happened.
+What `deliver` does NOT do is hand a clone an arbitrary user-data document
+-- and by decision (2026-12-13, #554 closed as not planned) it does not need
+to. The delivery model on the record: `deliver` creates the testing-
+environment user with a password and an ssh key (above), and from there
+everything else is done over ssh. The measured facts behind the drop stand:
+this host cannot reach the guest network (isolated bridge -- the PVE API is
+the only channel from here), and snippet upload is not offered over the PVE
+API at any privilege (six shapes measured refused; Bugzilla #2208 open since
+2019). Arbitrary user-data documents are deliberately dropped, not pending;
+reopen #554 only if a farm-side need re-emerges.
 
 Also not wired: `make verify` and CI. The scripts are still linted
 (`scripts/check-shell.sh` derives its list from `git ls-files`) and shape-
@@ -184,13 +185,15 @@ What is owed after them, in order:
    clones hung -- running, guest cpu 0, no agent, ACPI ignored; 2 verified in
    13 s). Until that is answered, whether `create` verifies on a given clone
    is luck, and the harness can only tell you which.
-2. The farm-side SOFTWARE delivery answer for arbitrary user-data: a
-   snippet-write path, or an operator with node access. The standard user
-   options no longer need one -- `deliver` sets them inline behind
-   `--replace-user-data` (measured above) -- but installing software or
-   customizing first boot beyond the standard options needs a user-data
-   document, and snippet upload is not offered at any privilege (measured
-   above).
+2. The farm-side SOFTWARE delivery answer for arbitrary user-data —
+   resolved 2026-12-13, nothing owed: #554 was closed as not planned. The
+   standard user options no longer need a farm-side answer (`deliver` sets
+   them inline behind `--replace-user-data`, measured above), and arbitrary
+   user-data documents are deliberately dropped, not pending -- the delivery
+   model on the record is to create the testing-environment user with a
+   password and an ssh key, then do everything else over ssh. Snippet upload
+   is not offered at any privilege (measured above), and the node-access
+   fallback is no longer owed.
 3. Whether a clone's bootstrap snippet self-configures beyond the guest
    agent -- ANSWERED 2026-12-13: the snippet was read through the guest
    agent's file-read on a healthy clone; its whole content is
