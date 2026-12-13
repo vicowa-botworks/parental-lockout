@@ -86,12 +86,12 @@
 #     reaches a URL here.
 #
 # What deliver does NOT do: it does not hand a clone an arbitrary user-data
-# document. Software delivery that way stays owed on #554 -- the PVE API has no
-# snippet-upload route at any privilege, so a new user-data snippet needs an
-# operator with node access. What changed (measured 2026-12-13): the STANDARD
-# user options -- ciuser, cipassword, sshkeys -- are settable inline, and with
-# --replace-user-data they apply: the template's cicustom snippet is what
-# overrode them, not a missing PVE capability. See README.
+# document -- and by decision (2026-12-13, #554 closed as not planned) it does
+# not need to. The delivery model on the record: deliver creates the
+# testing-environment user with a password and an ssh key, and from there
+# everything else is done over ssh. The measured facts behind the drop stand:
+# the PVE API has no snippet-upload route at any privilege (Bugzilla #2208),
+# and this host cannot reach the guest network (isolated bridge). See README.
 
 set -uo pipefail
 
