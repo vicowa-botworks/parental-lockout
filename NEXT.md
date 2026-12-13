@@ -81,11 +81,14 @@ pull request" item is spent, #534 having merged at 361ed241:
    create → status → console → destroy cycles ran inside this unit; the
    second passed end-to-end (all legs rc=0, residue CLEAN in ~5 s); their
    transcripts are in the gitignored run directories.
-3. The guest-delivery path, owed on #539: measured 2026-12-12, the token
-   cannot upload a cloud-init snippet (six shapes refused; the snippets store
-   is opaque in both directions). What remains is a farm-side answer — a
-   token with a snippet-write path, or an operator with node access — not the
-   measurement. The harness deliberately has no `deliver` subcommand.
+3. The guest SOFTWARE-delivery path, owed on #554: the network half is no
+   longer owed — D-0117's `deliver` subcommand sets a clone's
+   `ipconfig0`/`nameserver`/`searchdomain` inline and reboots a running guest
+   to apply it (measured 2026-12-13). The software/user-data half is: snippet
+   upload is not available over the PVE API at any privilege, and the
+   template's `cicustom` snippet overrides inline `ciuser`, so there is no API
+   route for arbitrary user-data. What remains is a farm-side answer — a
+   snippet-write path, or an operator with node access.
 4. Whether a clone self-configures at first boot from the template's
    bootstrap snippet — unobservable until item 2 is answered, because the
    guest never reaches the stage where self-configuration would show.
