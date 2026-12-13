@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # farm-provision.sh -- create, inspect, console, and destroy throwaway test
 # instances on the bottestfarm Proxmox node, over its API and nothing else.
+# deliver gives a clone its own network config: the template pins one static
+# address (10.77.0.91) that every clone would otherwise inherit and collide on.
 #
 # Why this exists (#539): the farm is provisioned for this project's e2e
 # testing -- pool `testlab`, template `plock-kde-tmpl` -- and nothing in this
@@ -27,6 +29,7 @@
 #   testing/farm/farm-provision.sh create [NAME]
 #   testing/farm/farm-provision.sh status VMID
 #   testing/farm/farm-provision.sh console VMID
+#   testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]
 #   testing/farm/farm-provision.sh destroy VMID
 #
 # Environment (all optional except the two tokens):
@@ -56,17 +59,24 @@
 #   * destroy verifies residue after purge -- config gone, vmid absent from
 #     cluster resources, no vm-<id> volumes on storage -- and exits non-zero
 #     naming what remains. A destroy that cannot verify has not succeeded.
+#   * deliver refuses a template and any VM without the `farm-harness` tag --
+#     it reconfigures only what this harness created -- and after rebooting a
+#     running guest it verifies the delivered address through the agent, or says
+#     it did not verify.
 #   * the API token reaches curl through a stdin config, so `ps` reads no token
 #     in argv, and it never reaches the transcript; the scratch files live in
 #     the run directory and die with an EXIT trap.
-#   * a VMID argument must be digits; a NAME must be letters, digits and dashes.
-#     Nothing else reaches a URL from this script.
+#   * a VMID argument must be digits; a NAME must be letters, digits and dashes;
+#     deliver's CIDR and gateway must parse as IPv4 and its search domain must
+#     be letters, digits, dots and dashes. Nothing else reaches a URL here.
 #
-# What this v1 deliberately does NOT do: deliver plock into the guest. The
-# guests are unreachable from this host (no SSH, measured), and the snippet
-# upload a delivery would ride on is measured unavailable to this token (six
-# shapes refused, 2026-12-12 -- see README). A delivery that guessed either
-# way would be the second signal agreeing with itself. See README.
+# What deliver does NOT do: deliver software or user-data into the guest. The
+# network half of cloud-init is settable inline and applies on a reboot
+# (measured 2026-12-13 on a throwaway clone), but the user-data half is not: the
+# template's cicustom snippet overrides inline ciuser (measured -- the guest
+# never creates the user), and snippet upload is unavailable to this token, so
+# no API path exists for arbitrary user-data. Software delivery stays owed on
+# #554; deliver delivers addressing only. See README.
 
 set -uo pipefail
 
@@ -114,6 +124,33 @@ require_vmid() {
 require_name() {
 	case ${1:-} in
 	'' | *[!A-Za-z0-9-]*) die "NAME must be letters, digits and dashes; got '${1:-}'" ;;
+	esac
+}
+
+# deliver's address guards. The script's other charset guards are case globs;
+# an IP address needs structure -- octets in range, a CIDR prefix -- so these
+# ask python's ipaddress, which the script already depends on for jprint. A
+# value that parses is a value that cannot break the fixed jprint expression it
+# is later interpolated into, and cannot carry a character that would change
+# what --data-urlencode encodes. The search domain keeps the case-glob shape:
+# letters, digits, dots and dashes, nothing else reaches a URL from this script.
+require_ipv4cidr() {
+	if ! python3 -c 'import ipaddress, sys; ipaddress.IPv4Network(sys.argv[1], strict=False)' \
+		"$1" 2>/dev/null; then
+		die "the address must be an IPv4 CIDR (e.g. 10.77.0.201/24); got '${1:-}'"
+	fi
+}
+
+require_ipv4() {
+	if ! python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' \
+		"$1" 2>/dev/null; then
+		die "must be an IPv4 address; got '${1:-}'"
+	fi
+}
+
+require_domain() {
+	case ${1:-} in
+	'' | *[!A-Za-z0-9.-]*) die "the search domain must be letters, digits, dots and dashes; got '${1:-}'" ;;
 	esac
 }
 
@@ -368,6 +405,110 @@ cmd_console() {
 	say "measured 2026-12-12: the ticket is granted, but a direct connect to the port was refused from the dev host and the vncproxy task logged 'connection timed out'; the node's web UI on 443 answers. Use the node's web console, or a host that can reach the VNC port. Tickets are not revocable via the API (DELETE answers 501)."
 }
 
+# cmd_deliver -- give one harness-created guest its own network identity. The
+# template pins a static ipconfig0 (10.77.0.91 on the farm node's vmbr1) and
+# every clone inherits it, so clones collide on one address. This sets a clone's
+# own ipconfig0/nameserver/searchdomain inline -- the one half of cloud-init the
+# PVE API can set without a snippet upload and the template's cicustom does not
+# override. Measured 2026-12-13 on a throwaway clone: the network half applies
+# (a config PUT plus a guest reboot moves eth0 to the delivered address), while
+# the user-data half does not -- inline ciuser is stored but the template's
+# cicustom snippet overrides it, so the guest never creates the user. Software
+# delivery therefore stays owed (#554); this delivers addressing only. A running
+# guest is rebooted to apply and the delivered address is verified through the
+# agent; a stopped guest gets the config for its next start. It never touches a
+# template or a VM this script did not tag.
+cmd_deliver() {
+	local vmid=$1 cidr=$2 gw=$3 nameserver=${4:-} searchdomain=${5:-}
+	local body st cidr_ip ipconfig0 waited=0 has matched=
+	require_auth
+	require_vmid "$vmid"
+	require_ipv4cidr "$cidr"
+	require_ipv4 "$gw"
+	[ -z "$nameserver" ] || require_ipv4 "$nameserver"
+	[ -z "$searchdomain" ] || require_domain "$searchdomain"
+
+	# Guard 1: it must exist. An absence is a refusal, not a success.
+	body=$(vm_config "$vmid") || exit 1
+	printf '%s' "$body" | jprint 'd["data"] is not None' | grep -qx True ||
+		die "VM $vmid does not exist (the config read answered data:null)"
+
+	# Guard 2: never a template. deliver reconfigures a guest, not a shared image.
+	printf '%s' "$body" | jprint 'd["data"].get("template") in (1, "1")' |
+		grep -qx True &&
+		die "VM $vmid is a template; deliver reconfigures a guest, not a shared image"
+
+	# Guard 3: it must carry this harness's tag. A VM without the tag was not
+	# created by this script, and reconfiguring it would be a guess about ownership.
+	if ! printf '%s' "$body" |
+		jprint "\"$TAG\" in (d[\"data\"].get(\"tags\") or \"\").split(\";\")" |
+		grep -qx True; then
+		die "VM $vmid does not carry the $TAG tag; deliver reconfigures only what this harness created"
+	fi
+
+	ipconfig0="ip=$cidr,gw=$gw"
+	cidr_ip=${cidr%%/*}
+
+	# Set the network config. Each value reached --data-urlencode only after the
+	# guards above limited its charset. The template's cicustom (user-data) is
+	# left untouched -- deliver changes the network half only.
+	local put_args=(--data-urlencode "ipconfig0=$ipconfig0")
+	[ -z "$nameserver" ] || put_args+=(--data-urlencode "nameserver=$nameserver")
+	[ -z "$searchdomain" ] || put_args+=(--data-urlencode "searchdomain=$searchdomain")
+	body=$(api_raw PUT "/nodes/$NODE/qemu/$vmid/config" "${put_args[@]}") ||
+		die "cannot set the network config of $vmid (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "setting the network config of $vmid"
+	say "network config set on $vmid: ipconfig0=$ipconfig0${nameserver:+ nameserver=$nameserver}${searchdomain:+ searchdomain=$searchdomain}"
+
+	# Read it back: a config write that cannot be read back has not been confirmed.
+	body=$(vm_config "$vmid") || exit 1
+	say "read-back: ipconfig0=$(printf '%s' "$body" | jprint '(d["data"].get("ipconfig0") or "")') nameserver=$(printf '%s' "$body" | jprint '(d["data"].get("nameserver") or "")') searchdomain=$(printf '%s' "$body" | jprint '(d["data"].get("searchdomain") or "")')"
+
+	st=$(vm_status "$vmid") || exit 1
+	if [ "$st" != running ]; then
+		say "VM $vmid is ${st:-unknown}; the config is set and applies when it is next started"
+		say "transcript: $TRANSCRIPT"
+		return
+	fi
+
+	# A running guest keeps its current network until it restarts. Measured
+	# 2026-12-13: a guest reboot applies the new ipconfig0 (eth0 moved to the
+	# delivered address), so reboot and verify rather than leave the config inert.
+	say "VM $vmid is running; rebooting it so cloud-init applies the new config"
+	body=$(api_raw POST "/nodes/$NODE/qemu/$vmid/status/reboot") ||
+		die "the config is set on $vmid but the reboot to apply it failed (the curl call failed; see the terminal); check with 'status $vmid'"
+	[ "$(code)" = 200 ] || refuse "rebooting $vmid to apply the network config"
+
+	# Wait for the guest to come back with the delivered address. Polling for the
+	# address, not just for the agent, rides out the reboot: an agent that answers
+	# before the restart still has the OLD address, and breaking on it would report
+	# a delivery that has not landed.
+	waited=0
+	while [ "$waited" -lt "$AGENT_WAIT" ]; do
+		body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/agent/network-get-interfaces" 2>/dev/null) || body=
+		if [ "$(code)" = 200 ] &&
+			printf '%s' "$body" | jprint 'isinstance(d["data"].get("result"), list)' 2>/dev/null |
+			grep -qx True; then
+			# cidr_ip passed require_ipv4cidr, so it is digits, dots and a slash
+			# prefix and interpolates into this fixed expression without changing it.
+			has=$(printf '%s' "$body" |
+				jprint "any(a.get('ip-address') == '$cidr_ip' for i in d['data'].get('result', []) if i.get('name') != 'lo' for a in i.get('ip-addresses', []) if a.get('ip-address-type') == 'ipv4')" 2>/dev/null) || has=
+			if [ "$has" = True ]; then
+				matched=yes
+				break
+			fi
+		fi
+		sleep "$POLL"
+		waited=$((waited + POLL))
+	done
+	if [ -z "$matched" ]; then
+		say "WARN: the guest agent did not report $cidr_ip on $vmid within $AGENT_WAIT s; the config is set and the guest was rebooted, but the delivered address is NOT verified"
+		die "deliver did not verify: $cidr_ip was not observed on $vmid within $AGENT_WAIT s -- investigate via 'status $vmid' or console, or destroy $vmid"
+	fi
+	say "VM $vmid rebooted and verified: the guest agent answers and reports $cidr_ip, the address delivered"
+	say "transcript: $TRANSCRIPT"
+}
+
 cmd_destroy() {
 	local vmid=$1 body st residue waited=0 left present cs
 	require_auth
@@ -479,6 +620,7 @@ usage() {
 		"usage: testing/farm/farm-provision.sh create [NAME]" \
 		"       testing/farm/farm-provision.sh status VMID" \
 		"       testing/farm/farm-provision.sh console VMID" \
+		"       testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]" \
 		"       testing/farm/farm-provision.sh destroy VMID" \
 		"" \
 		"Tokens: PM_API_TOKEN_ID and PM_API_TOKEN_SECRET, exported. Never stored, never printed." \
@@ -500,6 +642,15 @@ main() {
 		shift
 		require_vmid "${1:-}"
 		cmd_console "${1}"
+		;;
+	deliver)
+		shift
+		if [ "$#" -lt 3 ]; then
+			printf 'farm-provision: deliver needs VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]\n\n' >&2
+			usage >&2
+			exit 2
+		fi
+		cmd_deliver "$@"
 		;;
 	destroy)
 		shift
