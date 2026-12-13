@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # farm-provision.sh -- create, inspect, console, and destroy throwaway test
 # instances on the bottestfarm Proxmox node, over its API and nothing else.
-# deliver gives a clone its own network config: the template pins one static
-# address (10.77.0.91) that every clone would otherwise inherit and collide on.
+# deliver gives a clone its own identity -- network config, and on request the
+# cloud-init user (name, ssh key, password): the template pins one static
+# address (10.77.0.91) that every clone would otherwise inherit and collide on,
+# and its cicustom snippet replaces the generated user-data, so inline user
+# options apply only once --replace-user-data clears that override.
 #
 # Why this exists (#539): the farm is provisioned for this project's e2e
 # testing -- pool `testlab`, template `plock-kde-tmpl` -- and nothing in this
@@ -29,7 +32,7 @@
 #   testing/farm/farm-provision.sh create [NAME]
 #   testing/farm/farm-provision.sh status VMID
 #   testing/farm/farm-provision.sh console VMID
-#   testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]
+#   testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN] [--ciuser NAME] [--sshkey "TYPE BLOB"] [--cipassword] [--replace-user-data]
 #   testing/farm/farm-provision.sh destroy VMID
 #
 # Environment (all optional except the two tokens):
@@ -43,6 +46,10 @@
 #   FARM_DESTROY_WAIT   seconds to wait for a graceful shutdown before forcing (120)
 #   FARM_RESIDUE_WAIT   seconds to wait for a purge to finish verifying (90)
 #   FARM_POLL           seconds between polls (5)
+#   FARM_CIPASSWORD     the cloud-init password for deliver --cipassword; read
+#                       from the environment, never stored, never printed; the
+#                       guest gets its hashed form, and this host never sees the
+#                       value on a command line (it reaches curl from a file)
 #
 # Output: testing/farm/runs/<timestamp>-<pid>/transcript.txt, gitignored like
 # the e2e runs. The pid keeps two subcommands called in the same second from
@@ -63,20 +70,28 @@
 #     it reconfigures only what this harness created -- and after rebooting a
 #     running guest it verifies the delivered address through the agent, or says
 #     it did not verify.
+#   * deliver's user half refuses while the template's user-data snippet is set
+#     unless --replace-user-data is given: the snippet owns the guest's
+#     user-data, so inline ciuser/sshkeys/cipassword are stored but never
+#     applied while it is (measured). Replacing the snippet is the operator's
+#     call, so it takes an explicit flag -- and the flag alone is refused: it
+#     needs a user option to generate with.
 #   * the API token reaches curl through a stdin config, so `ps` reads no token
 #     in argv, and it never reaches the transcript; the scratch files live in
 #     the run directory and die with an EXIT trap.
 #   * a VMID argument must be digits; a NAME must be letters, digits and dashes;
-#     deliver's CIDR and gateway must parse as IPv4 and its search domain must
-#     be letters, digits, dots and dashes. Nothing else reaches a URL here.
+#     deliver's CIDR and gateway must parse as IPv4, its search domain must be
+#     letters, digits, dots and dashes, its --ciuser must be a lowercase
+#     username, and its --sshkey must parse as type + base64 blob. Nothing else
+#     reaches a URL here.
 #
-# What deliver does NOT do: deliver software or user-data into the guest. The
-# network half of cloud-init is settable inline and applies on a reboot
-# (measured 2026-12-13 on a throwaway clone), but the user-data half is not: the
-# template's cicustom snippet overrides inline ciuser (measured -- the guest
-# never creates the user), and snippet upload is unavailable to this token, so
-# no API path exists for arbitrary user-data. Software delivery stays owed on
-# #554; deliver delivers addressing only. See README.
+# What deliver does NOT do: it does not hand a clone an arbitrary user-data
+# document. Software delivery that way stays owed on #554 -- the PVE API has no
+# snippet-upload route at any privilege, so a new user-data snippet needs an
+# operator with node access. What changed (measured 2026-12-13): the STANDARD
+# user options -- ciuser, cipassword, sshkeys -- are settable inline, and with
+# --replace-user-data they apply: the template's cicustom snippet is what
+# overrode them, not a missing PVE capability. See README.
 
 set -uo pipefail
 
@@ -151,6 +166,43 @@ require_ipv4() {
 require_domain() {
 	case ${1:-} in
 	'' | *[!A-Za-z0-9.-]*) die "the search domain must be letters, digits, dots and dashes; got '${1:-}'" ;;
+	esac
+}
+
+# deliver's user guards. require_ciuser keeps the case-glob shape: the value
+# later interpolates into fixed python expressions (the /etc/passwd and shadow
+# reads), so it must be lowercase letters, digits, dashes and underscores --
+# the shape cloud-init user names carry, and nothing that can change an
+# expression. require_sshkey parses the line (type, base64 blob, optional
+# comment) and keeps the case-glob shape on the two words that later
+# interpolate into a fixed expression judging the guest's authorized_keys; the
+# comment, if any, rides through --data-urlencode and is never interpolated,
+# but it must stay single-line so it cannot inject a second authorized_keys
+# entry. A public key is type + whitespace-separated blob + anything after.
+require_ciuser() {
+	case ${1:-} in
+	'' | *[!a-z0-9_-]*) die "the cloud-init user name must be lowercase letters, digits, dashes and underscores; got '${1:-}'" ;;
+	esac
+}
+
+require_sshkey() {
+	local rest type after blob
+	rest=${1:-}
+	case $rest in
+	*$'\n'*) die "the ssh key must be a single line (type + base64 blob); got a multi-line value" ;;
+	esac
+	case $rest in
+	*' '*) ;;
+	*) die "the ssh key must be a full public-key line (type + base64 blob), e.g. 'ssh-ed25519 AAAAC3...'; got '${1:-}'" ;;
+	esac
+	type=${rest%% *}
+	after=${rest#* }
+	blob=${after%% *}
+	case $type in
+	'' | *[!A-Za-z0-9-]*) die "the ssh key type must be letters, digits, dashes (e.g. ssh-ed25519); got '$type'" ;;
+	esac
+	case $blob in
+	'' | *[!A-Za-z0-9+/=]*) die "the ssh key blob must be base64 (letters, digits, +, /, =); got '$blob'" ;;
 	esac
 }
 
@@ -405,28 +457,101 @@ cmd_console() {
 	say "measured 2026-12-12: the ticket is granted, but a direct connect to the port was refused from the dev host and the vncproxy task logged 'connection timed out'; the node's web UI on 443 answers. Use the node's web console, or a host that can reach the VNC port. Tickets are not revocable via the API (DELETE answers 501)."
 }
 
-# cmd_deliver -- give one harness-created guest its own network identity. The
-# template pins a static ipconfig0 (10.77.0.91 on the farm node's vmbr1) and
-# every clone inherits it, so clones collide on one address. This sets a clone's
-# own ipconfig0/nameserver/searchdomain inline -- the one half of cloud-init the
-# PVE API can set without a snippet upload and the template's cicustom does not
-# override. Measured 2026-12-13 on a throwaway clone: the network half applies
-# (a config PUT plus a guest reboot moves eth0 to the delivered address), while
-# the user-data half does not -- inline ciuser is stored but the template's
-# cicustom snippet overrides it, so the guest never creates the user. Software
-# delivery therefore stays owed (#554); this delivers addressing only. A running
-# guest is rebooted to apply and the delivered address is verified through the
-# agent; a stopped guest gets the config for its next start. It never touches a
-# template or a VM this script did not tag.
+# cmd_deliver -- give one harness-created guest its own identity: network and,
+# on request, user. The template pins a static ipconfig0 (10.77.0.91 on the farm
+# node's vmbr1) and every clone inherits it, so clones collide on one address;
+# the network half is set inline -- ipconfig0/nameserver/searchdomain. The user
+# half (--ciuser/--sshkey/--cipassword) is the same inline route, but only once
+# the template's cicustom user= part is replaced with --replace-user-data: while
+# that snippet is set, inline ciuser/sshkeys are stored but never applied,
+# because the snippet owns the guest's user-data. Measured 2026-12-13 on a
+# throwaway clone: the network half applies through a reboot, and so does the
+# replaced user-data -- cloud-init on this image re-applies changed user-data on
+# every start, so the user is created, the URL-encoded key is decoded into
+# authorized_keys, and the password is hashed into shadow. A running guest is
+# rebooted to apply; the delivered address is verified through the agent and the
+# user half through the agent's file-read, or the run says it did not verify. A
+# stopped guest gets the config for its next start. It never touches a template
+# or a VM this script did not tag.
 cmd_deliver() {
-	local vmid=$1 cidr=$2 gw=$3 nameserver=${4:-} searchdomain=${5:-}
-	local body st cidr_ip ipconfig0 waited=0 has matched=
+	local vmid=$1 cidr=$2 gw=$3
+	local nameserver='' searchdomain='' ciuser='' sshkey='' use_pw='' replace_ud=''
+	local body st cidr_ip ipconfig0 enc_key cicustom rest snippet keytype keyblob
+	local nl=$'\n'
+	local waited=0 has matched='' np=0 miss='' got='' usermsg skset
 	require_auth
 	require_vmid "$vmid"
 	require_ipv4cidr "$cidr"
 	require_ipv4 "$gw"
 	[ -z "$nameserver" ] || require_ipv4 "$nameserver"
 	[ -z "$searchdomain" ] || require_domain "$searchdomain"
+
+	# Positionals beyond the required three: at most NAMESERVER and
+	# SEARCHDOMAIN, in order, stopping at the first flag. An empty positional
+	# still counts -- the old contract allowed "" placeholders -- so the
+	# slot is a counter, not an emptiness test.
+	shift 3
+	while [ "$#" -gt 0 ] && [ "${1:0:2}" != "--" ]; do
+		case $np in
+		0) nameserver=$1 ;;
+		1) searchdomain=$1 ;;
+		*) die "deliver takes at most VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN] positionally; got an extra '$1'" ;;
+		esac
+		np=$((np + 1))
+		shift
+	done
+	while [ "$#" -gt 0 ]; do
+		case $1 in
+		--ciuser)
+			if [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
+				die "--ciuser needs a username"
+			fi
+			ciuser=$2
+			shift 2
+			;;
+		--sshkey)
+			if [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
+				die "--sshkey needs a public-key line"
+			fi
+			sshkey=$2
+			shift 2
+			;;
+		--cipassword)
+			use_pw=yes
+			shift
+			;;
+		--replace-user-data)
+			replace_ud=yes
+			shift
+			;;
+		*)
+			die "deliver: unknown option '$1' -- the usage line above is the full contract"
+			;;
+		esac
+	done
+
+	[ -z "$ciuser" ] || require_ciuser "$ciuser"
+	[ -z "$sshkey" ] || require_sshkey "$sshkey"
+
+	# The user options hang off a named user: PVE assigns the password to
+	# ciuser, and the key lands in that user's authorized_keys.
+	if [ -n "$use_pw" ] && [ -z "$ciuser" ]; then
+		die "--cipassword needs --ciuser: PVE assigns the password to the cloud-init user, and no user is named"
+	fi
+	if [ -n "$sshkey" ] && [ -z "$ciuser" ]; then
+		die "--sshkey needs --ciuser: the key lands in the named user's authorized_keys, and no user is named"
+	fi
+	if [ -n "$replace_ud" ] && [ -z "$ciuser$sshkey$use_pw" ]; then
+		die "--replace-user-data replaces the template's user-data snippet with generated user-data; give it --ciuser, --sshkey or --cipassword to generate, or drop the flag"
+	fi
+	if [ -n "$use_pw" ]; then
+		if [ -z "${FARM_CIPASSWORD:-}" ]; then
+			die "--cipassword reads the password from FARM_CIPASSWORD, which is not set; export it -- never stored, never printed -- or drop the flag"
+		fi
+		case $FARM_CIPASSWORD in
+		*"$nl"*) die "--cipassword's value must be a single line" ;;
+		esac
+	fi
 
 	# Guard 1: it must exist. An absence is a refusal, not a success.
 	body=$(vm_config "$vmid") || exit 1
@@ -446,27 +571,97 @@ cmd_deliver() {
 		die "VM $vmid does not carry the $TAG tag; deliver reconfigures only what this harness created"
 	fi
 
+	# Guard 4, the user half only: the template's user-data snippet. A
+	# cicustom user= part replaces the generated user-data, so inline
+	# ciuser/sshkeys/cipassword are stored but never applied while it is set
+	# (measured 2026-12-13: the guest never creates the inline user).
+	# Replacing it is the operator's call, so it takes an explicit flag --
+	# the snippet's contents stop applying to this clone, and on the current
+	# template that is measured to be package_update plus a
+	# qemu-guest-agent install the base image already carries (README).
+	cicustom=$(printf '%s' "$body" | jprint 'str(d["data"].get("cicustom") or "")')
+	case ",$cicustom," in
+	*",user="*) snippet=yes ;;
+	esac
+	if [ -n "$snippet" ] && [ -z "$replace_ud" ] && [ -n "$ciuser$sshkey$use_pw" ]; then
+		die "VM $vmid carries a user-data snippet (cicustom '$cicustom'); inline ciuser/sshkeys/cipassword are stored but do not apply while it is set -- measured: the snippet replaces the generated user-data and the guest never sees the inline options. Re-run with --replace-user-data to replace the snippet with PVE-generated user-data from these options; the snippet's contents then stop applying to this clone"
+	fi
+	if [ -n "$replace_ud" ] && [ -z "$snippet" ]; then
+		die "VM $vmid carries no user-data snippet (cicustom has no user= part; it is '$cicustom'); there is nothing for --replace-user-data to replace"
+	fi
+	rest=$cicustom
+	if [ -n "$replace_ud" ]; then
+		# Drop the user= part(s), keep any other cicustom part(s). Only on an
+		# explicit --replace-user-data: a network-only deliver leaves the
+		# snippet in place (measured bug, caught live 2026-12-13: keying this
+		# on the snippet's presence cleared it on every deliver).
+		rest=$(python3 -c '
+import sys
+parts = [p for p in sys.argv[1].split(",") if p.strip()]
+print(",".join(p for p in parts if not p.strip().startswith("user=")))
+' "$cicustom")
+	fi
+
 	ipconfig0="ip=$cidr,gw=$gw"
 	cidr_ip=${cidr%%/*}
 
-	# Set the network config. Each value reached --data-urlencode only after the
-	# guards above limited its charset. The template's cicustom (user-data) is
-	# left untouched -- deliver changes the network half only.
+	# Set the config -- network and, on request, user -- in one PUT, so the
+	# write is atomic: no half-delivered clone. Each value reached
+	# --data-urlencode only after the guards above limited its charset.
 	local put_args=(--data-urlencode "ipconfig0=$ipconfig0")
 	[ -z "$nameserver" ] || put_args+=(--data-urlencode "nameserver=$nameserver")
 	[ -z "$searchdomain" ] || put_args+=(--data-urlencode "searchdomain=$searchdomain")
+	if [ -n "$replace_ud" ]; then
+		put_args+=(--data-urlencode "cicustom=$rest")
+	fi
+	if [ -n "$ciuser$sshkey$use_pw" ]; then
+		[ -z "$ciuser" ] || put_args+=(--data-urlencode "ciuser=$ciuser")
+		if [ -n "$use_pw" ]; then
+			# The password never rides argv -- the token precedent above:
+			# it goes to a mode-600 scratch file in the run directory and
+			# curl reads it with name@file. The file dies with the trap.
+			rm -f -- "${PWFILE:-}" 2>/dev/null || true
+			PWFILE=$RUNDIR/.cipassword
+			(umask 077; printf '%s' "$FARM_CIPASSWORD" >"$PWFILE") ||
+				die "cannot write the password scratch file in $RUNDIR"
+			trap 'rm -f -- "$RESPONSE" "$CODE_FILE" "$PWFILE"' EXIT INT TERM
+			put_args+=(--data-urlencode "cipassword@$PWFILE")
+		fi
+		if [ -n "$sshkey" ]; then
+			# PVE types sshkeys as a URL-encoded string (measured
+			# 2026-12-13: a raw key is refused "invalid format - invalid
+			# urlencoded string"); the guest receives the decoded key.
+			# require_sshkey limited the charset, so this encodes once.
+			enc_key=$(python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$sshkey") ||
+				die "cannot URL-encode the ssh key for the API's sshkeys parameter"
+			put_args+=(--data-urlencode "sshkeys=$enc_key")
+		fi
+	fi
 	body=$(api_raw PUT "/nodes/$NODE/qemu/$vmid/config" "${put_args[@]}") ||
-		die "cannot set the network config of $vmid (the curl call failed; see the terminal)"
-	[ "$(code)" = 200 ] || refuse "setting the network config of $vmid"
+		die "cannot set the config of $vmid (the curl call failed; see the terminal)"
+	[ "$(code)" = 200 ] || refuse "setting the config of $vmid"
 	say "network config set on $vmid: ipconfig0=$ipconfig0${nameserver:+ nameserver=$nameserver}${searchdomain:+ searchdomain=$searchdomain}"
+	if [ -n "$replace_ud" ]; then
+		say "user-data snippet replaced: cicustom was '$cicustom', now '$rest' -- the snippet's contents stop applying to this clone"
+	fi
+	if [ -n "$ciuser$sshkey$use_pw" ]; then
+		say "user config set on $vmid: ciuser=${ciuser:-none}${sshkey:+ sshkeys=<set>}${use_pw:+ cipassword=<set from FARM_CIPASSWORD, never printed>}"
+	fi
 
 	# Read it back: a config write that cannot be read back has not been confirmed.
 	body=$(vm_config "$vmid") || exit 1
-	say "read-back: ipconfig0=$(printf '%s' "$body" | jprint '(d["data"].get("ipconfig0") or "")') nameserver=$(printf '%s' "$body" | jprint '(d["data"].get("nameserver") or "")') searchdomain=$(printf '%s' "$body" | jprint '(d["data"].get("searchdomain") or "")')"
+	skset='unset'
+	if [ -n "$(printf '%s' "$body" | jprint '(d["data"].get("sshkeys") or "")')" ]; then
+		skset='set'
+	fi
+	say "read-back: ipconfig0=$(printf '%s' "$body" | jprint '(d["data"].get("ipconfig0") or "")') nameserver=$(printf '%s' "$body" | jprint '(d["data"].get("nameserver") or "")') searchdomain=$(printf '%s' "$body" | jprint '(d["data"].get("searchdomain") or "")') cicustom=$(printf '%s' "$body" | jprint '(d["data"].get("cicustom") or "")') ciuser=$(printf '%s' "$body" | jprint '(d["data"].get("ciuser") or "")') sshkeys=$skset"
 
 	st=$(vm_status "$vmid") || exit 1
 	if [ "$st" != running ]; then
 		say "VM $vmid is ${st:-unknown}; the config is set and applies when it is next started"
+		if [ -n "$ciuser$sshkey$use_pw" ]; then
+			say "the user half applies at the next start too: PVE regenerates the cloud-init drive from the config at every start, and cloud-init on this image re-applies changed user-data on every start (measured 2026-12-13 on a started clone -- user, key and password all landed)"
+		fi
 		say "transcript: $TRANSCRIPT"
 		return
 	fi
@@ -477,7 +672,7 @@ cmd_deliver() {
 	say "VM $vmid is running; rebooting it so cloud-init applies the new config"
 	body=$(api_raw POST "/nodes/$NODE/qemu/$vmid/status/reboot") ||
 		die "the config is set on $vmid but the reboot to apply it failed (the curl call failed; see the terminal); check with 'status $vmid'"
-	[ "$(code)" = 200 ] || refuse "rebooting $vmid to apply the network config"
+	[ "$(code)" = 200 ] || refuse "rebooting $vmid to apply the config"
 
 	# Wait for the guest to come back with the delivered address. Polling for the
 	# address, not just for the agent, rides out the reboot: an agent that answers
@@ -505,6 +700,75 @@ cmd_deliver() {
 		say "WARN: the guest agent did not report $cidr_ip on $vmid within $AGENT_WAIT s; the config is set and the guest was rebooted, but the delivered address is NOT verified"
 		die "deliver did not verify: $cidr_ip was not observed on $vmid within $AGENT_WAIT s -- investigate via 'status $vmid' or console, or destroy $vmid"
 	fi
+
+	# The user half is verified through the agent the same way the address is:
+	# a delivery that cannot be read back has not landed. Measured
+	# 2026-12-13: cloud-init on this image re-applies changed user-data on a
+	# reboot, so the user, key and password exist by the time the agent
+	# answers; the loop still polls to the budget, and a miss is loud.
+	if [ -n "$ciuser$sshkey$use_pw" ]; then
+		if [ -n "$sshkey" ]; then
+			keytype=${sshkey%% *}
+			local after_type=${sshkey#* }
+			keyblob=${after_type%% *}
+		fi
+		waited=0
+		while [ "$waited" -lt "$AGENT_WAIT" ]; do
+			miss=
+			# ciuser passed require_ciuser -- lowercase letters, digits,
+			# dashes, underscores -- and the key's type and blob passed
+			# require_sshkey's charset, so they interpolate into these
+			# fixed expressions without changing them. The shadow check
+			# judges the field's shape, never its value: the hash stays
+			# out of the transcript.
+			body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/agent/file-read?file=/etc/passwd" 2>/dev/null) || body=
+			if [ "$(code)" = 200 ]; then
+				got=$(printf '%s' "$body" | jprint "any(l.startswith('$ciuser:') for l in (d['data'].get('content') or '').splitlines())" 2>/dev/null) || got=
+				[ "$got" = True ] || miss="user $ciuser not in /etc/passwd"
+			else
+				miss="agent file-read of /etc/passwd unreadable (HTTP $(code))"
+			fi
+			if [ -z "$miss" ] && [ -n "$sshkey" ]; then
+				body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/agent/file-read?file=/home/$ciuser/.ssh/authorized_keys" 2>/dev/null) || body=
+				if [ "$(code)" = 200 ]; then
+					got=$(printf '%s' "$body" | jprint "any(l.split()[:2] == ['$keytype', '$keyblob'] for l in (d['data'].get('content') or '').splitlines() if l.strip())" 2>/dev/null) || got=
+					[ "$got" = True ] || miss="the delivered key is not in /home/$ciuser/.ssh/authorized_keys"
+				else
+					miss="agent file-read of /home/$ciuser/.ssh/authorized_keys unreadable (HTTP $(code))"
+				fi
+			fi
+			if [ -z "$miss" ] && [ -n "$use_pw" ]; then
+				body=$(api_raw GET "/nodes/$NODE/qemu/$vmid/agent/file-read?file=/etc/shadow" 2>/dev/null) || body=
+				if [ "$(code)" = 200 ]; then
+					got=$(printf '%s' "$body" | jprint "next((l.split(':')[1] for l in (d['data'].get('content') or '').splitlines() if l.startswith('$ciuser:')), '')" 2>/dev/null) || got=
+					case $got in
+					'' | '!' | '*' | '!!') miss="no password hash was set for $ciuser in /etc/shadow" ;;
+					\$*) ;;
+					*) miss="the shadow field for $ciuser is not a password hash" ;;
+					esac
+				else
+					miss="agent file-read of /etc/shadow unreadable (HTTP $(code))"
+				fi
+			fi
+			[ -z "$miss" ] && break
+			[ "$waited" -lt "$AGENT_WAIT" ] || break
+			sleep "$POLL"
+			waited=$((waited + POLL))
+		done
+		if [ -n "$miss" ]; then
+			say "WARN: the user half is NOT verified on $vmid within $AGENT_WAIT s: $miss; the config is set and the guest was rebooted, but the delivery did not land"
+			die "deliver did not verify: $miss -- investigate via 'status $vmid' or console, or destroy $vmid"
+		fi
+		usermsg="the delivered user $ciuser exists"
+		if [ -n "$sshkey" ]; then
+			usermsg="$usermsg, its key is in authorized_keys"
+		fi
+		if [ -n "$use_pw" ]; then
+			usermsg="$usermsg, its password hash is set (the password itself cannot be tested over this farm's only channel -- the isolated bridge)"
+		fi
+		say "$usermsg"
+	fi
+
 	say "VM $vmid rebooted and verified: the guest agent answers and reports $cidr_ip, the address delivered"
 	say "transcript: $TRANSCRIPT"
 }
@@ -620,7 +884,7 @@ usage() {
 		"usage: testing/farm/farm-provision.sh create [NAME]" \
 		"       testing/farm/farm-provision.sh status VMID" \
 		"       testing/farm/farm-provision.sh console VMID" \
-		"       testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]" \
+		"       testing/farm/farm-provision.sh deliver VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN] [--ciuser NAME] [--sshkey \"TYPE BLOB\"] [--cipassword] [--replace-user-data]" \
 		"       testing/farm/farm-provision.sh destroy VMID" \
 		"" \
 		"Tokens: PM_API_TOKEN_ID and PM_API_TOKEN_SECRET, exported. Never stored, never printed." \
@@ -646,7 +910,7 @@ main() {
 	deliver)
 		shift
 		if [ "$#" -lt 3 ]; then
-			printf 'farm-provision: deliver needs VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN]\n\n' >&2
+			printf 'farm-provision: deliver needs VMID CIDR GW [NAMESERVER] [SEARCHDOMAIN] [--ciuser NAME] [--sshkey "TYPE BLOB"] [--cipassword] [--replace-user-data]\n\n' >&2
 			usage >&2
 			exit 2
 		fi

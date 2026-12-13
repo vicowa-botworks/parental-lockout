@@ -84,14 +84,22 @@ pull request" item is spent, #534 having merged at 361ed241:
 3. The guest SOFTWARE-delivery path, owed on #554: the network half is no
    longer owed — D-0117's `deliver` subcommand sets a clone's
    `ipconfig0`/`nameserver`/`searchdomain` inline and reboots a running guest
-   to apply it (measured 2026-12-13). The software/user-data half is: snippet
-   upload is not available over the PVE API at any privilege, and the
-   template's `cicustom` snippet overrides inline `ciuser`, so there is no API
-   route for arbitrary user-data. What remains is a farm-side answer — a
-   snippet-write path, or an operator with node access.
+   to apply it (measured 2026-12-13) — and neither is the standard user half
+   since D-0118: `deliver --ciuser NAME --sshkey "TYPE BLOB" [--cipassword]
+   --replace-user-data` clears the template's `cicustom` override and the
+   inline user options apply (measured 2026-12-13: user created, key decoded
+   into authorized_keys, password hashed into shadow; all verified through
+   the agent). What remains owed is arbitrary user-data — installing software
+   or customizing first boot beyond the standard options — and that needs a
+   farm-side answer: a snippet-write path, or an operator with node access.
+   Snippet upload is not offered over the PVE API at any privilege.
 4. Whether a clone self-configures at first boot from the template's
-   bootstrap snippet — unobservable until item 2 is answered, because the
-   guest never reaches the stage where self-configuration would show.
+   bootstrap snippet — ANSWERED 2026-12-13: read through the guest agent's
+   file-read on a healthy clone; its whole content is `package_update: true`
+   plus installing and enabling `qemu-guest-agent`, and the base image
+   already carries the agent (a clone with the snippet cleared still had its
+   agent up in ~12 s), so the snippet's measured contribution is a first-boot
+   apt update. Nothing user-, kiosk- or lockout-side is in it.
 5. Carried forward from trunk's hand-off page (issue-529 unit) -- the words
    below are trunk's, and the referents in them are trunk's:
    - Issue #529's last acceptance criterion is a manual run: on the Wayland seat that printed
