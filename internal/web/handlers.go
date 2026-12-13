@@ -32,7 +32,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := loginPageTmpl.Execute(w, nil); err != nil {
+	if err := loginPageTmpl.Execute(w, loginPageData{CSS: s.assetURL("login.css")}); err != nil {
 		s.logf("web: %s could not render the login page: %v", requestID(r), err)
 	}
 }
@@ -200,22 +200,36 @@ func (s *Server) throttleKey(r *http.Request) string {
 // change is a template edit rather than a concatenation.
 //
 // The heading names the page, as it does in the shell (#219): <h1>Sign in</h1>, with the
-// product's name as a label above it. This document links no stylesheet -- it is the page you
-// reach before the daemon has agreed to anything -- so .masthead__name is a name here and not a
-// style. It is the shell's class anyway, so "which element is the brand line" has one answer in
-// both documents.
+// product's name as a label above it. The brand line is the shell's class, so "which element
+// is the brand line" has one answer in both documents.
+//
+// The document links one stylesheet, login.css, and by its hashed URL through the shell's own
+// {{with .CSS}} shape (#559, D-0119). It links no shell stylesheet: this is the page you reach
+// before the daemon has agreed to anything, and app.css carries the shell's layout and its
+// dark-mode variables. The styling cannot be inline either -- the site CSP is `default-src
+// 'self'` with no style-src, so a <style> block and every style="" attribute are blocked by
+// the browser, which is the failure TestThePageHasNoInlineScriptOrStyleToBeBlockedByTheCSP
+// exists to keep out of the tree. With no asset map the view's CSS is empty and the page
+// renders unlinked rather than broken: the same degradation the shell's own link has.
 var loginPageTmpl = template.Must(template.New("login").Parse(`<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Sign in &middot; plock</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{with .CSS}}<link rel="stylesheet" href="{{.}}">{{end}}</head>
 <body>
-<p class="masthead__name">Parental lockout</p>
+<div class="login-card">
+<p class="masthead__name">Parental Lockout</p>
 <h1>Sign in</h1>
 <form method="post" action="/login">
   <p><label>Username <input name="username" autocomplete="username" required></label></p>
   <p><label>Password <input name="password" type="password" autocomplete="current-password" required></label></p>
   <p><button type="submit">Sign in</button></p>
 </form>
+</div>
 </body>
 </html>
 `))
+
+// loginPageData is the login page's whole view: the one dynamic thing about the page is the
+// stylesheet URL, hashed the way the shell hashes app.css (D-0119).
+type loginPageData struct{ CSS string }
