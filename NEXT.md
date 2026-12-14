@@ -23,6 +23,14 @@ and the post-push review state ride the pull-request body, never this file.
   break-word (the stylesheet's own measurement of itself), per-column
   min-width, `table-layout: fixed`, a wider breakpoint, the bare `th`
   selector.
+- `docs/screenshots/360/` — seven of the nine frames re-taken on this tree
+  after the rule moved every page's source (`app.css` sits in every page's
+  source set, and `manifest.py check` refuses a PNG whose sources have moved
+  since it was photographed — #302's contract): the six `pages`-fixture frames
+  and the `pages-noprof` frame, dated by their runs' receipts
+  (`runs/pages/capture.json`, `runs/pages-noprof/capture.json`) through the
+  named `record` step. The remaining two — `lock.png`, `testlock.png` — cannot
+  be re-taken on this machine at all; the census wall is #566.
 
 ## What is still owed (all of it, none silent)
 
@@ -48,6 +56,17 @@ and the post-push review state ride the pull-request body, never this file.
      tree): on the Wayland seat that printed `INCONCLUSIVE: it locked and
      confirmed…`, the same run must now print the failure, with the
      `NOT CONFIRMED after 48s` line still present below it.
+4. #566: the census wall. `lock.png`/`testlock.png` pin a
+   two-lockable-session census this box no longer holds (measured
+   2026-12-14: `plock status --json` answers zero sessions, no warnings —
+   "genuinely nobody logged in"), and every door the fixture contract leaves
+   for re-taking them is closed by design on a headless machine: setup
+   refuses a zero census, the drivers refuse a page whose rows disagree with
+   the declaration, and `record` refuses to date a frame without a receipt.
+   The gate is therefore red on exactly those two frames until a machine
+   that holds the census re-takes them or the harness learns to carry them
+   honestly. The issue names the three readings; none is this unit's to
+   settle.
 
 ## Hard rules for whoever picks this up
 

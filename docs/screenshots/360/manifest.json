@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-11-19T13:13:24Z",
-  "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
+  "captured_at": "2026-12-14T18:40:45Z",
+  "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
   "pages": [
     {
       "capture": {
@@ -20,20 +20,20 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "d8bef5fce5dfe7e5d0edec1b8d935fe54b7e1a1b18d272a7bd8e9586764c19e7"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c"
       },
       "png": "audit.png",
-      "png_sha256": "d8bef5fce5dfe7e5d0edec1b8d935fe54b7e1a1b18d272a7bd8e9586764c19e7",
+      "png_sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c",
       "sources": [
         "internal/web/templates/audit.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -69,20 +69,20 @@
       },
       "page": "/",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "e68a54ee7bb2bc4604811bbec4474d3d5db309af6262053aacd3adc169117265"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225"
       },
       "png": "dashboard.png",
-      "png_sha256": "e68a54ee7bb2bc4604811bbec4474d3d5db309af6262053aacd3adc169117265",
+      "png_sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225",
       "sources": [
         "internal/web/templates/dashboard.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -92,13 +92,8 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/lock",
-      "photographed": {
-        "at": "2026-11-19T13:13:19Z",
-        "fixture": "lock",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "2030b2132ee657c607313cf04906230674601a0fc19511130a54f10e8be180d8"
-      },
       "png": "lock.png",
       "png_sha256": "2030b2132ee657c607313cf04906230674601a0fc19511130a54f10e8be180d8",
       "sources": [
@@ -121,20 +116,20 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "7d916312f7bf2a76180f3677d9645765cbbf6d73f2c5c6cea763128f2ce4aefe"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57"
       },
       "png": "profiles-refused.png",
-      "png_sha256": "7d916312f7bf2a76180f3677d9645765cbbf6d73f2c5c6cea763128f2ce4aefe",
+      "png_sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57",
       "sources": [
         "internal/web/templates/profiles.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -148,20 +143,20 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "b2383c11bb7745f059288cd9ab3a48904a9035ca09a00f6a9f2657233ab02b96"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec"
       },
       "png": "profiles.png",
-      "png_sha256": "b2383c11bb7745f059288cd9ab3a48904a9035ca09a00f6a9f2657233ab02b96",
+      "png_sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec",
       "sources": [
         "internal/web/templates/profiles.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -175,20 +170,20 @@
       },
       "page": "/settings",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "d4783403655c2799f272f8bfea7ab270b5859877634b71429e9c5149d8b36f70"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765"
       },
       "png": "settings.png",
-      "png_sha256": "d4783403655c2799f272f8bfea7ab270b5859877634b71429e9c5149d8b36f70",
+      "png_sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765",
       "sources": [
         "internal/web/templates/settings.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -198,13 +193,8 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/testlock",
-      "photographed": {
-        "at": "2026-11-19T13:13:23Z",
-        "fixture": "testlock",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "3ab4db01efff2af3a102ed28afdf34871bd9cf88600ee99d6c3a56e834c08874"
-      },
       "png": "testlock.png",
       "png_sha256": "3ab4db01efff2af3a102ed28afdf34871bd9cf88600ee99d6c3a56e834c08874",
       "sources": [
@@ -224,20 +214,20 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-11-19T13:13:16Z",
+        "at": "2026-12-14T17:29:43Z",
         "fixture": "pages-noprof",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "a9e560307dc96154c44ae614cde02b96110b79b2905199fc271760221bb4e3a1"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267"
       },
       "png": "users-no-profiles.png",
-      "png_sha256": "a9e560307dc96154c44ae614cde02b96110b79b2905199fc271760221bb4e3a1",
+      "png_sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267",
       "sources": [
         "internal/web/templates/users.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -251,20 +241,20 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-11-19T13:13:13Z",
+        "at": "2026-12-14T17:29:40Z",
         "fixture": "pages",
-        "head": "a8adf95973ca20677cc0211f885cd44b0a6898d1",
-        "sha256": "676033537aca7ab77f78fb6a732bc0eb77cb8903f312868a9e2410712f377402"
+        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25"
       },
       "png": "users.png",
-      "png_sha256": "676033537aca7ab77f78fb6a732bc0eb77cb8903f312868a9e2410712f377402",
+      "png_sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25",
       "sources": [
         "internal/web/templates/users.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     }
   ],
   "schema": "capture-manifest/2",
