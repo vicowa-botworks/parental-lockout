@@ -1,84 +1,58 @@
-# NEXT — #563 / issue-563 unit (D-0121)
+# NEXT — issue-563 / checks_failing:567 unit (D-0125)
 
-State at push: branch `issue-563`, this round ships the fix that keeps
-column headings whole (D-0121) over checkpoint `7b8791e7`. Gate verdicts
+State at push: branch `agent/checks-failing-567`, stacked on PR #567's approved head `b3a700f5` over
+checkpoint `839a1af2`; this round ships the escalation record (D-0125), not a fix. Gate verdicts
 and the post-push review state ride the pull-request body, never this file.
 
-## What this unit shipped
+## What this unit found and did
 
-- `internal/web/static/app.css` — `table.rows thead th { overflow-wrap: normal; }`
-  (#563): the mechanism (`overflow-wrap: anywhere` on `body` gives every
-  cell a min-content width of one character, so the auto table layout can
-  squeeze a heading's column below its heading), the measurement before
-  and after, and the `white-space: nowrap` variant that lost on a measured
-  number (a 660 px document in a 641 px viewport on /users) all live in
-  the rule's own comment. Row headers keep their wrapping — usernames are
-  bounded nowhere — and the phone pass keeps its wrapping too: below 40rem
-  the thead is out of the layout.
-- `internal/web/narrow_width_test.go` — `TestTheStylesheetKeepsColumnHeadingsWhole`,
-  pinning the rule with its selector. The effect is measured by the #561
-  walk's `phase_ui_measurements`, but that is a manual run and CI has no
-  Chrome.
-- `DECISIONS/D-0121.md` — the route and what lost: nowrap (measured),
-  break-word (the stylesheet's own measurement of itself), per-column
-  min-width, `table-layout: fixed`, a wider breakpoint, the bare `th`
-  selector.
-- `docs/screenshots/360/` — seven of the nine frames re-taken on this tree
-  after the rule moved every page's source (`app.css` sits in every page's
-  source set, and `manifest.py check` refuses a PNG whose sources have moved
-  since it was photographed — #302's contract): the six `pages`-fixture frames
-  and the `pages-noprof` frame, dated by their runs' receipts
-  (`runs/pages/capture.json`, `runs/pages-noprof/capture.json`) through the
-  named `record` step. The remaining two — `lock.png`, `testlock.png` — cannot
-  be re-taken on this machine at all; the census wall is #566.
+- PR #567's only red check is `verify`, and inside it the `screenshot manifest` leg refuses
+  exactly two frames: `docs/screenshots/360/lock.png` and `docs/screenshots/360/testlock.png`.
+  Both because e2286347 (the #563 heading fix) moved `internal/web/static/app.css`, which is in
+  every page's source set, and the manifest's revision-based drift arm (#144/#302) refuses a frame
+  that predates a source move. Measured at `b3a700f5`: `python3 testing/capture/manifest.py check`
+  exits 1 with those two issues and nothing else.
+- The re-take is walled on this machine, measured: the census is `"sessions": []` with no warning
+  — fixture.sh's own refusal words, "genuinely nobody is logged in" — every local session is a
+  remote sshd tty or a manager, and all four clauses of the daemon's isLockable fail. Declaring 0
+  refuses at setup, declaring the 2 refuses in the driver, and a stubbed census would photograph a
+  fiction. The three readings that could move the wall are #566's; this unit escalated (D-0125,
+  `DECISIONS/D-0125.md`, ask and receipts posted on #566, label `question`).
+- PR #567 was NOT pushed to. Its head carries hermesvicowa's APPROVED and any push spends it
+  unrecoverably (#269). The landing is a stacked branch with its own PR — the pattern #568 (branch
+  `issue-565`) already uses on the same head. `issue-563` is untouched at `b3a700f5`.
+- Coordination: the sibling dispatch `unclaimed:566` (20:26:03Z) took D-0124 from the allocator at
+  21:08:49Z and was SIGTERM'd at the 2700 s ceiling at 21:11:03Z with nothing committed — branch
+  `issue-566` still sits at trunk `217a6161`. Its journal claim still holds D-0124; a re-dispatch
+  on #566 should re-run the harness allocator, not assume the id was wasted.
 
 ## What is still owed (all of it, none silent)
 
-1. Review of this branch's pull request. Approvals come from others; a
-   human merges.
-2. #561 stays open: its substance is this fix (#563) and the product call
-   #564 records — the audit Account column renders "nobody" for every
-   admin event; the issue carries the root cause (the web audit writer
-   sets no Username) and the two readings. Neither is this unit's to
-   settle.
-3. Carried forward from the #559 unit's hand-off page (its PR #560 merged
-   at f50e2d33); all three were owed at that page's push and none has been
-   answered since:
-   - The login button's contrast, measured in PR #560's body: white on the
-     ticket's #a7c7e7 is 1.75:1, below WCAG AA. The ticket's words are the
-     spec until someone says otherwise, and nobody has; the darker blue is
-     a one-line change in `internal/web/static/login.css`.
-   - #555's boot-console observation: a person with PVE web credentials
-     looks at a hung fresh clone's boot screen and records why early boot
-     stalls. The issue carries the `question` label for exactly this.
-   - #529's last acceptance criterion is a manual run (the issue closed
-     2026-12-12; whether the run happened is not verifiable from this
-     tree): on the Wayland seat that printed `INCONCLUSIVE: it locked and
-     confirmed…`, the same run must now print the failure, with the
-     `NOT CONFIRMED after 48s` line still present below it.
-4. #566: the census wall. `lock.png`/`testlock.png` pin a
-   two-lockable-session census this box no longer holds (measured
-   2026-12-14: `plock status --json` answers zero sessions, no warnings —
-   "genuinely nobody logged in"), and every door the fixture contract leaves
-   for re-taking them is closed by design on a headless machine: setup
-   refuses a zero census, the drivers refuse a page whose rows disagree with
-   the declaration, and `record` refuses to date a frame without a receipt.
-   The gate is therefore red on exactly those two frames until a machine
-   that holds the census re-takes them or the harness learns to carry them
-   honestly. The issue names the three readings; none is this unit's to
-   settle.
+- The merge decision on #567: re-take the two frames on a machine that holds a lockable session
+  once #566 resolves, or a human override. A human's, not a unit's — the reviewer said so on #567.
+- #566's route decision: operator re-take machine, gate amendment, or sanctioned farm capture.
+  The ask is posted on #566 with the label `question`; the receipt comment above it carries this
+  tick's measurements.
+- From the #563 wave's page, carried forward because nothing here retires it: the remaining
+  acceptance of #561. Measured since that page was written: #561 now reads CLOSED (closedAt
+  readable; stateReason is not readable through this box's gh broker), so whether it closed through
+  acceptance or without it is not answerable from here. The line stays until someone who can read
+  the close event says which.
+- PR #568 (branch `issue-565`) is stacked on the same head and inherits the same two reds; it does
+  not resolve them and must not be read as resolving them.
 
 ## Hard rules for whoever picks this up
 
-- The full gate is `make verify`; work on a branch off `main`, review on
-  the pull request, a human merges.
-- The pages' styling cannot go inline: the site CSP is `default-src
-  'self'` with no style-src, and the CSP guard forbids 'unsafe-inline'. An
-  external stylesheet is the only shape (D-0119).
-- New decision entries are filed one per file as `DECISIONS/D-NNNN.md`;
-  `DECISIONS.md` is read, never appended.
-- The capture suite is manual by construction (Chrome, a fixture daemon, a
-  real machine account), so a stylesheet change owes a grep pin next to
-  it; `internal/web/narrow_width_test.go` is where the page-layout pins
-  live. The fixture census refuses a stale trail: re-run the fixture's
-  setup script before every capture session.
+- Do not hand-edit the `rev:` lines in `docs/screenshots/360/manifest.json`. The rev records the commit
+  a frame was taken at; writing a number nobody photographed is the invention #301 and #294 name,
+  and the drift arm exists to refuse it.
+- Do not weaken the manifest's drift arm or the capture refusal chain to green a leg. The
+  tamper-resistance class is AGENTS.md's escalate class; D-0125 is the record of why.
+- Do not push to `issue-563` while #567 is APPROVED (#269). The approved head is spent by any
+  push, recoverably by no verb a unit holds.
+- The census is read through the daemon's own isLockable; `plock status --json --config` is the
+  measurement route. A census that does not come from the daemon photographs a fiction, and both
+  `testing/capture/fixture.sh` and the driver refuse one.
+- Every body posted from a branch whose name claims a ticket needs a `Refs #N` line even when the
+  number appears nowhere in the text — `scripts/check-close-verb.py` refuses otherwise (measured
+  on #568). Run it over every body before posting.
