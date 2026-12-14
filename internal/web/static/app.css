@@ -119,6 +119,52 @@ body {
 	overflow-wrap: anywhere;
 }
 
+/* Column headings keep their whole words (#563).
+
+   A column heading is the column's name, and a name broken across lines
+   makes the reader decode the column instead of reading it. The break
+   happened at desktop widths where the table had space to spare: the #561
+   walk measured the audit page's Account heading at 3 lines in a 60 px
+   column of a 1024 px viewport, which is what filed #563, and the pages
+   fixture measures the same heading at 4 lines in 42 px while Detail takes
+   465 of the table's 736.
+
+   The mechanism was inheritance, not greed. `overflow-wrap: anywhere` on
+   `body` above gives every cell a min-content width of one character, so
+   the auto table layout was free to squeeze a heading's column narrower
+   than the heading's own word and break the word mid-character. A heading
+   is not content an operator typed -- it is a fixed word the template
+   writes -- and `overflow-wrap: normal` gives it back the min-content
+   that belongs to a word: the whole word. The column can no longer be
+   given less than its heading needs, at any width. Measured with this
+   rule in, on all four content pages at 1024 px every heading renders on
+   one line; at 641 px -- one pixel above the phone block's 40rem, the
+   narrowest width at which a heading is on screen -- no document grows
+   past its viewport.
+
+   `white-space: nowrap` was measured and lost: it keeps every heading on
+   one line, but a nowrap heading's floor is the whole phrase, and on /users
+   at 641 px that floor joins the assign control's floor in the table's
+   minimum and the page overflows -- a 660 px document in a 641 px viewport,
+   a horizontal scrollbar bought with the one thing this page cannot spare.
+   Under enough pressure a two-word heading here breaks at its space -- the
+   wrapping the phone pass does, and the one the #561 walk does not flag --
+   rather than mid-word, and rather than forcing the table wider than the
+   page.
+
+   Scoped to `thead th`, deliberately not to every `th`. Row headers carry
+   usernames and profile names, and a username is bounded nowhere: `Validate`
+   tests it for blank and duplicate and never for length (the `body` block
+   above measures what a 300-character username does to a page), so the
+   rule that belongs to headings must not reach the cells whose content an
+   operator types. The phone pass keeps its wrapping, too, as #563 asks:
+   below 40rem the thead is out of the layout entirely (the media block at
+   the foot of this file), so this declaration is inert where the stacked
+   layout takes over. */
+table.rows thead th {
+	overflow-wrap: normal;
+}
+
 .state-held {
 	color: var(--held);
 	font-weight: 600;
