@@ -623,7 +623,8 @@ def shoot(cap, spec, name, width=ARTIFACT_WIDTH, fixture_untested=False):
     # construction (the fake row IS the transcription); that tautology is exactly why the leg
     # lives here, in the driver, where a real Chrome answers it independently.
     if width == ARTIFACT_WIDTH:
-        cdp.require_nav_transcribed(got, page, transcribed_nav(spec.nav), NAV_HEADER)
+        cdp.require_nav_transcribed(got, page, transcribed_nav(spec.nav), NAV_HEADER,
+                                    NAV_BROWSER, session.browser_version())
     # The state vocabulary (#199), at both viewports and on every page, for the same two reasons as
     # the six guards above: the words are rendered by four of the five templates out of one
     # stylesheet, and a page that overflows reports its width first.
@@ -1216,7 +1217,7 @@ def main(shoot_fn=None, record_fn=None):
 # an entry naming the thing it claims to guard, and the pass breaks it and requires THAT rule to go
 # red. A rule added without an entry reddens the run rather than passing unexamined, so the number
 # here and the table there are the two halves of one claim.
-EXPECTED_RULES = 88  # +3 from #468: the leg, its drift refusal, its absence refusal
+EXPECTED_RULES = 90  # +2 from #565: the attribution tail, and the driver that carries the version
 
 
 # The bytes `_FakeSession.screenshot()` hands `cdp.capture_refused`, spelled a SECOND time inside
@@ -1602,6 +1603,17 @@ def _nav_current(text, href, **over):
 # it ever since.
 NAV_HEADER = {"x": 24, "y": 24, "w": 312, "h": 192}
 
+# The browser generation the transcription above and the rows below were measured on (#565).
+# The boxes are a function of the tree AND the rendering browser: a Chrome update moves the text
+# metrics every box is drawn in, so the same markup renders a different row with the tree
+# innocent -- which is what happened between 21 Nov and 14 Dec, and what filed #565. The nav
+# witness reads the live generation (`Browser.getVersion`) and compares it with this one, so a
+# refusal can name the browser as the drift's candidate cause instead of reading like a page
+# regression. Update it in the same commit as `_NAV_ROWS`/`NAV_HEADER`, with the date, the tree
+# and the full version the numbers came from. An absent value is honest but deaf: the witness
+# then refuses to attribute a drift at all rather than guess which side moved.
+NAV_BROWSER = "159.0.8154.58"
+
 # The five entries per section, as Chrome reported them on that section's own frame at 360 px,
 # measured with `cdp.NAV_JS` against the pages fixture and witnessed on every capture run by
 # `cdp.require_nav_transcribed`. Re-transcribed 14 Dec on tree `e2286347`, Chrome
@@ -1783,8 +1795,8 @@ class _ShootSession:
     other's methods.
     """
 
-    def __init__(self, log, where="/users"):
-        self.log, self._where = log, where
+    def __init__(self, log, where="/users", browser=None):
+        self.log, self._where, self.browser = log, where, browser
 
     def set_width(self, width):
         self.log.append(("set_width", width))
@@ -1794,6 +1806,10 @@ class _ShootSession:
 
     def where(self):
         return self._where
+
+    def browser_version(self):
+        """The browser generation the fake claims to be (#565)."""
+        return self.browser
 
     def settle(self, seconds=0.4):
         pass
@@ -1824,15 +1840,16 @@ class _ShootSession:
 class _ShootCap:
     """A Capture whose session records what `shoot()` asked it to do."""
 
-    def __init__(self, log, where="/users"):
-        self.session = _ShootSession(log, where)
+    def __init__(self, log, where="/users", browser=None):
+        self.session = _ShootSession(log, where, browser)
         self.base = "http://127.0.0.1:0"
 
     def require_running(self):
         pass
 
 
-def _run_shoot(got, width, log=None, where=None, spec=None, fixture_untested=False, out=None):
+def _run_shoot(got, width, log=None, where=None, spec=None, fixture_untested=False, out=None,
+               browser=None):
     """The real shoot() against a fake browser; returns (log, refusal_text_or_None).
 
     The fake session answers with the spec's own URL by default: `shoot` refuses a page that
@@ -1842,13 +1859,14 @@ def _run_shoot(got, width, log=None, where=None, spec=None, fixture_untested=Fal
     `out` collects what `shoot()` printed, for the rules whose claim IS the printed line; left
     None, the output is discarded as it always was. `fixture_untested` drives the carried flag, so
     a rule can ask what the desktop pass says about a page the artifact pass refused for its
-    fixture.
+    fixture. `browser` is the generation the fake session answers for `browser_version()`, for
+    the rules whose claim is what the driver hands the nav witness (#565).
     """
     log = [] if log is None else log
     spec = Page("/users", "users", True, nav="/users") if spec is None else spec
     with _fake_browser(got, spec.nav), contextlib.redirect_stdout(out or io.StringIO()):
         try:
-            shoot(_ShootCap(log, spec.url if where is None else where), spec,
+            shoot(_ShootCap(log, spec.url if where is None else where, browser), spec,
                   "/tmp/opencode/selftest-users.png", width,
                   fixture_untested=fixture_untested)
         except SystemExit as exc:
@@ -2772,14 +2790,19 @@ RULE_PROBES = {
      ("returns", "cdp.require_nav_marked", None),
     "a navigation census that was never taken refuses":
      ("hollow", "cdp.require_nav_distinguishable"),
-    # #468: the transcription leg. The first two entries share one break on purpose -- both
-    # rules read `cdp.require_nav_transcribed`, one driving the guard and one driving the
-    # driver -- so an emptied guard reddens both, while a deleted CALL SITE reddens only the
-    # second. That asymmetry is the point: #396 measured that every per-guard rule calls its
-    # guard itself, so the driver-shaped rule is the only one that can see this leg deleted.
+    # #468: the transcription leg. The four entries below share one break on purpose -- all four
+    # rules read `cdp.require_nav_transcribed`, two driving the guard and two driving the
+    # driver -- so an emptied guard reddens all four, while a deleted CALL SITE reddens only the
+    # driver-shaped ones. That asymmetry is the point: #396 measured that every per-guard rule
+    # calls its guard itself, so the driver-shaped rules are the only ones that can see this leg
+    # deleted. #565 added the two attribution entries to the same break.
     "a drifted transcription refuses naming both sides":
      ("hollow", "cdp.require_nav_transcribed"),
     "shoot measures the transcription it owes":
+     ("hollow", "cdp.require_nav_transcribed"),
+    "a nav drift names the browser generation or refuses to attribute":
+     ("hollow", "cdp.require_nav_transcribed"),
+    "the driver carries the live browser version into the witness":
      ("hollow", "cdp.require_nav_transcribed"),
     "a section without a transcribed row refuses":
      ("returns", "pages.transcribed_nav", []),
@@ -4865,7 +4888,9 @@ def self_test():
         Every arm requires BOTH values in the refusal, because the useful sentence after a
         #388-shaped drift is "which of the two moved", and a refusal quoting one side cannot
         answer it. The control keeps the guard honest: a transcription refused against itself
-        would refuse every capture run that asks it a true thing.
+        would refuse every capture run that asks it a true thing. Both browser generations are
+        the recorded one, so the arms answer about the drift facts and not about attribution --
+        #565's rule owns that sentence.
         """
         row = _NAV_ROWS["/users"]
 
@@ -4883,7 +4908,8 @@ def self_test():
         def refusal(got, header=None):
             try:
                 cdp.require_nav_transcribed(got, "/users", row,
-                                            dict(NAV_HEADER) if header is None else header)
+                                            dict(NAV_HEADER) if header is None else header,
+                                            NAV_BROWSER, NAV_BROWSER)
             except SystemExit as exc:
                 return str(exc)
             return None
@@ -4913,6 +4939,59 @@ def self_test():
             if missing or "transcription" not in text:
                 problems.append(f"the refusal does not name both sides {missing}: {text!r}")
 
+    def a_nav_drift_names_the_browser_generation_or_refuses_to_attribute(problems):
+        """The refusal's sentence after the facts is the drift's attribution, or its refusal (#565).
+
+        Every arm carries the same one-fact drift -- every entry 21 px below its box -- so what
+        separates the arms is only the sentence after the facts, and that sentence is the whole
+        of #565: the issue's own re-capture met a tree-innocent drift and the refusal could not
+        say why, and the why decides what the next person does. A changed generation is named as
+        the candidate cause and the re-measurement remedy; a same generation keeps the traditional
+        stale-tail and closes the browser-update explanation; a side with no comparable version
+        refuses to attribute rather than guess. The same-generation arm is the control: a refusal
+        that blamed the browser on every drift would pass the changed arm and lie on every real
+        page regression.
+        """
+        row = _NAV_ROWS["/users"]
+        drifted = {"nav": [{"display": "flex", "overflow": False,
+                            "items": [dict(box, y=box["y"] + 21) for box in row]}],
+                   "header": dict(NAV_HEADER)}
+
+        def refusal(recorded, live):
+            try:
+                cdp.require_nav_transcribed(drifted, "/users", row, dict(NAV_HEADER),
+                                            recorded, live)
+            except SystemExit as exc:
+                return str(exc)
+            return None
+
+        changed = refusal(NAV_BROWSER, "160.0.8548.12")
+        if changed is None:
+            problems.append("a drifted transcription was accepted")
+        else:
+            missing = [w for w in ("160.0.8548.12", NAV_BROWSER,
+                                   "not by itself a finding against the page",
+                                   "y=93", "y=114") if w not in changed]
+            if missing:
+                problems.append(f"the changed-browser refusal does not name both sides and the "
+                                f"generation {missing}: {changed!r}")
+        same = refusal(NAV_BROWSER, NAV_BROWSER)
+        if same is None:
+            problems.append("a drifted transcription was accepted")
+        elif ("this frame is the finding" not in same
+              or "not by itself a finding against the page" in same):
+            problems.append(f"the same-generation refusal neither keeps the stale-tail nor closes "
+                            f"the browser explanation: {same!r}")
+        for recorded, live, side in ((None, "160.0.8548.12", "recorded"),
+                                     (NAV_BROWSER, None, "live")):
+            text = refusal(recorded, live)
+            if text is None:
+                problems.append("a drifted transcription was accepted")
+            elif ("cannot attribute" not in text
+                  or f"the {side} side carries no comparable version" not in text):
+                problems.append(f"the {side}-side-unreadable refusal does not say attribution is "
+                                f"unavailable: {text!r}")
+
     def shoot_measures_the_transcription_it_owes(problems):
         """shoot() runs the leg where the transcription claims and only there (#468).
 
@@ -4938,6 +5017,28 @@ def self_test():
         if refusal is not None:
             problems.append(f"the {DESKTOP_WIDTH} px pass was refused by a leg that transcribes "
                             f"only {ARTIFACT_WIDTH} px: {refusal!r}")
+
+    def the_driver_carries_the_live_browser_version_into_the_witness(problems):
+        """shoot() hands the witness what the session answers, not a constant of its own (#565).
+
+        The same drifted row through the real driver twice, with only the fake session's version
+        changed between the two: the first refusal must name the version the fake answered -- the
+        driver read it off the session, because nothing else in this file knows a browser version
+        -- and the second, the fake answering nothing, must be the unattributable tail. A driver
+        that hard-coded a generation, or that asked the session and dropped the answer, fails one
+        of the two arms.
+        """
+        shifted = _nav_users()
+        for item in shifted["nav"][0]["items"]:
+            item["y"] = 114
+        _log, refusal = _run_shoot(shifted, ARTIFACT_WIDTH, browser="160.0.8548.12")
+        if refusal is None or "160.0.8548.12" not in refusal or NAV_BROWSER not in refusal:
+            problems.append(f"the driver did not carry the live browser version into the "
+                            f"witness: {refusal!r}")
+        _log, refusal = _run_shoot(shifted, ARTIFACT_WIDTH)
+        if refusal is None or "cannot attribute" not in refusal:
+            problems.append(f"the driver did not report the unreadable live side as unattributed: "
+                            f"{refusal!r}")
 
     def a_section_without_a_transcribed_row_refuses(problems):
         """A section nobody transcribed is refused, not silently unmeasured (#468).
@@ -5812,6 +5913,12 @@ def self_test():
     rule("a drifted transcription refuses naming both sides",
          a_drifted_transcription_refuses_naming_both_sides)
     rule("shoot measures the transcription it owes", shoot_measures_the_transcription_it_owes)
+    # #565: the why the drift facts cannot carry -- the same leg read against the two browser
+    # generations, so a Chrome update stops reading like a page regression.
+    rule("a nav drift names the browser generation or refuses to attribute",
+         a_nav_drift_names_the_browser_generation_or_refuses_to_attribute)
+    rule("the driver carries the live browser version into the witness",
+         the_driver_carries_the_live_browser_version_into_the_witness)
     rule("a section without a transcribed row refuses",
          a_section_without_a_transcribed_row_refuses)
     rule("the accepted mark is printed", the_mark_is_printed_for_every_page)

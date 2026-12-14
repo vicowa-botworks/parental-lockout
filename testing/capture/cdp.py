@@ -744,6 +744,11 @@ class WS:
                 return msg.get("result", {})
 
 
+# `Session.browser_version`'s "not read yet" marker. None is a legitimate cached answer -- the
+# browser could not be read -- so the absence of an answer has to be a value of its own.
+_UNREAD = object()
+
+
 class Session:
     """One CDP connection, at one viewport, with the counters kept out of the drivers."""
 
@@ -751,6 +756,7 @@ class Session:
         self._ws = ws
         self._mid = 0
         self.width = width
+        self._browser_version = _UNREAD
         self.call("Page.enable")
         self.call("Runtime.enable")
         self.call("Emulation.setDeviceMetricsOverride", width=width, height=900,
@@ -780,6 +786,23 @@ class Session:
     def call(self, method, **params):
         self._mid += 1
         return self._ws.call(self._mid, method, params)
+
+    def browser_version(self):
+        """The rendering browser's own version, as `Browser.getVersion` answers it, or None.
+
+        The live half of the #565 comparison the nav witness makes: read once per session and
+        cached, because the browser does not change version under a run and every page of the
+        run must be refused against the same generation or none is. A session that cannot
+        answer -- no browser, a dead connection, a reply without a revision -- answers None, and
+        the witness then refuses to attribute a drift rather than guess which side moved.
+        """
+        if self._browser_version is _UNREAD:
+            try:
+                revision = str(self.call("Browser.getVersion").get("revision") or "")
+            except Exception:
+                revision = ""
+            self._browser_version = revision or None
+        return self._browser_version
 
     def goto(self, url):
         self.call("Page.navigate", url=url)
@@ -1508,7 +1531,79 @@ def require_nav_distinguishable(got, what, nav):
                 "(#229, D-0035).")
 
 
-def require_nav_transcribed(got, what, transcribed, header):
+def _version_prefix(version):
+    """The leading integer components of a version string, as a tuple; () when there are none.
+
+    "157" and "157.0.8078.79" share the prefix `(157,)`. A string carrying no leading digits --
+    empty, None, a product name like `Chrome/157` -- has none, which is what makes the witness
+    say a drift is unattributed rather than guess which side moved (#565).
+    """
+    if not version:
+        return ()
+    parts = []
+    for chunk in str(version).strip().split("."):
+        if not chunk.isdigit():
+            break
+        parts.append(int(chunk))
+    return tuple(parts)
+
+
+def _browser_drift(recorded, live):
+    """How the recorded and live browser versions read against each other: same, changed, None.
+
+    The comparison runs at the shorter of the two versions' granularity, because the recorded
+    constant names the generation as measured and the live answer carries the full build: a
+    recorded "159.0.8154.58" against a live "160.0.8548.12" is changed, and the same string
+    against itself is same. None means at least one side carries no comparable version, and the
+    refusal must then say the drift is unattributed rather than blame either side (#565).
+    """
+    rp, lp = _version_prefix(recorded), _version_prefix(live)
+    if not rp or not lp:
+        return None
+    n = min(len(rp), len(lp))
+    return "same" if rp[:n] == lp[:n] else "changed"
+
+
+def _nav_drift_verdict(recorded_browser, live_browser):
+    """The sentence a nav transcription's refusal adds once both browser generations are read (#565).
+
+    The drift facts are the caller's; this is what follows them, and it has three shapes. The
+    generation changed: the row drift may be the browser's own text metrics moving rather than
+    the page -- metrics are the browser's, not the tree's -- so the refusal names that as the
+    candidate cause and must not be read as a finding against the page. The generation is the
+    same: the traditional stale-tail, plus the version the witness read, so the reader knows the
+    browser-update explanation was checked and closed. A side with no comparable version:
+    attribution is unavailable, and the refusal says so instead of blaming either side.
+    """
+    verdict = _browser_drift(recorded_browser, live_browser)
+    if verdict == "changed":
+        return (f"The rendering browser has moved since this transcription was measured: "
+                f"recorded {recorded_browser!r}, this run answers {live_browser!r}. A browser "
+                f"update changes the geometry the same markup renders, because the text metrics "
+                f"are the browser's and not the tree's (#565), so this drift is expected and is "
+                f"not by itself a finding against the page. Re-measure the row and update "
+                f"`_NAV_ROWS`/`NAV_HEADER` and `NAV_BROWSER` in testing/capture/pages.py with "
+                f"the date, the tree and the browser version the numbers came from; a page that "
+                f"moved as well is caught by the same re-measurement.")
+    if verdict == "same":
+        return (f"One of the two is stale: if the page moved, re-measure it and update "
+                f"`_NAV_ROWS`/`NAV_HEADER` in testing/capture/pages.py with the date and the "
+                f"tree the numbers came from; if it did not, this frame is the finding. The "
+                f"rendering browser answers {live_browser!r}, the generation the transcription "
+                f"was measured on, so a browser update is not the explanation this refusal can "
+                f"offer (#565).")
+    sides = []
+    if not _version_prefix(recorded_browser):
+        sides.append(f"the recorded side carries no comparable version ({recorded_browser!r})")
+    if not _version_prefix(live_browser):
+        sides.append(f"the live side carries no comparable version ({live_browser!r})")
+    return (f"This refusal cannot attribute the drift: " + "; ".join(sides)
+            + ". One of the two is stale -- the facts above are the drift -- but which one is "
+              "unknown, so re-measure the row and record the browser version with the numbers "
+              "the next drift can be attributed (#565).")
+
+
+def require_nav_transcribed(got, what, transcribed, header, recorded_browser, live_browser):
     """The transcribed row, compared against the row the frame actually rendered (#468).
 
     Every other guard in this family asks the page a question it can answer afresh. This one asks
@@ -1527,6 +1622,16 @@ def require_nav_transcribed(got, what, transcribed, header):
     with a real Chrome is the only place the two sides of the comparison are independent. Under
     the fake browser the transcription passes by construction, and that tautology is exactly why
     the leg matters.
+
+    The two browser generations the call carries (#565) decide what the refusal can say about
+    WHY the row drifted, which is the question the drift facts cannot answer: a Chrome update
+    moves the text metrics every box is drawn in, so the same markup renders a different row
+    with the tree innocent. `recorded_browser` is the generation `NAV_BROWSER` records the
+    transcription as measured on, `live_browser` is what this run's `Browser.getVersion`
+    answers. The drift facts are quoted either way; the sentence after them differs: a changed
+    generation is named as the candidate cause and the re-measurement remedy, a same generation
+    closes the browser-update explanation, and a side with no comparable version refuses to
+    attribute at all rather than guess.
 
     What is compared, per #468: each entry's TEXT and BOX against the transcription of THE PAGE
     BEING SHOT, and the HEADER box. Per-page because the widths are per-page: the marked entry
@@ -1594,10 +1699,8 @@ def require_nav_transcribed(got, what, transcribed, header):
             f"{what}'s navigation row no longer matches its transcription: "
             + "; ".join(drift)
             + ". A transcription is a claim about the page until the page is measured against it, "
-              "and this is the one place in the repository where the two meet (#468). One of the "
-              "two is stale: if the page moved, re-measure it and update `_NAV_ROWS`/`NAV_HEADER` "
-              "in testing/capture/pages.py with the date and the tree the numbers came from; if "
-              "it did not, this frame is the finding.")
+              "and this is the one place in the repository where the two meet (#468). "
+            + _nav_drift_verdict(recorded_browser, live_browser))
 
 
 # The words the pages use to report a state the daemon reached (#199).
