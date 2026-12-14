@@ -340,8 +340,8 @@ func (s *Server) handleAddRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("rule.added", fmt.Sprintf("profile %s rule %s (%s) by %s", id, created,
-		ruleWindow(rule), sessionName(s, r)))
+	s.auditAs("rule.added", fmt.Sprintf("profile %s rule %s (%s) by %s", id, created,
+		ruleWindow(rule), sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
@@ -381,7 +381,8 @@ func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("profile.deleted", fmt.Sprintf("profile %s by %s", id, sessionName(s, r)))
+	s.auditAs("profile.deleted", fmt.Sprintf("profile %s by %s", id, sessionName(s, r)),
+		s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
@@ -539,8 +540,8 @@ func (s *Server) handleProfileTimezone(w http.ResponseWriter, r *http.Request) {
 	// The old zone goes in the line, not just the new one. This is the edit that moves every
 	// window an account has, and "what were the hours before?" is the first question anybody
 	// asking about a lockout is going to have.
-	s.audit("profile.rezoned", fmt.Sprintf("profile %s %s -> %s by %s",
-		id, previous, zone, sessionName(s, r)))
+	s.auditAs("profile.rezoned", fmt.Sprintf("profile %s %s -> %s by %s",
+		id, previous, zone, sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
@@ -619,8 +620,8 @@ func (s *Server) handleProfileRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("profile.renamed", fmt.Sprintf("profile %s %q -> %q by %s",
-		id, previous, name, sessionName(s, r)))
+	s.auditAs("profile.renamed", fmt.Sprintf("profile %s %q -> %q by %s",
+		id, previous, name, sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
@@ -692,8 +693,8 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("profile.created", fmt.Sprintf("profile %s (%s) in %s by %s",
-		created, name, zone, sessionName(s, r)))
+	s.auditAs("profile.created", fmt.Sprintf("profile %s (%s) in %s by %s",
+		created, name, zone, sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
@@ -767,8 +768,8 @@ func (s *Server) handleCopyProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("profile.copied", fmt.Sprintf("profile %s (%s) copied from %s, %d windows, by %s",
-		created, name, id, windows, sessionName(s, r)))
+	s.auditAs("profile.copied", fmt.Sprintf("profile %s (%s) copied from %s, %d windows, by %s",
+		created, name, id, windows, sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 

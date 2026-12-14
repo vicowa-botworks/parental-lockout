@@ -221,8 +221,8 @@ func runServeContext(ctx context.Context, stdout, stderr io.Writer, args []strin
 		}
 	}()
 
-	srv.Audit = func(event, detail string) {
-		if err := trail.Write(audit.Record{Kind: event, Detail: detail, Actor: "admin"}); err != nil {
+	srv.Audit = func(event, detail, actor string) {
+		if err := trail.Write(audit.Record{Kind: event, Detail: detail, Actor: actor}); err != nil {
 			// The mutation already happened; failing the request over the bookkeeping
 			// would tell the parent their change did not take when it did.
 			fmt.Fprintf(stderr, "plock serve: audit write for %s: %v\n", event, err)

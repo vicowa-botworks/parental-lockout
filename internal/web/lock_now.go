@@ -86,15 +86,15 @@ func (s *Server) handleLockNow(w http.ResponseWriter, r *http.Request) {
 	// that may well have taken; writing "locked" here would be the page asserting
 	// something the machine could not prove, and the audit log is the surface an operator
 	// reads afterwards as evidence.
-	s.audit("lock.requested", fmt.Sprintf("%s: locked %d, unconfirmed %d, refused %d by %s",
-		name, res.Locked, res.Unconfirmed, res.Refused, sessionName(s, r)))
+	s.auditAs("lock.requested", fmt.Sprintf("%s: locked %d, unconfirmed %d, refused %d by %s",
+		name, res.Locked, res.Unconfirmed, res.Refused, sessionName(s, r)), s.auditActor(r))
 	// The trail carries the gap as its own line. This log is the surface an operator reads
 	// afterwards as evidence, and "locked 1" with no mention of the session that could not
 	// be read is a record that quietly understates what was attempted (#168). It is a
 	// separate event rather than a clause on the line above because that line's shape is
 	// what the capture driver and the tests read.
 	if err != nil {
-		s.audit("lock.listing_incomplete", fmt.Sprintf("%s: %v", name, err))
+		s.auditAs("lock.listing_incomplete", fmt.Sprintf("%s: %v", name, err), s.auditActor(r))
 	}
 
 	byID := make(map[string]platform.Session, len(sessions))
