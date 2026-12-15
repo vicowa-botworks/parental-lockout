@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-14T18:40:45Z",
-  "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+  "captured_at": "2026-12-15T03:15:46Z",
+  "head": "49af077afa2f4edfa640d929cb53ffcf804f4ef5",
   "pages": [
     {
       "capture": {
@@ -18,13 +18,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/audit",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c"
-      },
       "png": "audit.png",
       "png_sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c",
       "sources": [
@@ -67,13 +62,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225"
-      },
       "png": "dashboard.png",
       "png_sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225",
       "sources": [
@@ -114,13 +104,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/profiles",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57"
-      },
       "png": "profiles-refused.png",
       "png_sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57",
       "sources": [
@@ -141,13 +126,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/profiles",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec"
-      },
       "png": "profiles.png",
       "png_sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec",
       "sources": [
@@ -168,13 +148,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/settings",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765"
-      },
       "png": "settings.png",
       "png_sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765",
       "sources": [
@@ -214,9 +189,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-14T17:29:43Z",
+        "at": "2026-12-15T03:15:45Z",
         "fixture": "pages-noprof",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "49af077afa2f4edfa640d929cb53ffcf804f4ef5",
         "sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267"
       },
       "png": "users-no-profiles.png",
@@ -239,13 +214,8 @@
         "tz": "America/New_York",
         "zone": "-04:00"
       },
+      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
       "page": "/users",
-      "photographed": {
-        "at": "2026-12-14T17:29:40Z",
-        "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25"
-      },
       "png": "users.png",
       "png_sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25",
       "sources": [

@@ -146,13 +146,17 @@ type logSink struct {
 
 func newLogSink() *logSink { return &logSink{} }
 
-// event captures the audit hook, whose shape is (event, detail) rather than a format
-// string. Keeping one type with two entry points means a test cannot mix the two streams
-// by accident.
-func (l *logSink) event(event, detail string) {
+// event captures the audit hook, whose shape is (event, detail, actor) rather than a
+// format string. Keeping one type with two entry points means a test cannot mix the two
+// streams by accident. The actor trails the detail, after a space, so the event and the
+// detail stay adjacent -- the substring assertions this package already makes read
+// "event detail" -- and an attribution test can read who performed an event off the
+// captured line. An empty actor is recorded as "actor=" rather than dropped, so a test
+// can tell "no actor" from "the hook never ran".
+func (l *logSink) event(event, detail, actor string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lines = append(l.lines, event+" "+detail)
+	l.lines = append(l.lines, event+" "+detail+" actor="+actor)
 }
 
 func (l *logSink) log(format string, args ...any) {

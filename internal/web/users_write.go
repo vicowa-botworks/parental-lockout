@@ -134,11 +134,11 @@ func (s *Server) handleAssignProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if assigned == "" {
-		s.audit("user.unassigned", fmt.Sprintf("account %s is no longer managed by %s",
-			name, sessionName(s, r)))
+		s.auditAs("user.unassigned", fmt.Sprintf("account %s is no longer managed by %s",
+			name, sessionName(s, r)), s.auditActor(r))
 	} else {
-		s.audit("user.assigned", fmt.Sprintf("account %s profile %s%s by %s", name, assigned,
-			enabledWord(enabled), sessionName(s, r)))
+		s.auditAs("user.assigned", fmt.Sprintf("account %s profile %s%s by %s", name, assigned,
+			enabledWord(enabled), sessionName(s, r)), s.auditActor(r))
 	}
 	http.Redirect(w, r, "/users", http.StatusSeeOther)
 }

@@ -185,7 +185,7 @@ func (s *Server) handlePasswordRotate(w http.ResponseWriter, r *http.Request) {
 	// Success clears the throttle the login path clears: an operator who typed the current password
 	// wrong twice and then got it right should not carry those two attempts into the next incident.
 	s.Throttle.Success(key)
-	s.audit(auditPasswordRotated, sess.Username)
+	s.auditAs(auditPasswordRotated, sess.Username, sess.Username)
 
 	cfg, err := s.readConfig()
 	if err != nil {

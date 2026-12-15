@@ -121,8 +121,8 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audit("override.granted", fmt.Sprintf("%s until %s by %s: %s", name,
-		until.UTC().Format(time.RFC3339), by, reason))
+	s.auditAs("override.granted", fmt.Sprintf("%s until %s by %s: %s", name,
+		until.UTC().Format(time.RFC3339), by, reason), s.auditActor(r))
 	s.logf("web: %s override granted for %s until %s", requestID(r), name, until.Format(time.RFC3339))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -158,7 +158,7 @@ func (s *Server) handleOverrideClear(w http.ResponseWriter, r *http.Request) {
 	if sess, ok := s.sessionFrom(r); ok {
 		by = sess.Username
 	}
-	s.audit("override.cleared", fmt.Sprintf("%s by %s", name, by))
+	s.auditAs("override.cleared", fmt.Sprintf("%s by %s", name, by), s.auditActor(r))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
