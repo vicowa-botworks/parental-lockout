@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-14T18:40:45Z",
-  "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+  "captured_at": "2026-12-15T00:31:26Z",
+  "head": "7ae9d9c566e678f895ae87e6604e8e123afb348c",
   "pages": [
     {
       "capture": {
@@ -20,20 +20,20 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-15T00:31:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
-        "sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c"
+        "head": "7ae9d9c566e678f895ae87e6604e8e123afb348c",
+        "sha256": "10135e14c0b9ad6e3128ecc3d99a956385cbd6f36abea4d6e8e5a846f6ff4298"
       },
       "png": "audit.png",
-      "png_sha256": "0b6dd367e1107556284fb92e75e3981d27e99885d801525aec24ff4327cf129c",
+      "png_sha256": "10135e14c0b9ad6e3128ecc3d99a956385cbd6f36abea4d6e8e5a846f6ff4298",
       "sources": [
         "internal/web/templates/audit.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "6de73d023587c2b9346c9b88b724f35104dd1af8"
     },
     {
       "capture": {

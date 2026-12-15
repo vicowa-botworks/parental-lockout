@@ -84,7 +84,14 @@ type Server struct {
 	// Audit receives security-relevant events (a rejected CSRF token, a login).
 	// It is a function rather than an interface because there is exactly one
 	// implementation and the tests want to append to a slice.
-	Audit func(event string, detail string)
+	//
+	// actor is the account that performed the event, and it is empty for an event
+	// with no authenticated actor -- a pre-authentication login failure, a
+	// throttle. It is the audit record's Actor field: who caused the event, as
+	// opposed to who the event is about (Username). The audit page's Account
+	// column falls back to it for a record that carries no target, which is what
+	// lets an admin event name the admin instead of rendering "nobody".
+	Audit func(event string, detail string, actor string)
 
 	// Logf is the structured request log. A nil Logf means io.Discard.
 	Logf func(format string, args ...any)
@@ -399,10 +406,37 @@ func (s *Server) logf(format string, args ...any) {
 	log.Printf(format, args...)
 }
 
+// audit records an event that has no actor: a pre-authentication login failure,
+// a throttle, a request the auth gate never let through. The empty actor is
+// recorded as such rather than guessed -- a trail that attributes an event to an
+// account that did not perform it is worse than one that says nothing.
 func (s *Server) audit(event, detail string) {
+	s.auditAs(event, detail, "")
+}
+
+// auditAs records an event attributed to an actor -- the account that performed
+// it. The actor is the audit record's Actor field: who caused the event, as
+// opposed to who the event is about (Username). The audit page's Account column
+// falls back to it for a record that carries no target, which is what lets an
+// admin event name the admin instead of rendering "nobody".
+func (s *Server) auditAs(event, detail, actor string) {
 	if s.Audit != nil {
-		s.Audit(event, detail)
+		s.Audit(event, detail, actor)
 	}
+}
+
+// auditActor resolves the acting administrator from the request's session, and
+// returns "" when there is none: a pre-authentication event, or a request the
+// auth gate has not seen. The session carries the username the credential was
+// checked against, so this is the acting admin's real name. sessionName's
+// "unknown" is not it: that is a detail's placeholder for a reader, and a
+// placeholder recorded as the actor would make "?user=unknown" a filter over
+// accounts that performed nothing.
+func (s *Server) auditActor(r *http.Request) string {
+	if sess, ok := s.sessionFrom(r); ok {
+		return sess.Username
+	}
+	return ""
 }
 
 // TLSConfigForTests exposes the resolved transport so a test can assert which mode

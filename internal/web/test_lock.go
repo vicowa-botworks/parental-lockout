@@ -109,8 +109,8 @@ func (s *Server) handleTestLock(w http.ResponseWriter, r *http.Request) {
 	// halves of the story. A probe is an action in the sense that matters here: the
 	// operator asked the machine a question, and the answer they were given belongs in the
 	// trail next to the lock attempts it explains.
-	s.audit("lock.probed", fmt.Sprintf("%s: %d of %d backends reachable, %s",
-		name, reachable, len(statuses), sessionName(s, r)))
+	s.auditAs("lock.probed", fmt.Sprintf("%s: %d of %d backends reachable, %s",
+		name, reachable, len(statuses), sessionName(s, r)), s.auditActor(r))
 
 	s.render(w, r, "testlock", page)
 }

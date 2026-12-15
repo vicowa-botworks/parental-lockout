@@ -52,7 +52,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if ok {
 		s.Sessions.Revoke(sess.Token)
 		s.csrf.drop(sess.Token)
-		s.audit("auth.logout", sess.Username)
+		s.auditAs("auth.logout", sess.Username, sess.Username)
 	}
 	s.clearSession(w)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -147,7 +147,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not start a session", http.StatusInternalServerError)
 		return
 	}
-	s.audit("auth.success", sess.Username)
+	s.auditAs("auth.success", sess.Username, sess.Username)
 	s.logf("web: %s signed in as %s", requestID(r), sess.Username)
 
 	if wantsJSON(r) {

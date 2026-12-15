@@ -192,8 +192,8 @@ func (s *Server) handleSettingsTLSSave(w http.ResponseWriter, r *http.Request) {
 	// Same kind as the switch and the interval, because it is the same fact: an operator changed
 	// a setting, and the trail has to say which one and who. The field names are in the detail
 	// rather than in a kind of their own so that "what changed on this machine" is one grep.
-	s.audit("settings.changed", fmt.Sprintf("%s by %s", strings.Join(changes, "; "),
-		sessionName(s, r)))
+	s.auditAs("settings.changed", fmt.Sprintf("%s by %s", strings.Join(changes, "; "),
+		sessionName(s, r)), s.auditActor(r))
 
 	page := s.settingsPageFor(cfg)
 	page.TLSMode, page.CertField, page.KeyField = mode, typedCert, typedKey
