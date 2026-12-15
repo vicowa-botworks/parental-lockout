@@ -1585,7 +1585,8 @@ def _nav_current(text, href, **over):
 
 # The header box, measured `x=24 y=24 w=312 h=192` at 360 px and IDENTICAL on all five
 # sections -- `/`, `/users`, `/audit`, `/profiles`, `/settings` -- on the pages fixture on
-# 21 Nov (the row entries transcribed below are NOT identical, which is why they are per-page).
+# 21 Nov, and re-measured identical on all five again on 14 Dec. The header never moved;
+# the row entries below did, which is why they are per-page and carry their own provenance.
 #
 # Before #388 the transcription said `h=131` with the nav at `y=72 h=82`, and those were honest
 # boxes for a different page: 8db322a measured them, and D-0016 (`9ccbe46`) landed the same day
@@ -1601,51 +1602,60 @@ def _nav_current(text, href, **over):
 # it ever since.
 NAV_HEADER = {"x": 24, "y": 24, "w": 312, "h": 192}
 
-# The five entries per section, as Chrome reported them on that section's own frame at 360 px
-# on 21 Nov, measured with `cdp.NAV_JS` against the pages fixture and witnessed on every capture
-# run since by `cdp.require_nav_transcribed`. Per-page and not one canonical row because the
-# widths ARE per-page: the marked entry carries `font-weight: 600` against a link's `500`, so
-# `Dashboard` measures 96 px on `/` and 92 px everywhere else, and an entry's own width moves
-# whatever shares its line -- on `/users`, `Accounts` marked is `x=131 w=83` and pushes
-# `Audit trail` to x=228; on `/audit` it is the `Audit trail` that grows (w=91) and `Accounts`
-# that shrinks back to its link width. None of this says anything about WHICH entry is marked --
-# that stays a fact about the page the rule is faking, which `clean_nav` still takes from the
-# spec. The sign-out `form` is on a third line of its own at 360 px (`x=24 y=179 w=90 h=37`) and
-# is invisible to `NAV_JS`, which censuses `<a>`; its line is inside `NAV_HEADER`'s height, and
-# `require_nav_transcribed`'s docstring says which facts this table does and does not claim.
+# The five entries per section, as Chrome reported them on that section's own frame at 360 px,
+# measured with `cdp.NAV_JS` against the pages fixture and witnessed on every capture run by
+# `cdp.require_nav_transcribed`. Re-transcribed 14 Dec on tree `e2286347`, Chrome
+# 159.0.8154.58: the 21 Nov boxes no longer matched the render -- every entry wider by 4-15 px
+# -- and the re-capture that first met the drift 23 days later was refused per fact by the
+# witness itself. The page had not moved: the same five sections measure byte-identical with
+# the #563 stylesheet rule in and out (two freshly seeded runs, diff clean), and nothing between
+# 21 Nov and 14 Dec touched the nav's markup or CSS; Chrome's bits changed underneath the
+# transcription instead (binary tree dated 1 Dec, package reinstalled 14 Dec 09:20), and text
+# metrics are the machine's, not the tree's. The class is filed as #565, not fixed here.
+# Per-page and not one canonical row because the widths ARE per-page: the marked entry carries
+# `font-weight: 600` against a link's `500`, so `Dashboard` measures 107 px on `/` and 96 px
+# everywhere else, and an entry's own width moves whatever shares its line -- on `/users`,
+# `Accounts` marked is `x=135 w=92` and pushes `Audit trail` to x=241; on `/audit` it is the
+# `Audit trail` that grows (w=101) and `Accounts` that shrinks back to its link width. None of
+# this says anything about WHICH entry is marked -- that stays a fact about the page the rule
+# is faking, which `clean_nav` still takes from the spec. The sign-out `form` is on a third
+# line of its own at 360 px (`x=24 y=179 w=94 h=37`, re-measured 14 Dec; the position never
+# moved, the width carries the same drift as the links) and is invisible to `NAV_JS`, which
+# censuses `<a>`; its line is inside `NAV_HEADER`'s height, and `require_nav_transcribed`'s
+# docstring says which facts this table does and does not claim.
 # Each word is that page's own name, which is what #388 decided and what
 # `TestEachNavEntryNamesThePageItLinksTo` in the Go suite now refuses the shell to get wrong; the
 # words here are a transcription of that rule, not a second place that gets to choose.
 _NAV_ROWS = {
-    "/": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
-          {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 78, "h": 40},
-          {"text": "Audit trail", "href": "/audit", "x": 227, "y": 93, "w": 83, "h": 40},
-          {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 130, "h": 40},
-          {"text": "Settings", "href": "/settings", "x": 168, "y": 136, "w": 70, "h": 40}],
-    "/users": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 92, "h": 40},
-               {"text": "Accounts", "href": "/users", "x": 131, "y": 93, "w": 83, "h": 40},
-               {"text": "Audit trail", "href": "/audit", "x": 228, "y": 93, "w": 83, "h": 40},
-               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 130,
+    "/": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 107, "h": 40},
+          {"text": "Accounts", "href": "/users", "x": 146, "y": 93, "w": 83, "h": 40},
+          {"text": "Audit trail", "href": "/audit", "x": 242, "y": 93, "w": 88, "h": 40},
+          {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136, "h": 40},
+          {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
+    "/users": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
+               {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 92, "h": 40},
+               {"text": "Audit trail", "href": "/audit", "x": 241, "y": 93, "w": 88, "h": 40},
+               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
                 "h": 40},
-               {"text": "Settings", "href": "/settings", "x": 168, "y": 136, "w": 70, "h": 40}],
-    "/audit": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 92, "h": 40},
-               {"text": "Accounts", "href": "/users", "x": 131, "y": 93, "w": 78, "h": 40},
-               {"text": "Audit trail", "href": "/audit", "x": 223, "y": 93, "w": 91, "h": 40},
-               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 130,
+               {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
+    "/audit": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
+               {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
+               {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 101, "h": 40},
+               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
                 "h": 40},
-               {"text": "Settings", "href": "/settings", "x": 168, "y": 136, "w": 70, "h": 40}],
-    "/profiles": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 92, "h": 40},
-                  {"text": "Accounts", "href": "/users", "x": 131, "y": 93, "w": 78, "h": 40},
-                  {"text": "Audit trail", "href": "/audit", "x": 223, "y": 93, "w": 83, "h": 40},
-                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 139,
+               {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
+    "/profiles": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
+                  {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
+                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 88, "h": 40},
+                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 154,
                    "h": 40},
-                  {"text": "Settings", "href": "/settings", "x": 177, "y": 136, "w": 70, "h": 40}],
-    "/settings": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 92, "h": 40},
-                  {"text": "Accounts", "href": "/users", "x": 131, "y": 93, "w": 78, "h": 40},
-                  {"text": "Audit trail", "href": "/audit", "x": 223, "y": 93, "w": 83, "h": 40},
-                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 130,
+                  {"text": "Settings", "href": "/settings", "x": 193, "y": 136, "w": 75, "h": 40}],
+    "/settings": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
+                  {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
+                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 88, "h": 40},
+                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
                    "h": 40},
-                  {"text": "Settings", "href": "/settings", "x": 168, "y": 136, "w": 75, "h": 40}],
+                  {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 85, "h": 40}],
 }
 
 
@@ -4560,17 +4570,26 @@ def self_test():
         declares, not merely marked. Every rule below that wants a defect moves one fact off this
         row and leaves the rest alone, which is what keeps each refusal attributable to one guard.
 
-        The words and the boxes are the row `/users` renders at 360 px, re-measured on #388's tree
-        the same way `_NAV_ITEMS` was; the entry for the root is called `Dashboard` here because
-        that is what the shell writes there now, and a fixture that kept the old word would be the
-        next transcription of this shape to sit a generation behind the page.
+        The boxes and the words come from `_NAV_ROWS["/users"]` -- the same table
+        `cdp.require_nav_transcribed` compares a capture against -- so a clean base is clean by
+        construction, and a re-transcription moves this row with the page instead of leaving the
+        fixtures a generation behind it. That coupling is not theoretical: the boxes were
+        hard-coded here once already, and the 14 Dec re-transcription (#565, Chrome's text metrics
+        moved under the 21 Nov numbers) turned every rule that shoots this row at 360 px into a
+        refusal of the fixture instead of a test of the guard. Presentation stays with
+        `_nav_link`/`_nav_current`: the table claims words and boxes, not ink. The entry for the
+        root keeps the shell's word (`Dashboard`, #388) because the table transcribes the shell,
+        and a fixture that chose its own word would be the next transcription of this shape to sit
+        a generation behind the page.
         """
-        items = [_nav_link("Dashboard", "/", x=24, y=93, w=92),
-                 _nav_link("Audit trail", "/audit", x=228, y=93, w=83),
-                 _nav_link("Lockout profiles", "/profiles", x=24, y=136, w=130),
-                 _nav_link("Settings", "/settings", x=168, y=136, w=70)]
-        head = _nav_current("Accounts", "/users", x=131, y=93, w=83) if marked else \
-            _nav_link("Accounts", "/users", x=131, y=93, w=83)
+        row = _NAV_ROWS["/users"]
+        head_box = next(box for box in row if box["href"] == "/users")
+        items = [_nav_link(box["text"], box["href"], x=box["x"], y=box["y"],
+                           w=box["w"], h=box["h"])
+                 for box in row if box["href"] != "/users"]
+        head = (_nav_current if marked else _nav_link)(
+            head_box["text"], "/users", x=head_box["x"], y=head_box["y"],
+            w=head_box["w"], h=head_box["h"])
         return _nav(head, *items, *extra, **over)
 
     def the_navigation_census_is_asked_for(problems):
@@ -4696,16 +4715,18 @@ def self_test():
         one. #204's four properties as written would call that second page unmarked, which is why
         the fifth is read, and why the second arm has to pass or the guard is refusing the fix.
         """
+        acc = next(b for b in _NAV_ROWS["/users"] if b["href"] == "/users")
         quiet = _nav_users()
-        quiet["nav"][0]["items"][0] = _nav_link("Accounts", "/users", x=131, y=93, w=83,
-                                                cur=CUR)
+        quiet["nav"][0]["items"][0] = _nav_link("Accounts", "/users", x=acc["x"], y=acc["y"],
+                                                w=acc["w"], h=acc["h"], cur=CUR)
         _log, refusal = _run_shoot(quiet, ARTIFACT_WIDTH)
         if refusal is None or "looks exactly like" not in refusal:
             problems.append(f"a mark no property can see was accepted: {refusal!r}")
         elif "border-bottom" not in refusal:
             problems.append(f"the refusal does not name the properties it compared: {refusal!r}")
         border_only = _nav_users()
-        border_only["nav"][0]["items"][0] = _nav_link("Accounts", "/users", x=131, y=93, w=83,
+        border_only["nav"][0]["items"][0] = _nav_link("Accounts", "/users", x=acc["x"],
+                                                      y=acc["y"], w=acc["w"], h=acc["h"],
                                                       cur=CUR, bc=NAV_MARK)
         _log, refusal = _run_shoot(border_only, ARTIFACT_WIDTH)
         if refusal is not None:

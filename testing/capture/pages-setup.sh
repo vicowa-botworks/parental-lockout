@@ -155,9 +155,12 @@ capture_admin
 # seeded two events the application cannot produce (`auth.login`, then `config.changed`), and both
 # times the photograph was the thing that lied. Two shapes matter and neither is decoration:
 #
-#   * `srv.Audit` (cmd/plock/serve.go) sets Actor and Detail and never Username, so a row the web
-#     layer wrote renders `nobody` in the Account column. Seeding a username on one of those rows
-#     photographs a column the product cannot fill.
+#   * A row the web layer wrote carries the acting account in Actor and no Username: the hook's
+#     shape is (event, detail, actor) -- a mutation names the session that performed it, and a
+#     pre-authentication event records an empty actor rather than a guessed one (D-0127). The
+#     Account column falls back Username -> Actor -> "nobody", so the seeded rows carry the shape
+#     the writer now produces: `override.granted` names the session's account, and `auth.failure`
+#     names nobody.
 #   * The engine stamps local time and the page prints each row's own zone, so a trail written in
 #     UTC renders `15:48:17 UTC` beside `11:52:18 EDT` in one column -- and because the fixture's
 #     UTC clock sat four hours ahead of the local one, the newest event appeared *below* events
@@ -170,7 +173,7 @@ capture_admin
 # refuses if the rows seeded here and the number declared at the top disagree.
 : > "$AUDIT"
 kinds=$(python3 - "$AUDIT" "$CAPTURE_REPO/internal/platform/testdata/list-sessions.json" \
-  "$CAPTURE_STAMP" "$CAPTURE_ZONE" <<'PY'
+  "$CAPTURE_STAMP" "$CAPTURE_ZONE" "$CAPTURE_ADMIN" <<'PY'
 import json, sys, datetime
 
 # The payload the platform backend quotes when session enumeration comes back in a shape it cannot
@@ -186,11 +189,19 @@ with open(sys.argv[2]) as fh:
     LOGINCTL = ("enumerate sessions: command: loginctl list-sessions: unrecognised output: "
                 + fh.read().strip())
 
+# The acting account the emitter records for a mutation the web layer writes: the session the
+# driver signs in with, which is the fixture's admin (fixture.sh's CAPTURE_ADMIN, argv[5] here).
+# D-0127 widened the hook to (event, detail, actor), so a row the web layer wrote now names that
+# session in Actor rather than a constant, and a pre-authentication event records an empty actor.
+ADMIN = sys.argv[5]
+
 # (kind, username, sessionId, ruleId, ruleName, detail, actor) -- detail copied from the emitter
 # that writes it: assertedDetail / unconfirmedDetail in internal/enforce/enforce.go, the
 # "%s until %s by %s: %s" format in internal/web/override.go, and the throttle key in
-# internal/web/handlers.go. Only casey is enabled in the config above, so only casey has engine
-# rows: a lockout line for a disabled account is a state the engine never reaches.
+# internal/web/handlers.go; the actor likewise: the session's username for a mutation the web
+# layer writes, an empty actor for a pre-authentication event. Only casey is enabled in the config
+# above, so only casey has engine rows: a lockout line for a disabled account is a state the
+# engine never reaches.
 rows = [
     ("lock.asserted", "casey", "2", "r-allday", "Every day, every hour",
      "re-asserted although the session reported itself locked; that report is not evidence the screen is locked", ""),
@@ -203,8 +214,8 @@ rows = [
      "a backend accepted the lock; nothing confirmed the screen locked", ""),
     ("lockout.entered", "casey", "2", "r-allday", "Every day, every hour", "", ""),
     ("override.granted", "", "", "", "",
-     "casey until 2026-10-20T02:00:00Z by parent: dentist appointment, travelling home afterwards", "admin"),
-    ("auth.failure", "", "", "", "", "127.0.0.1", "admin"),
+     "casey until 2026-10-20T02:00:00Z by parent: dentist appointment, travelling home afterwards", ADMIN),
+    ("auth.failure", "", "", "", "", "127.0.0.1", ""),
     # Oldest row (the writer reverses this list). #140: a backend's error text quotes things, and
     # what it quotes has no spaces in it. This is the shape the daemon writes when session
     # enumeration comes back in a format it cannot read -- `enumerate sessions: %v` around the
