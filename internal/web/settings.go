@@ -246,8 +246,8 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	// correct and worth having: the operator's act and the loop's reaction are separate events a
 	// few seconds apart, and a trail holding only the second one cannot tell an operator whether
 	// their click was ever saved at all.
-	s.audit("settings.changed", fmt.Sprintf("%s by %s", strings.Join(changes, "; "),
-		sessionName(s, r)))
+	s.auditAs("settings.changed", fmt.Sprintf("%s by %s", strings.Join(changes, "; "),
+		sessionName(s, r)), s.auditActor(r))
 
 	// The page after a save speaks the values this submit wrote, which is what the seam just
 	// saved and Validate just accepted. Re-reading the file instead would be more independent,

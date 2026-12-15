@@ -279,7 +279,7 @@ func (s *Server) csrfMiddleware(next http.Handler) http.Handler {
 			got = r.Header.Get(csrfHeader)
 		}
 		if !tokenEqual(got, sess.CSRFToken) {
-			s.audit("csrf.rejected", r.URL.Path)
+			s.auditAs("csrf.rejected", r.URL.Path, sess.Username)
 			s.logf("web: %s %s rejected: the CSRF token is missing or wrong", r.Method, r.URL.Path)
 			http.Error(w, "csrf check failed", http.StatusForbidden)
 			return

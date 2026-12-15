@@ -256,7 +256,7 @@
       "id": "W33",
       "package": "./internal/web/",
       "file": "internal/web/middleware.go",
-      "old": "\ts.audit(\"csrf.rejected\", r.URL.Path)\n",
+      "old": "\ts.auditAs(\"csrf.rejected\", r.URL.Path, sess.Username)\n",
       "new": "\t_ = r.URL.Path\n",
       "note": "a refused CSRF check leaves no trace"
     },
@@ -773,8 +773,8 @@
       "id": "W115",
       "file": "internal/web/audit.go",
       "package": "./internal/web/",
-      "old": "\t\tif rec.Username == user {",
-      "new": "\t\tif rec.Username != user {",
+      "old": "\t\tif rec.Username == user || rec.Actor == user {",
+      "new": "\t\tif rec.Username != user || rec.Actor == user {",
       "note": "the filter inverted, which is the shape that survives a careless review because the page still shows a plausible table with plausible names. A substring match is the other way this breaks -- 'cat' merging with 'catie' on the one page whose job is saying who was held -- but that needs a strings import the file does not have, so it cannot be expressed as a single-site mutation; the exact-match test is what pins it. TestTheAuditFilterMatchesAccountsExactly"
     },
     {
@@ -1185,8 +1185,8 @@
     {
       "id": "W177",
       "file": "internal/web/lock_now.go",
-      "old": "\t\tname, res.Locked, res.Unconfirmed, res.Refused, sessionName(s, r)))\n",
-      "new": "\t\tname, 1, res.Unconfirmed, res.Refused, sessionName(s, r)))\n",
+      "old": "\t\tname, res.Locked, res.Unconfirmed, res.Refused, sessionName(s, r)), s.auditActor(r))\n",
+      "new": "\t\tname, 1, res.Unconfirmed, res.Refused, sessionName(s, r)), s.auditActor(r))\n",
       "note": "the audit line claims a lock on every request whatever the chain answered, so the trail an operator reads afterwards is the page's optimism rather than the machine's record. TestALockRequestIsAuditedWithCountsNotAVerdict."
     },
     {
@@ -1220,8 +1220,8 @@
     {
       "id": "W182",
       "file": "internal/web/test_lock.go",
-      "old": "\ts.audit(\"lock.probed\",",
-      "new": "\ts.audit(\"lock.probe_skipped\",",
+      "old": "\ts.auditAs(\"lock.probed\",",
+      "new": "\ts.auditAs(\"lock.probe_skipped\",",
       "note": "the probe stops writing the line the operator's own action is supposed to produce, so the trail shows a check being asked for that the record never mentions -- and the trail is the evidence read back afterwards. TestAProbeIsAuditedWithCountsNotAVerdict."
     },
     {
@@ -1416,8 +1416,8 @@
     {
       "id": "W153",
       "file": "internal/web/users_write.go",
-      "old": "s.audit(\"user.assigned\", ",
-      "new": "s.audit(\"user.changed\", ",
+      "old": "s.auditAs(\"user.assigned\", ",
+      "new": "s.auditAs(\"user.changed\", ",
       "note": "the audit kind is renamed. The trail is what a parent reads the morning after, and a kind nobody greps for is a mutation that did not happen; the same word also has to match what docs/cli.md tells an operator to look for. TestAssigningAProfileStoresTheAssignmentAndAuditsIt."
     },
     {
@@ -1507,7 +1507,7 @@
     {
       "id": "W210",
       "file": "internal/web/settings.go",
-      "old": "\ts.audit(\"settings.changed\", fmt.Sprintf(\"%s by %s\", strings.Join(changes, \"; \"),\n\t\tsessionName(s, r)))",
+      "old": "\ts.auditAs(\"settings.changed\", fmt.Sprintf(\"%s by %s\", strings.Join(changes, \"; \"),\n\t\tsessionName(s, r)), s.auditActor(r))",
       "new": "\t_ = sessionName(s, r)",
       "note": "an accepted settings write leaves no trail line, so 'who turned enforcement off at 2am' has no answer. TestAnAcceptedSubmitWritesBothFieldsAndAuditsThem."
     },
@@ -1563,8 +1563,8 @@
     {
       "id": "W218",
       "file": "internal/web/profiles.go",
-      "old": "\t\tid, previous, zone, sessionName(s, r)))",
-      "new": "\t\tid, previous, previous, sessionName(s, r)))",
+      "old": "\t\tid, previous, zone, sessionName(s, r)), s.auditActor(r))",
+      "new": "\t\tid, previous, previous, sessionName(s, r)), s.auditActor(r))",
       "note": "the audit line records the old zone twice, so the value that was changed is lost. This is the one edit on the page that moves every window an account has, and \"what did it say before?\" is the first question anyone asking about a lockout has. TestTheTimezoneWriteSavesAndAuditsTheProfile."
     },
     {
@@ -1720,8 +1720,8 @@
       "id": "W240",
       "package": "./internal/web/",
       "file": "internal/web/profiles.go",
-      "old": "\ts.audit(\"profile.created\", fmt.Sprintf(\"profile %s (%s) in %s by %s\",",
-      "new": "\ts.audit(\"profile.updated\", fmt.Sprintf(\"profile %s (%s) in %s by %s\",",
+      "old": "\ts.auditAs(\"profile.created\", fmt.Sprintf(\"profile %s (%s) in %s by %s\",",
+      "new": "\ts.auditAs(\"profile.updated\", fmt.Sprintf(\"profile %s (%s) in %s by %s\",",
       "note": "the create is audited under another profile write's kind. The detail still names the id, the name and the zone, so one line read on its own looks fine; what breaks is the trail as a query -- \"what did this account make\" and \"when did profiles appear\" both miss it, and profile.updated is a kind nothing else writes, so the line lands under a heading that means nothing. TestACreatedProfileIsInTheDocumentAndAudited."
     },
     {
@@ -1776,7 +1776,7 @@
       "id": "W247",
       "package": "./internal/web/",
       "file": "internal/web/password.go",
-      "old": "\ts.audit(auditPasswordRotated, sess.Username)\n",
+      "old": "\ts.auditAs(auditPasswordRotated, sess.Username, sess.Username)\n",
       "new": "",
       "note": "the credential changes with no record that it changed. An operator reading the trail after an incident cannot tell 'the password was rotated' from 'somebody tried and could not', which is the whole reason the rotation has its own event kind. TestARotationStoresTheNewCredentialAndNothingElse."
     },
@@ -1864,7 +1864,7 @@
       "id": "W258",
       "package": "./internal/web/",
       "file": "internal/web/settings_tls.go",
-      "old": "\ts.audit(\"settings.changed\", fmt.Sprintf(\"%s by %s\", strings.Join(changes, \"; \"),\n\t\tsessionName(s, r)))",
+      "old": "\ts.auditAs(\"settings.changed\", fmt.Sprintf(\"%s by %s\", strings.Join(changes, \"; \"),\n\t\tsessionName(s, r)), s.auditActor(r))",
       "new": "\t// the audit line is gone",
       "note": "a transport change is applied silently, so the trail cannot answer who moved the daemon onto plain HTTP. TestACustomPairTheDaemonCanLoadIsSavedAndAudited."
     },

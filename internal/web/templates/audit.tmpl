@@ -99,7 +99,14 @@ the spelling may be what failed here.{{end}}</p>
         </time>
       </td>
       <td data-label="Event">{{.Kind}}</td>
-      <td data-label="Account">{{if .Username}}{{.Username}}{{else}}<span class="muted">nobody</span>{{end}}</td>
+      {{- /* The Account column names the account the event is about -- the child a lockout
+             holds -- and falls back to the actor for a record that carries no target: an admin
+             mutation is about the machine's configuration, and the account that names it is the
+             one that performed it (#564, before which every admin event rendered "nobody" and
+             the filter matched none of them). A record with neither field is an event no account
+             caused -- a pre-authentication failure, a throttle -- and "nobody" is that record's
+             honest cell, not a missing value. */ -}}
+      <td data-label="Account">{{if .Username}}{{.Username}}{{else if .Actor}}{{.Actor}}{{else}}<span class="muted">nobody</span>{{end}}</td>
       <td data-label="Rule">
         {{- /* The name an operator recognises, with the id underneath: a rename leaves the
              id, and the id is what a bug report has to quote. */ -}}

@@ -186,15 +186,23 @@ func accountNamed(listing *users.Listing, user string) bool {
 	return false
 }
 
-// auditRowsFor keeps the records naming this account.
+// auditRowsFor keeps the records naming this account, whether the account is the one the
+// record is about or the one that performed it.
 //
-// Exact match, not a prefix or a substring. The filter runs on a set that was already cut
-// to the newest auditWindow records, so a loose match would quietly merge two accounts --
-// "cat" with "catie" -- on a page whose entire job is saying who was held and when.
+// Exact match on either field, not a prefix or a substring. The filter runs on a set that was
+// already cut to the newest auditWindow records, so a loose match would quietly merge two
+// accounts -- "cat" with "catie" -- on a page whose entire job is saying who was held and when.
+//
+// Actor is matched alongside Username because an admin mutation carries no target account and
+// names only its actor: the web writer records who caused a mutation, and the Account column
+// falls back to that actor. A filter on Username alone would keep every admin event -- every
+// mutation the interface can perform -- invisible to it, which is the defect #564 names. An
+// engine event has no actor and still matches on Username alone, so a child's lockouts are
+// found exactly as they were.
 func auditRowsFor(rows []audit.Record, user string) []audit.Record {
 	out := make([]audit.Record, 0, len(rows))
 	for _, rec := range rows {
-		if rec.Username == user {
+		if rec.Username == user || rec.Actor == user {
 			out = append(out, rec)
 		}
 	}
