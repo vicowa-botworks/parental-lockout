@@ -1,15 +1,41 @@
-# NEXT — issue-563 unit (D-0121), with the conflict:567 merge round (D-0129)
+# NEXT — issue-563 unit (D-0121), with the conflict:567 merge rounds (D-0129, D-0132)
 
-State at push: branch `issue-563`. The stack ships the fix that keeps
-column headings whole (D-0121, over checkpoint `7b8791e7`); this round
-merges origin/main -- #570's audit-actor round, D-0127/D-0128 -- into the
-stack so PR #567 can merge (D-0129, over checkpoint `d19cadd7`). Gate
-verdicts and the post-push review state ride the pull-request body, never
-this file.
+State at push: branch `issue-563`, pull request #567. The stack ships the fix that keeps
+column headings whole (D-0121, over checkpoint `7b8791e7`); the first merge round merges
+origin/main -- #570's audit-actor round, D-0127/D-0128 -- into the stack (D-0129, over
+checkpoint `d19cadd7`, landed `c30a3410`); this round merges origin/main's second advance
+-- #573, #572's re-take route decision, itself numbered D-0129 -- so PR #567 can merge
+(D-0132, over checkpoint `75e4f329`). Gate verdicts and the post-push review state ride
+the pull-request body, never this file.
 
 ## What this unit shipped
 
-The merge round (D-0129):
+The second merge round (D-0132):
+
+- origin/main (`0a5c29e3`) merged into `issue-563`. Git refused two paths:
+  `DECISIONS/D-0129.md` (add/add -- two different decisions holding one id: main's #572
+  re-take route, merged via #573, and this branch's first-merge adjudication) and
+  `NEXT.md` (both waves rewrote it whole). Against the merge base `8242b125`, `0a5c29e3`
+  moves only those two log paths -- no template, no stylesheet, no frame, no manifest
+  row -- so the first merge's row-by-row adjudication stands as measured and nothing is
+  re-adjudicated here.
+- The base owns the ids merged into it: main's `DECISIONS/D-0129.md` is taken whole,
+  byte-for-byte -- it is merged history, cited by PR #573 and its review -- and this
+  branch's adjudication entry refiles as `DECISIONS/D-0132.md`, substance carried, the
+  renumber recorded. "D-0129" in this branch's commit messages (`c30a3410`, `d19cadd7`)
+  and in the review comments at `c30a3410` names the entry now filed at D-0132; the
+  tree's D-0129 from `0a5c29e3` names main's.
+- This page, corrected where the first merge's artifacts overstated (review at `c30a3410`,
+  2026-12-16T03:42Z, plus live reads this round): the merged audit page's newest source
+  is the merge commit itself, not main's `6de73d02` -- the gate measured "sources have
+  moved to c30a34104ff3" -- so the audit row is red; the verify leg stands red on three
+  frames (`/audit`, `/lock`, `/testlock`), not two; the audit re-record the first merge's
+  entry claimed was supplied by a re-capture is not supplied -- the re-take is owed,
+  named below; and #561 is closed (2026-12-14T20:25:19Z, measured), not open.
+- The hand-off carries both waves: main's issue-572 page below, carried in its own words,
+  its #573-review item marked spent by the merge at `0a5c29e3`.
+
+The first merge round (D-0129, landed `c30a3410`):
 
 - origin/main (`8242b125`) merged into `issue-563`. Git refused three
   paths: NEXT.md (this page), `audit.png`, and `manifest.json`. The other
@@ -25,16 +51,23 @@ The merge round (D-0129):
   head -- and exactly one assignment orders everywhere. `audit.png` keeps
   main's row and main's bytes: the merged audit page's newest source is
   main's `6de73d02`, and main's claim `7ae9d9c5` is the only head that
-  descends from it. The six re-taken frames keep the stack's rows: every
-  other page's newest source on the merged tree is the stack's `e2286347`
-  (`app.css` sits in every page's source set), and the stack's claim
-  `8423a9a7` is the head that descends from it. `users-no-profiles.png`
-  takes the stack's re-taken frame, as main's own hand-off page directed.
-  `lock.png` and `testlock.png` stay carried on both sides -- the census
-  wall is unchanged by this merge. The merged manifest's header names the
-  newer capture run (main's, `7ae9d9c5` at 2026-12-15T00:31:26Z) so the
-  document stamp does not move backwards; every row keeps its own claim.
-- `DECISIONS/D-0129.md` -- the row-by-row call, and what lost.
+  descends from it. (Corrected 2026-12-16, review at `c30a3410`: the audit
+  page's newest source is the merge commit itself -- the gate measured
+  "sources have moved to c30a34104ff3" -- so this row is red at the gate and
+  stays red until the scheduled re-take below; the row-and-bytes choice
+  stands, the ordering claim above does not.) The six re-taken frames keep
+  the stack's rows: every other page's newest source on the merged tree is
+  the stack's `e2286347` (`app.css` sits in every page's source set), and
+  the stack's claim `8423a9a7` is the head that descends from it.
+  `users-no-profiles.png` takes the stack's re-taken frame, as main's own
+  hand-off page directed. `lock.png` and `testlock.png` stay carried on both
+  sides -- the census wall is unchanged by this merge. The merged manifest's
+  header names the newer capture run (main's, `7ae9d9c5` at
+  2026-12-15T00:31:26Z) so the document stamp does not move backwards; every
+  row keeps its own claim.
+- `DECISIONS/D-0129.md` -- the row-by-row call, and what lost. (Renumbered:
+  the entry is now filed at `DECISIONS/D-0132.md`; main merged a different
+  D-0129 via #573 while this branch sat unmerged -- see D-0132.)
 
 The stack's own round (D-0121, the PR's substance):
 
@@ -66,24 +99,45 @@ The stack's own round (D-0121, the PR's substance):
 
 ## What is still owed (all of it, none silent)
 
-1. Review of this branch's pull request as merged. The merge consumes the
-   approval the PR carried at `b3a700f5`; approvals come from others, and a
-   human merges.
-2. #566, the census wall (escalated as D-0125 on PR #569): `lock.png` and
-   `testlock.png` pin a two-lockable-session census this box no longer
-   holds (measured 2026-12-14: `plock status --json` answers zero sessions,
-   no warnings), and every door the fixture contract leaves for re-taking
-   them is closed by design on a headless machine: setup refuses a zero
-   census, the drivers refuse a page whose rows disagree with the
-   declaration, and `record` refuses to date a frame without a receipt. The
-   verify leg stays red on exactly those two frames. This merge leaves both
-   frames carried and does not settle the wall; the issue names the three
-   readings, none is a unit's to settle.
-3. #561 stays open: its substance was this fix (#563) and the product call
-   #564 records -- the audit Account column rendering "nobody" for every
-   admin event. #564's half landed on main via #570 (`8242b125`); this PR
-   carries #563's half.
-4. Carried forward from the #559 unit's hand-off page (its PR #560 merged
+1. The audit frame's re-take -- the verify leg's third red. The audit row
+   carries main's pre-merge claim and the gate refuses it because the merge
+   commit is itself the audit page's newest source; nothing in the tree
+   supplies the re-record the first merge's entry claimed (measured, review
+   at `c30a3410`, 2026-12-16T03:42Z). The re-take is headless-capable -- the
+   pages fixture ran headless at `b3a700f5`, and the route decision sends only
+   the non-headless work to the testfarm -- so one commit re-runs the pages
+   fixture at the post-merge head and re-records `audit.png`'s row from the
+   run's receipts, taking the manifest reds from three frames to the two
+   routed ones. Record it as a union record, not a single-frame one:
+   `record` stamps a receipt only for the frames named in `--shot` and drops
+   the unshot frames' prior receipt blocks (measured 2026-12-15 on PR #569's
+   branch), so the record carries one `--fixture-env` per fixture photographed
+   into the dir and `--shot` on every frame. Measure the Chrome generation
+   first: the transcription pins Chrome 159-era metrics and another generation
+   refuses per #565's drift class.
+2. Review of this branch's pull request as merged. The first merge's push
+   spent the approval the PR carried at `b3a700f5` (the row now reads
+   DISMISSED, dismissal commit `c30a3410`); the re-review at `c30a3410` is a
+   COMMENT over the red gate, and this round's push spends nothing that
+   stands. Approvals come from others, and a human merges; nobody has been
+   re-asked -- requesting the review is the supervisor's path, not a tick's.
+3. The census wall's two frames, `lock.png` and `testlock.png`, stay carried
+   by this branch and this merge does not settle the wall. #566 is closed
+   (measured 2026-12-16: closed 2026-12-16T00:41:30Z) superseded by #572,
+   which carries the routed re-take -- the testfarm route, with clone 103 held
+   as the capture asset (the carried issue-572 page below). The frames pin a
+   two-lockable-session census this box no longer holds (measured 2026-12-14:
+   `plock status --json` answers zero sessions, no warnings), and every door
+   the fixture contract leaves for re-taking them is closed by design on a
+   headless machine. The verify leg stays red on those two frames until #572's
+   re-take lands.
+4. #561's substance: this fix (#563, still open) and the product call #564
+   records -- the audit Account column rendering "nobody" for every admin
+   event. #564's half landed on main via #570 (`8242b125`); this PR carries
+   #563's half. #561 itself is closed (measured 2026-12-16: closed
+   2026-12-14T20:25:19Z); the closing reason is not readable from this box.
+   (Corrected 2026-12-16: the first merge's page said "#561 stays open".)
+5. Carried forward from the #559 unit's hand-off page (its PR #560 merged
    at f50e2d33); all three were owed at that page's push, both source pages
    below name them, and none has been answered since:
    - The login button's contrast, measured in PR #560's body: white on the
@@ -126,6 +180,94 @@ The stack's own round (D-0121, the PR's substance):
   `internal/web/narrow_width_test.go` is where the page-layout pins live.
   The fixture census refuses a stale trail: re-run the fixture's setup
   script before every capture session.
+
+---
+
+## Carried: main's issue-572 unit page (D-0129), merged at 0a5c29e3
+
+Carried whole, in its own words, as the record of what this merge brings in;
+spent items marked spent, still-owed items left standing. The live page above
+supersedes it for this branch.
+
+### NEXT — #572 / issue-572 unit (D-0129)
+
+State at push: branch `issue-572`, pull request #573. The lane's first tick landed
+the route decision (D-0129: the re-take runs over the guest-agent exec channel,
+measured reachable with the opencode@pve token) plus the provisioning it needs.
+This tick answers hermesvicowa's review of that entry (PRR_kwDOVGEN4c8AAAABe1a8IQ
+at d93e08b): the dangling `#1070` citation re-points at `#539` -- the reference
+the gitignore rule's own comment names ("Farm harness runs (#539)") -- the
+orphaned `CAPTURE_TARGET` parenthetical merges into one clause, and the entry
+file gains its end-of-file newline. No decision moves; `Checkpoint: 8242b125`
+stands. Gate verdicts and the post-push review state ride the pull-request body
+and the tick's hand-off, never this file.
+
+### What this branch ships
+
+- `DECISIONS/D-0129.md` -- the route decision for #572's re-take with its
+  measurements (the exec channel is reachable, root, bidirectional; ~85KB/s
+  effective) and what lost, plus this tick's review fixes (77e2574a).
+- Clone 103 of template plock-kde-tmpl, provisioned to the declared census: user
+  kid holds two lockable sessions (wayland/tty1 + tty2 through a `getty@tty2`
+  autologin override), the count both carried manifest entries declare
+  (`sessions: "2"`). Measured alive this tick -- GET
+  `/nodes/bottestfarm/qemu/103/status/current` answers status running, guest
+  agent up, tag `farm-harness`. Clones 101 and 102 -- earlier ticks' residue --
+  are destroyed with `purge=1`, zero residue verified by the harness.
+- The re-take itself is not on this branch yet: the frames are not re-shot. The
+  PR carries the decision and the provisioning, as its body says.
+
+### What is still owed (all of it, none silent)
+
+1. The re-take, which continues on this branch: transfer this host's Chrome over
+   the exec channel (serial ~1.9s per 60KB round trip; retry the intermittent
+   `permission.rejected` windows), run `testing/capture/fixture.sh` as kid so
+   `CAPTURE_TARGET` resolves to the session's user, retrieve the PNGs, and
+   re-record the manifest under the union-record rule -- `manifest.py record`
+   takes one `--fixture-env` per fixture photographed into the dir, so a
+   multi-fixture committed set dates every frame from both fixtures' receipts.
+   Then destroy clone 103: the entry's destroy condition is the tick that lands
+   or abandons the re-take, and the entry is the only durable thing marking 103
+   an asset, so keep this branch and 103's life coupled.
+2. Re-review of PR #573: the review stands `CHANGES_REQUESTED` at d93e08b until
+   hermesvicowa re-reviews the pushed fix (77e2574a). Nobody has been re-asked
+   -- requesting the review is the supervisor's path, not a tick's. (spent:
+   #573 merged at `0a5c29e3`, 2026-12-16T04:20:05Z, the journal read at this
+   unit's dispatch.)
+3. Carried forward from the #564 unit's page (its PR #570 merged at 8242b125):
+   - The login-button contrast finding, with its measurement: white on the
+     ticket's #a7c7e7 is 1.75:1, below WCAG AA's 4.5:1. The ticket's words are
+     the spec until someone says otherwise, and nobody has; the darker #4a7aa7
+     (4.53:1, passes AA) is recorded in D-0119 as the auditable flip. Its
+     premise still holds: `internal/web/static/app.css` has not moved since
+     a8adf959 (measured at this head).
+   - #539's boot-console observation: a person with PVE web credentials looks at
+     a hung fresh clone's boot screen and records why early boot stalls. #539
+     closed 2026-12-13 (measured); whether the observation was answered on close
+     is not readable from this box -- reopen it there if it was not.
+   - #529's last acceptance criterion is a manual run: on the Wayland seat that
+     printed `INCONCLUSIVE: it locked and confirmed…`, the same run must now
+     print the failure, with the `NOT CONFIRMED after 48s` line still present
+     below it. (#529's PR #534 merged at 361ed241; the manual run is the open
+     half.)
+
+### Hard rules for whoever picks this up
+
+- The full gate is `make verify`; work on a branch off `main`, review on the pull
+  request, a human merges. Merging is denied to a tick.
+- Clone 103 is an asset, not residue: D-0129 names it the in-progress capture
+  machine. Destroy it only when the re-take lands or is abandoned; destroy with
+  `purge=1` and verify zero residue (vmid absent from resources, no `vm-<id>*`
+  volumes on local-lvm, pool membership restored, `cluster/nextid` back where it
+  was).
+- `testing/farm/runs/` transcripts are secret-class -- they name a host, a vmid,
+  and a console ticket's one-shot password: gitignored, never committed (#539).
+- The census check refuses a capture whose live count does not equal the frame's
+  declared one. Do not stub the census: a stubbed census is the invention
+  #302/#294 name, forbidden by #572's hard rules and recorded as lost in
+  D-0129.
+- New decision entries are filed one per file as `DECISIONS/D-NNNN.md`;
+  `DECISIONS.md` is read, never appended.
 
 ---
 
@@ -226,7 +368,7 @@ This round (D-0128), to clear the verify leg's screenshot-manifest gate:
 - The full gate is `make verify`; work on a branch off `main`, review on the pull
   request, a human merges.
 - The audit hook's shape is (event, detail, actor): a new audit call site must pass
-  the acting admin's username or "" -- never a placeholder string like "unknown" or
+  the session's username or "" -- never a placeholder string like "unknown" or
   "admin". The trail's Actor is evidence; a placeholder recorded as the actor would
   make `?user=<placeholder>` a filter over accounts that performed nothing.
 - The Account column's "nobody" cell is for records that name no account at all; do
