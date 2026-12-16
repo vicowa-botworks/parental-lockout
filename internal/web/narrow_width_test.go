@@ -417,3 +417,39 @@ func TestTheStylesheetOwnsEveryFormControl(t *testing.T) {
 		}
 	}
 }
+
+// The column headings keep their whole words (#563).
+//
+// Same bargain as the two pins above: a grep pins presence, not effect. The effect IS measured --
+// the #561 walk's phase_ui_measurements counts the line boxes of every `table.rows thead th` at
+// 1024 px and files #563 from three lines -- but the walk is a manual run and CI has no Chrome,
+// so this string is what stands between a deleted declaration and a green build.
+//
+// The selector is pinned with the declaration, as a block, because the scope is half the rule.
+// `overflow-wrap` already appears in this file on `body` -- the `break-word`/`anywhere` pair --
+// so a grep of the property name alone would keep passing the day the rule lost its selector,
+// and both directions of the scope have a named harm: a bare `th` selector would reach the row
+// headers, whose usernames are bounded nowhere (the `body` block's own comment measures a
+// 300-character username setting the page), while a selector that drops `thead` leaves the
+// squeeze #563 names -- `overflow-wrap: anywhere` on `body` gives every cell a min-content width
+// of one character, and the auto table layout is then free to give a heading's column less than
+// the heading needs.
+func TestTheStylesheetKeepsColumnHeadingsWhole(t *testing.T) {
+	css, err := fs.ReadFile(Assets(), "app.css")
+	if err != nil {
+		t.Fatalf("app.css is not embedded: %v", err)
+	}
+	text := string(css)
+	for _, pin := range []struct{ want, why string }{
+		{"table.rows thead th {\n\toverflow-wrap: normal;\n}",
+			"a column heading can be squeezed narrower than its own word and break mid-word " +
+				"(#563: the audit page's Account heading measured 3 lines in a 60 px column at " +
+				"a 1024 px viewport); the selector is pinned with it because the rule belongs to " +
+				"the heading row only -- a bare `th` would reach the unbounded usernames in the " +
+				"row headers, and dropping `thead` leaves the squeeze in place"},
+	} {
+		if !strings.Contains(text, pin.want) {
+			t.Errorf("app.css no longer contains %q -- %s", pin.want, pin.why)
+		}
+	}
+}
