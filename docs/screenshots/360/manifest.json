@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-15T00:31:26Z",
-  "head": "7ae9d9c566e678f895ae87e6604e8e123afb348c",
+  "captured_at": "2026-12-16T05:52:32Z",
+  "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
   "pages": [
     {
       "capture": {
@@ -20,9 +20,9 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-12-15T00:31:25Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "7ae9d9c566e678f895ae87e6604e8e123afb348c",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "10135e14c0b9ad6e3128ecc3d99a956385cbd6f36abea4d6e8e5a846f6ff4298"
       },
       "png": "audit.png",
@@ -33,7 +33,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "6de73d023587c2b9346c9b88b724f35104dd1af8"
+      "sources_rev": "c30a34104ff3a57c86dea9799fa7da7d4ee3dfa1"
     },
     {
       "capture": {
@@ -69,9 +69,9 @@
       },
       "page": "/",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225"
       },
       "png": "dashboard.png",
@@ -92,7 +92,7 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+      "carried_from": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
       "page": "/lock",
       "png": "lock.png",
       "png_sha256": "2030b2132ee657c607313cf04906230674601a0fc19511130a54f10e8be180d8",
@@ -116,9 +116,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57"
       },
       "png": "profiles-refused.png",
@@ -143,9 +143,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec"
       },
       "png": "profiles.png",
@@ -170,9 +170,9 @@
       },
       "page": "/settings",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765"
       },
       "png": "settings.png",
@@ -193,7 +193,7 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+      "carried_from": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
       "page": "/testlock",
       "png": "testlock.png",
       "png_sha256": "3ab4db01efff2af3a102ed28afdf34871bd9cf88600ee99d6c3a56e834c08874",
@@ -214,9 +214,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-14T17:29:43Z",
+        "at": "2026-12-16T05:52:04Z",
         "fixture": "pages-noprof",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267"
       },
       "png": "users-no-profiles.png",
@@ -241,9 +241,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-14T17:29:40Z",
+        "at": "2026-12-16T05:51:25Z",
         "fixture": "pages",
-        "head": "8423a9a772a264f8bc99d87814c3b136cab6eda8",
+        "head": "ada723f2644c9e0e18d56afc0ee59ef4ec1f173e",
         "sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25"
       },
       "png": "users.png",
