@@ -1,16 +1,16 @@
-# NEXT — issue-565 unit (D-0123/D-0135), with the conflict:568 merge resolution (D-0133, D-0135)
+# NEXT — issue-565 unit (D-0123/D-0135/D-0137), with the conflict:568 merge resolution (D-0133, D-0135, D-0137)
 
 State at push: branch `agent/conflict-568`, cut from `issue-565`'s head `13ee86c6` --
 pull request #568's head, human-APPROVED at exactly that commit (two approvals; the
 review of 2026-12-16T07:06Z at this head is a correction and names no re-ask). Pushing
 `issue-565` would spend that approval, unrecoverable by any verb this unit has, so the
-unit stacks instead. Round 1 (D-0133, `fc4f0798`) merged the stack base at `f4fc5026`,
-which then carried main's tip `0a5c29e3`; round 2 (D-0135, this merge) merges the
-stack base's current head `origin/issue-563` at `ae01d628` -- the stack's third merge
-round, which carries main's tip `5286fb47` (#574's testfarm re-take, merged
-2026-12-16T09:57Z), measured -- so the pull request against main is mergeable by
-construction. #568 stays open; its head is an ancestor of this branch's. Gate verdicts
-and the post-push review state ride the pull-request body, never this file.
+unit stacks instead. Round 1 (D-0133, `fc4f0798`) merged the stack base at `f4fc5026`;
+round 2 (D-0135, `70a722b5`) merged the stack base's head `ae01d628`; main has since
+absorbed the whole stack (#567, merged 2026-12-16) and landed the census re-take's union
+record (D-0136), so round 3 (D-0137, this merge) merges `origin/main` at `247700c5`
+directly -- the stack base is now main itself, and the pull request against main is
+mergeable by construction. #568 stays open; its head is an ancestor of this branch's.
+Gate verdicts and the post-push review state ride the pull-request body, never this file.
 
 ## What the first merge round shipped (D-0133)
 
@@ -80,10 +80,38 @@ and the post-push review state ride the pull-request body, never this file.
   does not clear it here; the repair is a pages-fixture re-run and union record at
   this head (headless-capable; the precedent is `ada723f2`), owed below.
 
+## The third merge round (D-0137): main absorbed the stack (#567) and landed the census re-take (D-0136); this round merges main directly
+
+- Merge target: `origin/main` at `247700c5` -- #567 merged the whole stack (`issue-563`
+  at `ae01d628`) into main on 2026-12-16, and the census re-take's union record landed
+  with it (D-0136, `fa47bd03`: the two census frames re-shot on clone 101 at the merged
+  tree, pixels byte-identical to the stack's frames, the manifest gate green on main at
+  rc 0). The stack base is now main itself, so rounds 1 and 2's rule -- merge the stack's
+  base, not main -- has nothing left to chase: this round merges main directly, and the
+  merge result carries main's tip as an ancestor, so the pull request against main is
+  mergeable by construction.
+- Git refused one path: `NEXT.md` (both waves rewrote it whole). Everything else resolved
+  clean, measured: `docs/screenshots/360/manifest.json` imports main's D-0136 union
+  record whole -- this branch has not touched the screenshots directory since the merge
+  base `ae01d628` -- `DECISIONS/D-0136.md` arrives as a new file, and the #565 delta
+  (`testing/capture/cdp.py`, `testing/capture/pages.py`) and this branch's entries
+  (D-0123/D-0133/D-0135) are untouched by the merge.
+- The gate at this merge (measured): `manifest.py check` is red on exactly one frame --
+  `audit.png`, the same row round 1 named and round 2 measured: the merged history keeps
+  `13ee86c6` (round 1's merge, which moved the audit page's source) above the imported
+  claim `ada723f2`, and the run that took the pixels (`cb1a7b93`) and the claim both sit
+  behind it. `lock.png` and `testlock.png` are green at this merge for the first time:
+  main's D-0136 re-shoot receipts cover the merged tree's census-page sources. The audit
+  row's repair is prescribed and headless-capable at this head; spent within this
+  tick (owed item 1 below).
+- This page: extended with the third round; main's current page (`247700c5` -- the stack
+  page with the census re-take landing, D-0136) is carried as written below, replacing
+  the `ae01d628`-era carry.
+
 ## What this branch carries (both waves, in brief)
 
-- The #563 stack's substance (D-0121): `internal/web/static/app.css` keeps column
-  headings whole (`table.rows thead th { overflow-wrap: normal; }`), pinned by
+- The #563 stack's substance (D-0121, in main via #567 since 2026-12-16):
+  `internal/web/static/app.css` keeps column headings whole (`table.rows thead th { overflow-wrap: normal; }`), pinned by
   `internal/web/narrow_width_test.go`; seven of the nine frames re-taken on the moved
   sources, the census wall's two carried.
 - The #565 delta (D-0123): `testing/capture/cdp.py` reads the live browser generation
@@ -93,32 +121,34 @@ and the post-push review state ride the pull-request body, never this file.
   (`ada723f2`, union record at `5ed94384`): main merged twice into the stack, the pages
   fixtures re-run headless, all seven receipt-backed frames re-dated from the runs'
   receipts.
-- Round 1 (D-0133): the conflict:568 resolution above; round 2 (D-0135): the stack's current base -- carrying main's tip -- merged in, the collided D-0130 refiled as D-0135, the union manifest imported clean.
+- Round 1 (D-0133): the conflict:568 resolution above; round 2 (D-0135): the stack's current base -- carrying main's tip -- merged in, the collided D-0130 refiled as D-0135; round 3 (D-0137): main itself -- stack absorbed via #567, census re-take landed via D-0136 -- merged in, the D-0136 union record imported clean.
 
 ## What is still owed (all of it, none silent)
 
-1. The audit row's re-record at this merge -- round 1's (D-0133), still owed after
-   round 2 (D-0135): the merged history keeps `13ee86c6` (round 1's merge, which
-   moved the audit page's source) above the imported claim `ada723f2`, so the gate
-   refuses the row; the repair is a re-run of the pages fixture at this head and a
-   union record -- headless-capable (the precedent re-take ran headless at
-   `ada723f2`), one `--fixture-env` per fixture photographed into the dir and
-   `--shot` on every receipt-backed frame, and measure the Chrome generation first
-   (#565's drift class). Hand-editing the row's rev to the merge is the invention
-   #301/#294 name.
+1. ~~The audit row's re-record at this merge~~ (spent 2026-12-16, this tick: the
+   pages and pages-noprof fixtures re-run headless at this merge --
+   Chrome 159.0.8154.58, the pinned `NAV_BROWSER` generation, measured before the
+   run -- all seven receipt-backed frames byte-identical to the committed set, and
+   the union record re-dates them at the merge head with both fixtures' receipts;
+   `manifest.py check` green, rc 0, "9 photographs current", the follow-up commit
+   carrying the re-recorded manifest). The history stands: the row was red at every
+   merge round because the merged history keeps `13ee86c6` (round 1's merge, which
+   moved the audit page's source) above every imported claim; the re-run is the
+   repair #302's own sentence names, and hand-editing the row's rev to the merge
+   would have been the invention #301/#294 name. `lock.png`/`testlock.png` stay
+   carried -- their farm receipts' evidence is reachable through `carried_from`
+   `ae01d628`, and the gate's carried sentence says so.
 2. Review of this round's pull request, and the merge. Approvals come from others and a
    human merges; nobody has been re-asked -- requesting the review is the supervisor's
    path, not a tick's. #568's head is an ancestor of this branch's; whether #568 stays
    or closes as superseded once this merges is the human's call, not this tick's.
-3. The census wall's two frames, `lock.png` and `testlock.png`: the testfarm re-take
-   landed on main (#574, `5286fb47`), and this branch's union imports those rows --
-   but at the merged tree both rows are aged (the stack's `e2286347`, the newest
-   source for those pages, is not an ancestor of main's claim `0a5c29e3`), so the
-   verify leg stays red on exactly these two frames until a fresh testfarm re-take
-   runs on a tree carrying the merged sources. That re-take is a fresh unit's work --
-   the carried stack page names it owed -- and the census wall's history stands:
-   #566 closed 2026-12-16T00:41:30Z, superseded by #572 (open), the route decision
-   merged on main at `0a5c29e3`.
+3. ~~The census wall's two frames, `lock.png` and `testlock.png`~~ (spent 2026-12-16:
+   the re-take landed on main as D-0136 -- fresh clone 101, census fixed in-guest, both
+   fixtures FIT at 2/2, pixels byte-identical to the stack's frames, union record with
+   both receipts, `manifest.py check` green on main at rc 0 -- and this round's merge
+   imports those rows, measured green at this merge above). The history stands: #566
+   closed 2026-12-16T00:41:30Z, superseded by #572 (open), the route decision merged on
+   main at `0a5c29e3`, the re-take delivered on clone 101 with zero residue.
 4. Carried forward from the #559 unit's hand-off (its PR #560 merged at f50e2d33); all
    three were owed at that page's push, both source pages below name them, and none has
    been answered since:
@@ -457,9 +487,9 @@ This round (D-0128), to clear the verify leg's screenshot-manifest gate:
 ---
 
 
-## Carried: issue-563 unit page (D-0121, with D-0129/D-0132/D-0134), as written at ae01d628
+## Carried: issue-563 unit page (D-0121, with D-0129/D-0132/D-0134 and the census re-take landing D-0136), as written at 247700c5
 
-### NEXT — issue-563 unit (D-0121), with the conflict:567 merge rounds (D-0129, D-0132, D-0134)
+### NEXT — issue-563 unit (D-0121), with the conflict:567 merge rounds (D-0129, D-0132, D-0134) and the census re-take landing (D-0136)
 
 State at push: branch `issue-563`, pull request #567. The stack ships the fix that keeps
 column headings whole (D-0121, over checkpoint `7b8791e7`); the first merge round merges
@@ -471,10 +501,37 @@ at `ada723f2`, clearing the verify leg's third red (owed item 1, now spent); and
 third merge round merges origin/main's third advance -- #574, #572's testfarm re-take
 of the two census frames (D-0130) -- into the stack (D-0134, over checkpoint
 `58c6f657`): the union keeps both re-takes, and the merge ages main's two receipt rows
-against the stack's `app.css` commit (owed item 3). Gate verdicts and the post-push
-review state ride the pull-request body, never this file.
+against the stack's `app.css` commit (owed item 3) -- and that re-take landed this
+round (D-0136): both census frames re-shot on a fresh testfarm clone at the merged
+tree, pixels byte-identical to the committed set, union record restores the manifest
+gate to rc 0. Gate verdicts and the post-push review state ride the pull-request
+body, never this file.
 
 ### What this unit shipped
+
+The census re-take lands (D-0136):
+
+- The two census frames the merge aged -- `lock.png` and `testlock.png`, refused by
+  the claim arm because their capture head `0a5c29e3` does not carry the stack's
+  `app.css` commit `e2286347` -- re-shot on a fresh testfarm clone (101,
+  `plock-cap-567`) at `ae01d628`, the merged-sources tree: census fixed in-guest
+  (a `getty@tty2` autologin override; kid holds two lockable sessions, read live
+  through `loginctl`), Chrome 159.0.8154.107, plock built in-guest, both fixtures
+  FIT as kid at census 2/2. The frames came back byte-identical to the committed
+  pixels (the fix is inert at 360 px), so the commit carries the manifest alone.
+- Recorded under the union rule: four `--fixture-env` (this host's `pages` and
+  `pages-noprof`, the guest's `lock` and `testlock`) plus `--shot` on all nine
+  frames, because `record` stamps a receipt only for shot frames and a record over
+  the two new envs alone would drop the seven pages receipts (caught and redone).
+  The landed manifest is the preceding tick's artifact, restored from the
+  supervisor's dispatch-time quarantine and measured rc 0 here: nine photographs
+  current against their sources, nine receipt-backed.
+- Clone 101 destroyed the same tick: harness destroy, graceful shutdown answered in
+  ~5 s, `purge=1`, residue verified twice -- by the harness (config gone, vmid
+  absent, no `vm-101*` volumes) and independently (pool `testlab` back to
+  100/9000/9001, `cluster/nextid` unmoved at 101, the clone having been
+  explicit-vmid). What remains is CI: the rollup at the pushed head is the arbiter
+  (#377).
 
 The third merge round (D-0134):
 
@@ -651,8 +708,16 @@ The stack's own round (D-0121, the PR's substance):
    (Updated at the third merge round: the reviews standing at `f4fc5026` are
    all COMMENTs over the red gate; neither the second nor the third merge
    round's push spends an approval -- there is none standing to spend.)
-3. The two census frames, `lock.png` and `testlock.png`: the wall has moved,
-   not cleared. (Superseded 2026-12-16 by the third merge round: this item
+   (Updated at the census re-take round: same -- no approval stands at the
+   pushed head, so this round's push spends nothing.)
+3. ~~The two census frames, `lock.png` and `testlock.png`: the re-take lands on
+   the merged tree.~~ (spent: the re-take landed -- D-0136, this round: fresh
+   clone 101, census fixed in-guest, both fixtures FIT as kid at 2/2 on the
+   merged tree `ae01d628`, pixels byte-identical to the committed set, union
+   record restores the manifest gate to rc 0, clone destroyed with zero residue
+   verified twice. See "What this unit shipped" above.) The original
+   prescription, kept as the record of what was owed: the wall had moved, not
+   cleared. (Superseded 2026-12-16 by the third merge round: this item
    said the frames stay carried and the wall is #572's to clear; #572's
    re-take landed via #574 -- D-0130: re-shot on clone 103 under the declared
    census, receipt-backed at `0a5c29e3`, clone destroyed with residue
