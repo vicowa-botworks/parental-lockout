@@ -1,46 +1,39 @@
-# NEXT — #572 / issue-572 unit (D-0129)
+# NEXT — #572 / issue-572 unit (D-0130)
 
-State at push: branch `issue-572`, pull request #573. The lane's first tick landed
-the route decision (D-0129: the re-take runs over the guest-agent exec channel,
-measured reachable with the opencode@pve token) plus the provisioning it needs.
-This tick answers hermesvicowa's review of that entry (PRR_kwDOVGEN4c8AAAABe1a8IQ
-at d93e08b): the dangling `#1070` citation re-points at `#539` -- the reference
-the gitignore rule's own comment names ("Farm harness runs (#539)") -- the
-orphaned `CAPTURE_TARGET` parenthetical merges into one clause, and the entry
-file gains its end-of-file newline. No decision moves; `Checkpoint: 8242b125`
-stands. Gate verdicts and the post-push review state ride the pull-request body
-and the tick's hand-off, never this file.
+State at push: branch `issue-572`, pull request open for this tick. The lane's
+first tick landed the route decision (D-0129: the re-take runs over the
+guest-agent exec channel) and the provisioning clone 103 needed; the tick after
+it staged the tree and ran the fixtures in-guest; THIS tick retrieves the
+frames, records them, and closes the unit. The re-take is on this branch:
+`docs/screenshots/360/lock.png` and `testlock.png` are re-shot under the
+declared census (2 lockable sessions, read live through `/usr/bin/loginctl`),
+receipt-backed at 0a5c29e3, and `manifest.json` records all nine frames. No
+decision moves except D-0130 (the data plane and the record's side effects);
+`Checkpoint: 6edc29e2` preceded it.
 
 ## What this branch ships
 
-- `DECISIONS/D-0129.md` -- the route decision for #572's re-take with its
-  measurements (the exec channel is reachable, root, bidirectional; ~85KB/s
-  effective) and what lost, plus this tick's review fixes (77e2574a).
-- Clone 103 of template plock-kde-tmpl, provisioned to the declared census: user
-  kid holds two lockable sessions (wayland/tty1 + tty2 through a `getty@tty2`
-  autologin override), the count both carried manifest entries declare
-  (`sessions: "2"`). Measured alive this tick -- GET
-  `/nodes/bottestfarm/qemu/103/status/current` answers status running, guest
-  agent up, tag `farm-harness`. Clones 101 and 102 -- earlier ticks' residue --
-  are destroyed with `purge=1`, zero residue verified by the harness.
-- The re-take itself is not on this branch yet: the frames are not re-shot. The
-  PR carries the decision and the provisioning, as its body says.
+- The re-shot `lock.png` (141708 B, sha256 2aa49a33...) and `testlock.png`
+  (102266 B), each byte-equal to its in-guest receipt before it was written
+  into the tree; `manifest.json` recorded under the union rule with
+  `--fixture-env` per re-shot fixture and `--shot` per re-shot frame.
+- `DECISIONS/D-0130.md` -- the data plane, the record's side effects (the seven
+  pages frames re-ground as `carried_from` 7ae9d9c5 because their receipts never
+  left the old host -- synthesizing them would forge #302's evidence chain), and
+  the destroy of clone 103.
+- Clone 103 destroyed this tick with `purge=1`, residue verified (vmid absent,
+  no `vm-103*` volumes, pool restored, `cluster/nextid` back).
 
 ## What is still owed (all of it, none silent)
 
-1. The re-take, which continues on this branch: transfer this host's Chrome over
-   the exec channel (serial ~1.9s per 60KB round trip; retry the intermittent
-   `permission.rejected` windows), run `testing/capture/fixture.sh` as kid so
-   `CAPTURE_TARGET` resolves to the session's user, retrieve the PNGs, and
-   re-record the manifest under the union-record rule -- `manifest.py record`
-   takes one `--fixture-env` per fixture photographed into the dir, so a
-   multi-fixture committed set dates every frame from both fixtures' receipts.
-   Then destroy clone 103: the entry's destroy condition is the tick that lands
-   or abandons the re-take, and the entry is the only durable thing marking 103
-   an asset, so keep this branch and 103's life coupled.
-2. Re-review of PR #573: the review stands `CHANGES_REQUESTED` at d93e08b until
-   hermesvicowa re-reviews the pushed fix (77e2574a). Nobody has been re-asked
-   -- requesting the review is the supervisor's path, not a tick's.
+1. Review of this PR. The gate state at push is quoted in the PR body: the
+   manifest leg was run and is green (check sentence above); the full `make
+   verify` had not completed when the tick's deadline hit, so the CI rollup at
+   the pushed head is the arbiter (#377).
+2. The seven pages frames carry no receipt on this host's evidence: the gate's
+   sentence says their dates stand on the manifest's arithmetic (#302). A
+   pages-fixture run with the receipts present would re-vouch them; that is a
+   fresh unit, not this issue's remainder.
 3. Carried forward from the #564 unit's page (its PR #570 merged at 8242b125):
    - The login-button contrast finding, with its measurement: white on the
      ticket's #a7c7e7 is 1.75:1, below WCAG AA's 4.5:1. The ticket's words are
@@ -62,16 +55,12 @@ and the tick's hand-off, never this file.
 
 - The full gate is `make verify`; work on a branch off `main`, review on the pull
   request, a human merges. Merging is denied to a tick.
-- Clone 103 is an asset, not residue: D-0129 names it the in-progress capture
-  machine. Destroy it only when the re-take lands or is abandoned; destroy with
-  `purge=1` and verify zero residue (vmid absent from resources, no `vm-<id>*`
-  volumes on local-lvm, pool membership restored, `cluster/nextid` back where it
-  was).
+- Clone 103 is destroyed and verified; do not look for it. A re-take of anything
+  else provisions fresh under D-0129's route -- the census wall is why this unit
+  existed, and stubbing a census is the invention #302/#294 name, forbidden.
 - `testing/farm/runs/` transcripts are secret-class -- they name a host, a vmid,
   and a console ticket's one-shot password: gitignored, never committed (#539).
 - The census check refuses a capture whose live count does not equal the frame's
-  declared one. Do not stub the census: a stubbed census is the invention
-  #302/#294 name, forbidden by #572's hard rules and recorded as lost in
-  D-0129.
+  declared one. Do not stub the census.
 - New decision entries are filed one per file as `DECISIONS/D-NNNN.md`;
   `DECISIONS.md` is read, never appended.
