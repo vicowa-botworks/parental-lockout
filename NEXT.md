@@ -1,98 +1,77 @@
-# NEXT — #564 / issue-564 unit (D-0128)
+# NEXT — #572 / issue-572 unit (D-0129)
 
-State at push: branch `issue-564`. The first round shipped the audit page's
-Account-column attribution (D-0127, over checkpoint `6d36d790`); this round re-records
-the screenshot manifest so the verify leg's gate (#302) is green -- the pages fixture
-seeds its audit rows in the writer's new actor shape (D-0128, over checkpoint
-`22328353`), and the nav transcription is the sibling's, cherry-picked whole. Gate
-verdicts and the post-push review state ride the pull-request body, never this file.
+State at push: branch `issue-572`, pull request #573. The lane's first tick landed
+the route decision (D-0129: the re-take runs over the guest-agent exec channel,
+measured reachable with the opencode@pve token) plus the provisioning it needs.
+This tick answers hermesvicowa's review of that entry (PRR_kwDOVGEN4c8AAAABe1a8IQ
+at d93e08b): the dangling `#1070` citation re-points at `#539` -- the reference
+the gitignore rule's own comment names ("Farm harness runs (#539)") -- the
+orphaned `CAPTURE_TARGET` parenthetical merges into one clause, and the entry
+file gains its end-of-file newline. No decision moves; `Checkpoint: 8242b125`
+stands. Gate verdicts and the post-push review state ride the pull-request body
+and the tick's hand-off, never this file.
 
-## What this unit shipped
+## What this branch ships
 
-- The web audit writer records the acting administrator: the audit hook's shape
-  widens to (event, detail, actor), every mutation call site passes the session's
-  username, and a pre-authentication event records an empty actor rather than a
-  guessed one. The trail now answers "who changed this" for every mutation the
-  interface can perform.
-- The audit page's Account column falls back to the record's Actor when the record
-  carries no target account, and says "nobody" only for a record neither field names
-  -- a pre-authentication failure, a throttle -- where no account caused the event.
-- The `?user=` filter matches Username or Actor exactly, so an admin's own mutations
-  are found by the admin's name and a child's lockouts are found by the child's, as
-  before.
-- Four tests in `internal/web/audit_actor_test.go` pin the attribution, the empty
-  actor, the three cells, and the filter on either field.
-- Ten mutation anchors in `scripts/mutations/web.json` re-pointed at the widened call
-  sites -- the writer's signature change moved the lines they guard; no mutant's
-  intent changed, and the self-test holds.
-- `DECISIONS/D-0127.md` -- the product call the ticket owed, and what lost.
-
-This round (D-0128), to clear the verify leg's screenshot-manifest gate:
-
-- The pages fixture's seeded audit rows follow the writer D-0127 widened:
-  `override.granted` names the session account (`parent`), `auth.failure` records an
-  empty actor, and the engine's rows carry Username and no actor -- the frame
-  photographs the trail the product now writes, not a placeholder. The seed change is
-  the prior tick's quarantined edit, restored from the supervisor's stash and
-  re-verified against the writer.
-- The nav transcription is the sibling unit's, cherry-picked whole (`7ae9d9c5`, the
-  same change #567 and #568 carry): this host's Chrome renders the 360 px row wider
-  than the 21 Nov boxes, and #565 measured the drift with the tree pinned -- the
-  machine moved, not the page. The capture run validated those boxes on this tree
-  independently: the witness passes, 6/6 pages fit at 360 px and 1024 px.
-- The six pages-fixture frames are re-shot and the manifest re-recorded from the run's
-  receipts (`runs/pages/capture.json`); the driver records atomically (#222), so the
-  branch cannot ship five stale frames and one fresh one. `lock.png`, `testlock.png`
-  and `users-no-profiles.png` stay carried -- their sources did not move on this tree,
-  and an honest `carried_from` row is what the manifest says is honest when a run did
-  not re-take them. `manifest.py check` is green: 9 photographs current.
-- `DECISIONS/D-0128.md` -- the fixture-shape call, and what lost.
+- `DECISIONS/D-0129.md` -- the route decision for #572's re-take with its
+  measurements (the exec channel is reachable, root, bidirectional; ~85KB/s
+  effective) and what lost, plus this tick's review fixes (77e2574a).
+- Clone 103 of template plock-kde-tmpl, provisioned to the declared census: user
+  kid holds two lockable sessions (wayland/tty1 + tty2 through a `getty@tty2`
+  autologin override), the count both carried manifest entries declare
+  (`sessions: "2"`). Measured alive this tick -- GET
+  `/nodes/bottestfarm/qemu/103/status/current` answers status running, guest
+  agent up, tag `farm-harness`. Clones 101 and 102 -- earlier ticks' residue --
+  are destroyed with `purge=1`, zero residue verified by the harness.
+- The re-take itself is not on this branch yet: the frames are not re-shot. The
+  PR carries the decision and the provisioning, as its body says.
 
 ## What is still owed (all of it, none silent)
 
-1. Review of this branch's pull request. Approvals come from others; a human merges.
-2. The full mutation battery (`make check-mutations`, the per-mutant compile) was not
-   run to completion before push: the self-test and the anchor match are verified at
-   this head, and CI runs the battery as its own job.
-3. Carried forward from the #559 unit's hand-off (its PR #560 merged at ebca4d08):
-   - The login-button contrast finding, with its measurement: white on the ticket's
-     #a7c7e7 is 1.75:1, below WCAG AA's 4.5:1. The ticket's words are the spec until
-     someone says otherwise, and nobody has; the darker #4a7aa7 (4.53:1, passes AA)
-     is recorded in D-0119 as the auditable flip.
-   - #539's boot-console observation: a person with PVE web credentials looks at a
-     hung fresh clone's boot screen and records why early boot stalls. Until that is
-     answered, whether `create` verifies is luck, and the harness can only tell you
-     which.
+1. The re-take, which continues on this branch: transfer this host's Chrome over
+   the exec channel (serial ~1.9s per 60KB round trip; retry the intermittent
+   `permission.rejected` windows), run `testing/capture/fixture.sh` as kid so
+   `CAPTURE_TARGET` resolves to the session's user, retrieve the PNGs, and
+   re-record the manifest under the union-record rule -- `manifest.py record`
+   takes one `--fixture-env` per fixture photographed into the dir, so a
+   multi-fixture committed set dates every frame from both fixtures' receipts.
+   Then destroy clone 103: the entry's destroy condition is the tick that lands
+   or abandons the re-take, and the entry is the only durable thing marking 103
+   an asset, so keep this branch and 103's life coupled.
+2. Re-review of PR #573: the review stands `CHANGES_REQUESTED` at d93e08b until
+   hermesvicowa re-reviews the pushed fix (77e2574a). Nobody has been re-asked
+   -- requesting the review is the supervisor's path, not a tick's.
+3. Carried forward from the #564 unit's page (its PR #570 merged at 8242b125):
+   - The login-button contrast finding, with its measurement: white on the
+     ticket's #a7c7e7 is 1.75:1, below WCAG AA's 4.5:1. The ticket's words are
+     the spec until someone says otherwise, and nobody has; the darker #4a7aa7
+     (4.53:1, passes AA) is recorded in D-0119 as the auditable flip. Its
+     premise still holds: `internal/web/static/app.css` has not moved since
+     a8adf959 (measured at this head).
+   - #539's boot-console observation: a person with PVE web credentials looks at
+     a hung fresh clone's boot screen and records why early boot stalls. #539
+     closed 2026-12-13 (measured); whether the observation was answered on close
+     is not readable from this box -- reopen it there if it was not.
    - #529's last acceptance criterion is a manual run: on the Wayland seat that
-     printed `INCONCLUSIVE: it locked and confirmed…`, the same run must now print
-     the failure, with the `NOT CONFIRMED after 48s` line still present below it.
-4. The screenshot-manifest census wall (#566, escalated as D-0125 on PR #569): the
-   two frames `lock.png` and `testlock.png` pin a two-lockable-session census this
-   box no longer holds. This branch does not touch them and does not carry #567's
-   stack; whoever merges next reconciles. This round cleared the gate for the six
-   pages-fixture frames on this tree; `users-no-profiles.png` also stays carried here
-   because its sources did not move on this branch (on #567's tree `app.css` moved and
-   it was re-taken -- the merge takes #567's re-taken frame). The re-transcription
-   (`7ae9d9c5`) is the same change #567 and #568 carry; when those merge first, this
-   branch's copy collapses to nothing and the merge takes the stack's. Expect
-   `users-no-profiles.png` and `manifest.json` to conflict at that merge and resolve
-   them in the stack's favour: its re-taken frame is the one that matches the moved
-   `app.css`.
+     printed `INCONCLUSIVE: it locked and confirmed…`, the same run must now
+     print the failure, with the `NOT CONFIRMED after 48s` line still present
+     below it. (#529's PR #534 merged at 361ed241; the manual run is the open
+     half.)
 
 ## Hard rules for whoever picks this up
 
 - The full gate is `make verify`; work on a branch off `main`, review on the pull
-  request, a human merges.
-- The audit hook's shape is (event, detail, actor): a new audit call site must pass
-  the acting admin's username or "" -- never a placeholder string like "unknown" or
-  "admin". The trail's Actor is evidence; a placeholder recorded as the actor would
-  make `?user=<placeholder>` a filter over accounts that performed nothing.
-- The Account column's "nobody" cell is for records that name no account at all; do
-  not "fix" it back to Username-always.
-- New decision entries are filed one per file as `DECISIONS/D-NNNN.md`; `DECISIONS.md`
-  is read, never appended.
-- The nav transcription boxes (`_NAV_ROWS`/`NAV_HEADER` in `testing/capture/pages.py`)
-  are machine-rendered geometry: Chrome on the capturing host measures them, not the
-  tree. A Chrome update re-breaks them on an unchanged page -- #565 files the class.
-  Before editing anything on a drift refusal, measure which side moved (the refusal's
-  own tie-break): the tree's nav markup/CSS, or the browser generation.
+  request, a human merges. Merging is denied to a tick.
+- Clone 103 is an asset, not residue: D-0129 names it the in-progress capture
+  machine. Destroy it only when the re-take lands or is abandoned; destroy with
+  `purge=1` and verify zero residue (vmid absent from resources, no `vm-<id>*`
+  volumes on local-lvm, pool membership restored, `cluster/nextid` back where it
+  was).
+- `testing/farm/runs/` transcripts are secret-class -- they name a host, a vmid,
+  and a console ticket's one-shot password: gitignored, never committed (#539).
+- The census check refuses a capture whose live count does not equal the frame's
+  declared one. Do not stub the census: a stubbed census is the invention
+  #302/#294 name, forbidden by #572's hard rules and recorded as lost in
+  D-0129.
+- New decision entries are filed one per file as `DECISIONS/D-NNNN.md`;
+  `DECISIONS.md` is read, never appended.
