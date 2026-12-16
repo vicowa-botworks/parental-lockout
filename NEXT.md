@@ -3,12 +3,32 @@
 State at push: branch `issue-563`, pull request #567. The stack ships the fix that keeps
 column headings whole (D-0121, over checkpoint `7b8791e7`); the first merge round merges
 origin/main -- #570's audit-actor round, D-0127/D-0128 -- into the stack (D-0129, over
-checkpoint `d19cadd7`, landed `c30a3410`); this round merges origin/main's second advance
--- #573, #572's re-take route decision, itself numbered D-0129 -- so PR #567 can merge
-(D-0132, over checkpoint `75e4f329`). Gate verdicts and the post-push review state ride
-the pull-request body, never this file.
+checkpoint `d19cadd7`, landed `c30a3410`); the second merge round merges origin/main's
+second advance -- #573, #572's re-take route decision, itself numbered D-0129 (D-0132,
+over checkpoint `75e4f329`); and the audit re-take the merge rounds owed landed headless
+at `ada723f2`, clearing the verify leg's third red (owed item 1, now spent). Gate verdicts
+and the post-push review state ride the pull-request body, never this file.
 
 ## What this unit shipped
+
+The audit re-take (the `checks_failing:567` tick; owed item 1 below, now spent):
+
+- The pages fixture and the pages-noprof fixture re-run headless at `ada723f2`,
+  and the manifest re-recorded as a union record -- one `--fixture-env` per
+  fixture photographed into the dir, `--shot` on every receipt-backed frame
+  (owed item 1's prescription, measured 2026-12-15 on PR #569's branch). The
+  Chrome generation was measured first: 159.0.8154.58, the pinned generation
+  the transcription expects, so #565's drift class was not triggered.
+- All seven receipt-backed frames are re-dated from the run's receipts
+  (`runs/pages/capture.json`, `runs/pages-noprof/capture.json`, both at
+  `ada723f2`). The pixels are byte-identical to the committed set -- a
+  deterministic re-take, `git diff` moves no PNG -- so the commit carries the
+  manifest alone. `audit.png`'s row is re-dated from the run's receipt and the
+  verify leg's third red clears: the gate's "sources have moved to
+  c30a34104ff3" refusal is gone.
+- `lock.png` and `testlock.png` stay carried -- the census wall (#566, routed
+  to #572's testfarm re-take) is unchanged by a headless re-take, and the
+  verify leg stays red on those two frames until #572's re-take lands.
 
 The second merge round (D-0132):
 
@@ -99,7 +119,13 @@ The stack's own round (D-0121, the PR's substance):
 
 ## What is still owed (all of it, none silent)
 
-1. The audit frame's re-take -- the verify leg's third red. The audit row
+1. ~~The audit frame's re-take -- the verify leg's third red.~~ (spent: the
+   re-take landed headless at `ada723f2` -- both page fixtures re-run at that
+   head, union record with both fixtures' receipts on every receipt-backed
+   frame, Chrome 159.0.8154.58 measured first; the audit row re-dates and the
+   leg's reds drop to the two census-walled frames. See "What this unit shipped"
+   above.) The original prescription, kept as the record of what was owed:
+   The audit row
    carries main's pre-merge claim and the gate refuses it because the merge
    commit is itself the audit page's newest source; nothing in the tree
    supplies the re-record the first merge's entry claimed (measured, review
@@ -124,7 +150,10 @@ The stack's own round (D-0121, the PR's substance):
 3. The census wall's two frames, `lock.png` and `testlock.png`, stay carried
    by this branch and this merge does not settle the wall. #566 is closed
    (measured 2026-12-16: closed 2026-12-16T00:41:30Z) superseded by #572,
-   which carries the routed re-take -- the testfarm route, with clone 103 held
+   open -- the re-take itself has not landed: #573 merged at `8ad7476b`
+   carrying the route decision and the clone-103 provisioning, and the
+   re-take continues from there on a fresh branch (its branch was deleted
+   with the merge) -- the testfarm route, with clone 103 held
    as the capture asset (the carried issue-572 page below). The frames pin a
    two-lockable-session census this box no longer holds (measured 2026-12-14:
    `plock status --json` answers zero sessions, no warnings), and every door
