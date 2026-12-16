@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-16T09:34:10Z",
-  "head": "6edc29e23fe69b50c5c745ec4a5af07b6825b406",
+  "captured_at": "2026-12-16T13:31:40Z",
+  "head": "ae01d6289b3c6b496eba6ec24eb2441a6671a387",
   "pages": [
     {
       "capture": {
@@ -94,9 +94,9 @@
       },
       "page": "/lock",
       "photographed": {
-        "at": "2026-12-16T08:47:46Z",
+        "at": "2026-12-16T13:27:35Z",
         "fixture": "lock",
-        "head": "0a5c29e34d651789cdf0755c7705413789af9503",
+        "head": "ae01d6289b3c6b496eba6ec24eb2441a6671a387",
         "sha256": "2aa49a332084389f8331710464d261dc96ffac6252b32128339d48111cd3b647"
       },
       "png": "lock.png",
@@ -107,7 +107,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {
@@ -200,9 +200,9 @@
       },
       "page": "/testlock",
       "photographed": {
-        "at": "2026-12-16T08:47:49Z",
+        "at": "2026-12-16T13:28:36Z",
         "fixture": "testlock",
-        "head": "0a5c29e34d651789cdf0755c7705413789af9503",
+        "head": "ae01d6289b3c6b496eba6ec24eb2441a6671a387",
         "sha256": "e40e8bc3960642f1f607bad1aa148597d27e917511f500f963b1869dc90758ef"
       },
       "png": "testlock.png",
@@ -213,7 +213,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "a8adf95973ca20677cc0211f885cd44b0a6898d1"
+      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
     },
     {
       "capture": {

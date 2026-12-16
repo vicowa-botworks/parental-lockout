@@ -1,4 +1,4 @@
-# NEXT — issue-563 unit (D-0121), with the conflict:567 merge rounds (D-0129, D-0132, D-0134)
+# NEXT — issue-563 unit (D-0121), with the conflict:567 merge rounds (D-0129, D-0132, D-0134) and the census re-take landing (D-0136)
 
 State at push: branch `issue-563`, pull request #567. The stack ships the fix that keeps
 column headings whole (D-0121, over checkpoint `7b8791e7`); the first merge round merges
@@ -10,10 +10,37 @@ at `ada723f2`, clearing the verify leg's third red (owed item 1, now spent); and
 third merge round merges origin/main's third advance -- #574, #572's testfarm re-take
 of the two census frames (D-0130) -- into the stack (D-0134, over checkpoint
 `58c6f657`): the union keeps both re-takes, and the merge ages main's two receipt rows
-against the stack's `app.css` commit (owed item 3). Gate verdicts and the post-push
-review state ride the pull-request body, never this file.
+against the stack's `app.css` commit (owed item 3) -- and that re-take landed this
+round (D-0136): both census frames re-shot on a fresh testfarm clone at the merged
+tree, pixels byte-identical to the committed set, union record restores the manifest
+gate to rc 0. Gate verdicts and the post-push review state ride the pull-request
+body, never this file.
 
 ## What this unit shipped
+
+The census re-take lands (D-0136):
+
+- The two census frames the merge aged -- `lock.png` and `testlock.png`, refused by
+  the claim arm because their capture head `0a5c29e3` does not carry the stack's
+  `app.css` commit `e2286347` -- re-shot on a fresh testfarm clone (101,
+  `plock-cap-567`) at `ae01d628`, the merged-sources tree: census fixed in-guest
+  (a `getty@tty2` autologin override; kid holds two lockable sessions, read live
+  through `loginctl`), Chrome 159.0.8154.107, plock built in-guest, both fixtures
+  FIT as kid at census 2/2. The frames came back byte-identical to the committed
+  pixels (the fix is inert at 360 px), so the commit carries the manifest alone.
+- Recorded under the union rule: four `--fixture-env` (this host's `pages` and
+  `pages-noprof`, the guest's `lock` and `testlock`) plus `--shot` on all nine
+  frames, because `record` stamps a receipt only for shot frames and a record over
+  the two new envs alone would drop the seven pages receipts (caught and redone).
+  The landed manifest is the preceding tick's artifact, restored from the
+  supervisor's dispatch-time quarantine and measured rc 0 here: nine photographs
+  current against their sources, nine receipt-backed.
+- Clone 101 destroyed the same tick: harness destroy, graceful shutdown answered in
+  ~5 s, `purge=1`, residue verified twice -- by the harness (config gone, vmid
+  absent, no `vm-101*` volumes) and independently (pool `testlab` back to
+  100/9000/9001, `cluster/nextid` unmoved at 101, the clone having been
+  explicit-vmid). What remains is CI: the rollup at the pushed head is the arbiter
+  (#377).
 
 The third merge round (D-0134):
 
@@ -190,8 +217,16 @@ The stack's own round (D-0121, the PR's substance):
    (Updated at the third merge round: the reviews standing at `f4fc5026` are
    all COMMENTs over the red gate; neither the second nor the third merge
    round's push spends an approval -- there is none standing to spend.)
-3. The two census frames, `lock.png` and `testlock.png`: the wall has moved,
-   not cleared. (Superseded 2026-12-16 by the third merge round: this item
+   (Updated at the census re-take round: same -- no approval stands at the
+   pushed head, so this round's push spends nothing.)
+3. ~~The two census frames, `lock.png` and `testlock.png`: the re-take lands on
+   the merged tree.~~ (spent: the re-take landed -- D-0136, this round: fresh
+   clone 101, census fixed in-guest, both fixtures FIT as kid at 2/2 on the
+   merged tree `ae01d628`, pixels byte-identical to the committed set, union
+   record restores the manifest gate to rc 0, clone destroyed with zero residue
+   verified twice. See "What this unit shipped" above.) The original
+   prescription, kept as the record of what was owed: the wall had moved, not
+   cleared. (Superseded 2026-12-16 by the third merge round: this item
    said the frames stay carried and the wall is #572's to clear; #572's
    re-take landed via #574 -- D-0130: re-shot on clone 103 under the declared
    census, receipt-backed at `0a5c29e3`, clone destroyed with residue
