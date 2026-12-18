@@ -1217,7 +1217,7 @@ def main(shoot_fn=None, record_fn=None):
 # an entry naming the thing it claims to guard, and the pass breaks it and requires THAT rule to go
 # red. A rule added without an entry reddens the run rather than passing unexamined, so the number
 # here and the table there are the two halves of one claim.
-EXPECTED_RULES = 90  # +2 from #565: the attribution tail, and the driver that carries the version
+EXPECTED_RULES = 91  # +1 from #565's live-side finding: the reader reads the field the build carries
 
 
 # The bytes `_FakeSession.screenshot()` hands `cdp.capture_refused`, spelled a SECOND time inside
@@ -2804,6 +2804,8 @@ RULE_PROBES = {
      ("hollow", "cdp.require_nav_transcribed"),
     "the driver carries the live browser version into the witness":
      ("hollow", "cdp.require_nav_transcribed"),
+    "the live version is read from where the build carries it":
+     ("hollow", "cdp._version_from_reply"),
     "a section without a transcribed row refuses":
      ("returns", "pages.transcribed_nav", []),
     "the accepted mark is printed":
@@ -5040,6 +5042,48 @@ def self_test():
             problems.append(f"the driver did not report the unreadable live side as unattributed: "
                             f"{refusal!r}")
 
+    def the_live_version_is_read_from_where_the_build_carries_it(problems):
+        """`browser_version` reads the generation off the field this build actually carries (#565).
+
+        Measured 18 Dec 2026 on this host's official google-chrome-stable 159.0.8154.58-1:
+        `Browser.getVersion` answers `revision` with the Blink build hash ("@dddaafb3...", the
+        hash the binary's own `WebKit-Version` carries) and the version in `product`
+        ("Chrome/159.0.8154.58"). A reader that took `revision` alone cannot read this build, so
+        every drift on the capture host took the cannot-attribute tail and the changed-generation
+        answer -- #565's remedy -- never fired. The reader strips the product name, falls back to
+        `revision`, and answers None only when neither field carries a comparable version. The
+        arms pin each shape, and the wiring arm drives the real `Session` through a fake socket,
+        so the rule fails when the reader is rewired to one field again.
+        """
+        hash_build = {"product": "Chrome/160.0.8548.12",
+                      "revision": "@dddaafb376caed960222ec039fe068737c3bb2db"}
+        cases = (
+            (hash_build, "160.0.8548.12"),
+            ({"product": "", "revision": "159.0.8154.58"}, "159.0.8154.58"),
+            ({"product": "Chrome/x",
+              "revision": "@dddaafb376caed960222ec039fe068737c3bb2db"}, None),
+            ({}, None),
+            (None, None),
+        )
+        for reply, want in cases:
+            got = cdp._version_from_reply(reply)
+            if got != want:
+                problems.append(f"the live-version reader answered {got!r} for {reply!r}, "
+                                f"want {want!r}")
+
+        class _VersionWS:
+            def __init__(self, reply):
+                self._reply = reply
+
+            def call(self, mid, method, params=None):
+                return self._reply
+
+        for reply, want in cases[:2]:
+            got = cdp.Session(_VersionWS(reply), 360).browser_version()
+            if got != want:
+                problems.append(f"the session's live-version read answered {got!r} for a reply "
+                                f"carrying {want!r}, so the reader is not reading it")
+
     def a_section_without_a_transcribed_row_refuses(problems):
         """A section nobody transcribed is refused, not silently unmeasured (#468).
 
@@ -5919,6 +5963,10 @@ def self_test():
          a_nav_drift_names_the_browser_generation_or_refuses_to_attribute)
     rule("the driver carries the live browser version into the witness",
          the_driver_carries_the_live_browser_version_into_the_witness)
+    # #565's live-side finding: the reader above compares generations, so the field the live
+    # half reads has to be the one this build carries -- measured, not assumed.
+    rule("the live version is read from where the build carries it",
+         the_live_version_is_read_from_where_the_build_carries_it)
     rule("a section without a transcribed row refuses",
          a_section_without_a_transcribed_row_refuses)
     rule("the accepted mark is printed", the_mark_is_printed_for_every_page)

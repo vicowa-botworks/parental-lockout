@@ -792,16 +792,18 @@ class Session:
 
         The live half of the #565 comparison the nav witness makes: read once per session and
         cached, because the browser does not change version under a run and every page of the
-        run must be refused against the same generation or none is. A session that cannot
-        answer -- no browser, a dead connection, a reply without a revision -- answers None, and
-        the witness then refuses to attribute a drift rather than guess which side moved.
+        run must be refused against the same generation or none is. Which field carries the
+        version is measured, not assumed -- see `_version_from_reply`; on this host's build the
+        reply's `revision` is a git hash and the version is in `product`. A session that cannot
+        answer -- no browser, a dead connection, a reply carrying no comparable version -- answers
+        None, and the witness then refuses to attribute a drift rather than guess which side moved.
         """
         if self._browser_version is _UNREAD:
             try:
-                revision = str(self.call("Browser.getVersion").get("revision") or "")
+                reply = self.call("Browser.getVersion")
             except Exception:
-                revision = ""
-            self._browser_version = revision or None
+                reply = None
+            self._browser_version = _version_from_reply(reply)
         return self._browser_version
 
     def goto(self, url):
@@ -1546,6 +1548,29 @@ def _version_prefix(version):
             break
         parts.append(int(chunk))
     return tuple(parts)
+
+
+def _version_from_reply(reply):
+    """The version string a `Browser.getVersion` reply carries, or None when it carries none.
+
+    Measured 18 Dec 2026 on this host's official google-chrome-stable 159.0.8154.58-1: the
+    reply's `revision` is the Blink build hash ("@dddaafb3...", the same hash the binary's
+    `WebKit-Version` carries), and the version is in `product` ("Chrome/159.0.8154.58"). A
+    reader that took `revision` alone cannot read this build, so every drift on the capture
+    host took the cannot-attribute tail and the changed-generation answer -- #565's remedy --
+    never fired. The product name is stripped, the first candidate whose leading digits parse
+    wins, `revision` stays the fallback for a build that answers it with a version, and a reply
+    carrying neither answers None: the witness then refuses to attribute rather than guess.
+    """
+    if not isinstance(reply, dict):
+        return None
+    for field in ("product", "revision"):
+        value = str(reply.get(field) or "")
+        if "/" in value:
+            value = value.rsplit("/", 1)[-1]
+        if _version_prefix(value):
+            return value
+    return None
 
 
 def _browser_drift(recorded, live):
