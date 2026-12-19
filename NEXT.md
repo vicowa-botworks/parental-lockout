@@ -35,6 +35,14 @@ gate verdict and the red/green evidence ride the pull-request body, not this fil
 - The e2e suite still runs the bare binary on the host and cannot cover a sandboxed
   daemon; that is one of the three reasons #577 shipped unnoticed, and it stays true
   until someone gives the suite a systemd route.
+- The gate itself is red on every full local checkout, and that is not this unit's
+  doing: `TestReleaseDocAttributesItsVersionInstanceToACommit` fails at `origin/main`
+  `8bf2087a` too, because the guard's unpinned `git describe` inherits an auto
+  abbreviation length that scales with the local object database (measured: eight
+  characters on this host's grown database, seven on a fresh clone, so CI is green).
+  Tracked as #578 with the mechanism and the fix options. Until a durable fix lands,
+  expect that one red line on every branch, and treat any other `cmd/plock` failure as
+  real.
 
 ## Carried forward from the issue-565 hand-off, measured 2026-12-19
 
