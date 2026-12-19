@@ -47,9 +47,12 @@ Group=root
 # Filesystem
 # ---------------------------------------------------------------------------
 
-# The policy file is read and never written by the daemon; the certificate and the audit
-# trail are the only two things it writes, and both are declared below. strict is the whole
-# tree read-only except /dev, /proc, /sys and the declared paths.
+# The daemon writes three places, and all three are declared below: the policy file (the
+# web UI's write path -- profile create/copy/edit/delete, rule changes and the lockout
+# override all go through config.Save, which writes a temporary file in the config
+# directory and renames it over the target), the certificate under StateDirectory, and the
+# audit trail under LogsDirectory. strict is the whole tree read-only except /dev, /proc,
+# /sys and the declared paths.
 #
 # What strict does NOT break, and this is the part worth stating because it is the usual
 # reason strict gets backed out: connecting to another user's session bus at
@@ -59,6 +62,23 @@ Group=root
 # reason.
 # PROVE: docs/setup.md step 2 -- `plock doctor` under the unit, then a real lock.
 ProtectSystem=strict
+
+# The config directory, and nothing beyond it. Before #577 this was missing, and the
+# missing line was the whole bug: strict mounted /etc/plock read-only inside the unit's
+# namespace, config.Save's temporary file failed with EROFS, and every web write answered
+# 503 while the dashboard, the reads and enforcement kept looking healthy. The fix is the
+# carve-out docs/setup.md step 2 already prescribes for the analogous case (the
+# ReadWritePaths=/run/user remedy for the session bus) and not backing ProtectSystem off
+# and losing the rest: strict still refuses every path outside the declared ones.
+#
+# What the carve-out does not grant: the daemon already runs as root (User= above), and
+# /etc/plock is 0700 root-owned, so a child who could write there on the host already
+# owned the policy file -- the directive changes the unit's view of the directory, not
+# anyone's permission to it. The write seam stays behind the admin session, the CSRF gate
+# and the audit trail, and Save's tamper guard still runs. The declaration is pinned
+# against the ExecStart config path by a test in cmd/plock, so dropping the line fails
+# the gate rather than a parent's Save button.
+ReadWritePaths=/etc/plock
 
 # read-only, NOT true. internal/users stats each account's home directory out of /etc/passwd
 # to report whether it is present, and ProtectHome=true masks /home entirely -- every
