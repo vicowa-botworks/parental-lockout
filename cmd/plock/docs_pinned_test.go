@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -63,7 +64,10 @@ func shOut(t *testing.T, script ...string) map[string]string {
 // while `PKG_VERSION=v0.1.0-10-geecf24a` produces, byte for byte, what that tree produces: measured
 // at eecf24a with PKG_VERSION unset, `git describe` says v0.1.0-10-geecf24a and the helpers return
 // deb 0.1.0+10.geecf24a and rpm 0.1.0-1.10.geecf24a, identical to what the same values return when
-// handed to PKG_VERSION directly. One value of the door per column of the table.
+// handed to PKG_VERSION directly. The measurement is per object database: git's auto abbreviation
+// renders the sha at a length computed from the object count -- seven on a fresh clone, eight on
+// this host's grown odb (#578) -- and the helpers' unpinned `describe` inherits whichever length
+// the database renders. One value of the door per column of the table.
 func shEnvOut(t *testing.T, env []string, script ...string) map[string]string {
 	t.Helper()
 	joined := strings.Join(script, "\n")
@@ -784,15 +788,31 @@ func TestReleaseDocAttributesItsVersionInstanceToACommit(t *testing.T) {
 			"there is nothing here to check the attribution against.", sha)
 	}
 	claimed := follow[1]
-	got, ok := gitText(t, "describe", "--tags", "--always", sha)
+	// The abbreviation length comes from the page's own string, not from a pin here: the
+	// string the table prints carries its length in the sha it abbreviates to, and the
+	// guard has to ask git to render at that length for the comparison to mean the same
+	// thing on every object database. An unpinned describe inherits core.abbrev's auto
+	// length, which git computes from the object count: measured 19 Dec 2026 on git
+	// 2.53.0, this host's grown shared odb (21599 packed objects) renders eecf24a at
+	// eight characters while a fresh clone renders seven, so the unpinned guard was red
+	// on every full local checkout and green only in CI's fresh checkouts (#578).
+	abbrev := regexp.MustCompile(`g([0-9a-f]+)$`).FindStringSubmatch(claimed)
+	if abbrev == nil {
+		t.Fatalf("docs/releases.md's describe-shaped string %q ends in no -g<sha>, so the guard "+
+			"cannot tell what abbreviation length to ask git to render at; the page's string and "+
+			"this guard have drifted apart", claimed)
+	}
+	abbrevLen := strconv.Itoa(len(abbrev[1]))
+	got, ok := gitText(t, "describe", "--tags", "--always", "--abbrev="+abbrevLen, sha)
 	got = strings.TrimSpace(got)
 	if !ok {
 		t.Skipf("git describe %s failed; nothing below is a finding about docs/releases.md", sha)
 	}
 	if got != claimed {
-		t.Errorf("docs/releases.md attributes %q to %s, and `git describe --tags --always %s` answers %q. "+
-			"The table's middle column has to be the string that commit actually produces: this page's "+
-			"whole argument is that a version cell belongs to a named tree.", claimed, sha, sha, got)
+		t.Errorf("docs/releases.md attributes %q to %s, and `git describe --tags --always --abbrev=%s %s` "+
+			"answers %q. The table's middle column has to be the string that commit actually produces: "+
+			"this page's whole argument is that a version cell belongs to a named tree.", claimed, sha,
+			abbrevLen, sha, got)
 	}
 
 	// And the same instance must not come back as a present-tense count of a branch. `main` moves on
