@@ -36,6 +36,23 @@ gate verdict and the red/green evidence ride the pull-request body, not this fil
   daemon; that is one of the three reasons #577 shipped unnoticed, and it stays true
   until someone gives the suite a systemd route.
 
+## Carried forward from the issue-565 hand-off, measured 2026-12-19
+
+The previous page's owed list carried four items; two are spent by the closures they
+asked about (#529 closed 2026-12-12, #568 closed 2026-12-18), and the rest is carried
+here with its current state measured, not remembered:
+
+- #555 (OPEN, `question` label): a fresh clone's intermittent boot hang needs someone
+  with PVE web credentials to look at the hung boot console and record why early boot
+  stalls. Unchanged since the last page; it is an access blocker, not a repo task.
+- The login button's contrast, measured 1.75:1 (white on #a7c7e7, below WCAG AA) in
+  PR #560's body: the pairing is still in `internal/web/static/login.css` (the
+  #a7c7e7 background / #ffffff color pair, lines 66-67 as of 2026-12-19), and #559
+  closed 2026-12-13 under its own spec -- the ticket asked for a pastel blue
+  background and white login text, so the implementation delivered what it was told.
+  No open ticket owns the finding; whether WCAG AA overrides the ticket's words is a
+  human design call, and the one-line change is the darker blue in that file.
+
 ## Constraints a stranger would break
 
 - The unit file is argued directive by directive: any new filesystem directive goes
