@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-16T15:32:06Z",
-  "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+  "captured_at": "2026-12-20T18:37:22Z",
+  "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
   "pages": [
     {
       "capture": {
@@ -20,9 +20,9 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "10135e14c0b9ad6e3128ecc3d99a956385cbd6f36abea4d6e8e5a846f6ff4298"
       },
       "png": "audit.png",
@@ -33,7 +33,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "13ee86c68057df6fa7b0c49e2835e60a0a37babd"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -69,20 +69,20 @@
       },
       "page": "/",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
-        "sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225"
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
+        "sha256": "4a50a1ffe2cc295c184fe07ef84e5ff2df20eca94ee389001a34945f05ab09a0"
       },
       "png": "dashboard.png",
-      "png_sha256": "90630aa07c16ef4dcf7c697104e619ba6d5011f297c6259c3765acd1f3165225",
+      "png_sha256": "4a50a1ffe2cc295c184fe07ef84e5ff2df20eca94ee389001a34945f05ab09a0",
       "sources": [
         "internal/web/templates/dashboard.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -92,7 +92,7 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "ae01d6289b3c6b496eba6ec24eb2441a6671a387",
+      "carried_from": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
       "page": "/lock",
       "png": "lock.png",
       "png_sha256": "2aa49a332084389f8331710464d261dc96ffac6252b32128339d48111cd3b647",
@@ -116,9 +116,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "8ac3d72062e91e1935c8979da0ac238ab66e39cadb05e94ad64fe48fa8f2ac57"
       },
       "png": "profiles-refused.png",
@@ -129,7 +129,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -143,9 +143,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "e14fd0e50a87d7a4e98594fe97e8ce3fceca8b98e60043b0cb447c3cf88835ec"
       },
       "png": "profiles.png",
@@ -156,7 +156,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -170,9 +170,9 @@
       },
       "page": "/settings",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765"
       },
       "png": "settings.png",
@@ -183,7 +183,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -193,7 +193,7 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "ae01d6289b3c6b496eba6ec24eb2441a6671a387",
+      "carried_from": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
       "page": "/testlock",
       "png": "testlock.png",
       "png_sha256": "e40e8bc3960642f1f607bad1aa148597d27e917511f500f963b1869dc90758ef",
@@ -214,9 +214,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-16T15:31:38Z",
+        "at": "2026-12-20T18:37:16Z",
         "fixture": "pages-noprof",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267"
       },
       "png": "users-no-profiles.png",
@@ -227,7 +227,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     },
     {
       "capture": {
@@ -241,9 +241,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-16T15:31:32Z",
+        "at": "2026-12-20T18:37:08Z",
         "fixture": "pages",
-        "head": "3d0a1dee677c37f9daf6881018ad681d40464638",
+        "head": "3774093da3f5a06d02dd23e24c92ca317bd3e4be",
         "sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25"
       },
       "png": "users.png",
@@ -254,7 +254,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "e228634726df257bcf559e42f217487741fe1b43"
+      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
     }
   ],
   "schema": "capture-manifest/2",
