@@ -45,6 +45,17 @@ at 360 px twice, deterministically). The measurements and the losers ride
 - `internal/web/reason_rules_test.go`: the trailing newline the gofmt clause wants
   (`a7780aac`) -- the gate's first clause measured red at the earlier push head; a
   mechanical repair, no judgement in it.
+- Review response, 20 Dec 2026 (`b9017805`): the out-of-set refusal reads as one
+  sentence again -- both reviews measured the doubling at `0cef297b` ("...in
+  fifteen-minute steps minutes, not 5"); the unit rides in the range string and the
+  format supplies none, the review's first offered repair. The test that passed the
+  garbled sentence on four substring needles ("15"/"30"/"480"/"fifteen-minute") now
+  asserts the whole sentence. The range helper's unreachable `len < 2` arm goes with
+  it -- the ladder is a fixed compile-time value nothing shortens. The window-button
+  test posts the select's first option value with the click, the way a browser does.
+  The review's non-blocking items ride the same commit: `internal/web/write.go`'s
+  422-category example named a refusal this branch deleted; `DECISIONS/D-0141.md`
+  ends with a newline like every sibling.
 
 ## What is still owed
 
@@ -65,6 +76,15 @@ at 360 px twice, deterministically). The measurements and the losers ride
   like. The issue-581 tick did not attempt it: ~35 minutes of wall clock left against
   D-0130's measured ~64-minute data-plane window, a shared-node VM create/destroy,
   and #555's boot-hang risk on the route.
+- The mutation-set state, next to the manifest red (the second review's ask): CI's
+  `mutation sets` job was red at `0cef297b` -- five dead mutants (W80, W101, W102
+  anchored on the deleted reason machinery; W178, W185 on the button lines the CSS
+  move re-rendered). `da5dbea4` retires the three, re-points the two at the
+  class-bearing markup, and moves `expected_mutants` 298 -> 295; CI reads SUCCESS
+  at that head. At this dispatch's head the anchor audit -- every declared
+  mutant's `old` against its file, the runner's own matching -- finds all 852
+  mutants across 13 set files applying exactly as declared, and no mutant anchors
+  on the lines `b9017805` moves.
 - The gate at `a7780aac` (20 Dec 2026): every clause the run reached before the
   manifest one passed -- 21 clause headers, gofmt through the capture manifest
   contract -- then red at `==> screenshot manifest` with the two problems above. The
@@ -74,6 +94,18 @@ at 360 px twice, deterministically). The measurements and the losers ride
   build; go test -race; version stamp; dependencies; cross-builds; decision-log union
   contract (45 ok). The final head differs from `a7780aac` only by this page, and the
   hand-off clauses pass at it, measured separately.
+- The gate at `b9017805` (20 Dec 2026, this dispatch): full `make verify`
+  re-measured at the review-response head -- 22 clause headers green, gofmt through
+  the capture manifest contract, then red at `==> screenshot manifest` with the same
+  two problems above, unchanged: since `3774093d` no commit on this branch touches
+  either stale frame or the sources of its pages, so no commit here can move the red.
+  The 11 legs the red hides were run separately again, exactly as the Makefile spells
+  them, and all green: capture manifest attack suite; empty-selection refuses (three
+  suites, two filters each); e2e verdict self-test (24 ok); fixture window guard; go
+  vet; go build; go test -race (all packages); version stamp (probe and exact match);
+  dependencies (stdlib only); cross-builds (linux/amd64, darwin/arm64, windows/amd64);
+  decision-log union contract (45 ok). The final head differs from `b9017805` only by
+  this page, and the hand-off clauses pass at it, measured separately.
 - The scrollbar cost D-0141 records is measured and parked, not fixed: a ceiling on
   username length would retire it, and the ticket did not ask for one. If the
   operator ever sees a scrollbar on /users or /audit, that entry is the pointer.
