@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -171,18 +170,10 @@ func (c *Config) validate(skipAdmin bool) error {
 		// poor one, but this is the one check whose whole subject is a name long enough to
 		// be the largest thing on the page -- quoting it would make the refusal the very
 		// problem it reports, and reflect request text into a response body, which this
-		// package otherwise refuses to do (see formTimezone).
+		// package otherwise refuses to do.
 		if n := utf8.RuneCountInString(p.Name); n > MaxNameLen {
 			add("profiles[%d].name: must be at most %d characters; this one is %d",
 				i, MaxNameLen, n)
-		}
-
-		// LoadLocation("") answers UTC rather than failing, so an unset
-		// timezone would silently evaluate every rule in the machine's zone.
-		if p.Timezone == "" {
-			add("%s.timezone: must not be empty", label)
-		} else if _, err := time.LoadLocation(p.Timezone); err != nil {
-			add("%s.timezone: %q is not a usable timezone: %v", label, p.Timezone, err)
 		}
 
 		ruleIDs := make(map[string]bool, len(p.Rules))

@@ -8,7 +8,6 @@ import (
 	"io"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/vicowa-botworks/parental-lockout/internal/cli"
 	"github.com/vicowa-botworks/parental-lockout/internal/config"
@@ -16,8 +15,8 @@ import (
 
 const profileUsage = `usage: plock profile list [--json]
        plock profile show <id> [--json]
-       plock profile add <id> [--name TEXT] [--timezone TZ] [--copy-from <id>]
-       plock profile edit <id> [--name TEXT] [--timezone TZ]
+       plock profile add <id> [--name TEXT] [--copy-from <id>]
+       plock profile edit <id> [--name TEXT]
        plock profile rm <id>
        plock profile rule add <id> <rule-id> --days LIST --start HH:MM --end HH:MM
                                 [--name TEXT] [--all-day] [--disable]
@@ -27,9 +26,9 @@ const profileUsage = `usage: plock profile list [--json]
 Profiles are the schedules; users are assigned to one. A headless machine is
 administrable over SSH with these and the user subcommands.
 
---timezone must be an IANA zone name the system knows, such as Europe/London. A zone
-that does not resolve is refused here rather than falling back to UTC at runtime,
-because a silently-wrong zone moves every window in the profile.
+Every window a profile carries is a wall-clock time read in this machine's own
+zone: profiles do not name a timezone (#582), because this app runs on a single
+computer and its clock is the clock every profile lives by.
 `
 
 const userUsage = `usage: plock user list [--json]
@@ -230,7 +229,6 @@ func profileShow(stdout, stderr io.Writer, args []string) int {
 	r := &cli.Report{}
 	r.Field("id", p.ID)
 	r.Field("name", p.Name)
-	r.Field("timezone", p.Timezone)
 	r.Section("rules")
 	if len(p.Rules) == 0 {
 		r.Line("  none — this profile never locks anybody out")
@@ -254,7 +252,6 @@ func profileAdd(stdout, stderr io.Writer, args []string) int {
 	c := newFlagSet("profile add", profileUsage, false)
 	id, flagArgs, _ := cli.TakeFirst(c.fs, args)
 	name := c.fs.String("name", "", "display name")
-	tz := c.fs.String("timezone", "UTC", "IANA timezone")
 	copyFrom := c.fs.String("copy-from", "", "start from an existing profile's rules")
 	if ok, help := c.parse(stderr, flagArgs); !ok {
 		if help {
@@ -278,7 +275,7 @@ func profileAdd(stdout, stderr io.Writer, args []string) int {
 		return cli.Usage
 	}
 
-	p := config.Profile{ID: id, Name: *name, Timezone: *tz}
+	p := config.Profile{ID: id, Name: *name}
 	if p.Name == "" {
 		p.Name = id
 	}
@@ -288,26 +285,14 @@ func profileAdd(stdout, stderr io.Writer, args []string) int {
 			fmt.Fprintf(stderr, "plock profile add: no profile %q to copy from\n", *copyFrom)
 			return cli.Failure
 		}
-		// The rules and the timezone travel together. A rule is a wall-clock time, so its
-		// meaning depends on the zone it is read in: taking a profile's rules but leaving
-		// the copy on a different zone would shift every window by the offset between them
-		// while the rule text looked identical to the source. --timezone still wins, below.
-		// The identity does not come across: id and name are the copy's own.
+		// The rules travel as they are: #582 retired the per-profile timezone, so the
+		// copy's windows are read in the same machine zone the source's are and there is
+		// no zone to carry across. The identity does not come across: id and name are the
+		// copy's own.
 		p.Rules = append([]config.Rule(nil), src.Rules...)
-		p.Timezone = src.Timezone
 		if *name == "" {
 			p.Name = src.Name
 		}
-		if *tz != "UTC" {
-			// An explicit --timezone beats the source's, and only an explicit one: "UTC" is
-			// the flag's default, so treating it as a choice would make it impossible to
-			// copy a profile's zone without also naming it.
-			p.Timezone = *tz
-		}
-	}
-	if err := checkTimezone(p.Timezone); err != nil {
-		fmt.Fprintf(stderr, "plock profile add: %v\n", err)
-		return cli.Usage
 	}
 	if config.ProfileNameTaken(cfg.Profiles, strings.TrimSpace(p.Name), "") {
 		// `--copy-from` carries the source's name onto the copy whenever --name is not given,
@@ -323,7 +308,6 @@ func profileAdd(stdout, stderr io.Writer, args []string) int {
 	return saveEdited(cfg, *c.path, stdout, stderr, "profile add", func(r *cli.Report) {
 		r.Field("profile", p.ID)
 		r.Field("name", p.Name)
-		r.Field("timezone", p.Timezone)
 		r.Field("rules", len(p.Rules))
 	})
 }
@@ -332,7 +316,6 @@ func profileEdit(stdout, stderr io.Writer, args []string) int {
 	c := newFlagSet("profile edit", profileUsage, false)
 	id, flagArgs, _ := cli.TakeFirst(c.fs, args)
 	name := c.fs.String("name", "", "display name")
-	tz := c.fs.String("timezone", "", "IANA timezone")
 	if ok, help := c.parse(stderr, flagArgs); !ok {
 		if help {
 			writeAll(stdout, c.out.String())
@@ -344,8 +327,8 @@ func profileEdit(stdout, stderr io.Writer, args []string) int {
 		fmt.Fprint(stderr, "plock profile edit: a profile id is required\n\n")
 		return cli.Usage
 	}
-	if *name == "" && *tz == "" {
-		fmt.Fprint(stderr, "plock profile edit: nothing to change (give --name or --timezone)\n")
+	if *name == "" {
+		fmt.Fprint(stderr, "plock profile edit: nothing to change (give --name)\n")
 		return cli.Usage
 	}
 	cfg, code := loadForEdit(c, stderr, *c.path, "profile edit")
@@ -356,13 +339,6 @@ func profileEdit(stdout, stderr io.Writer, args []string) int {
 	if !ok {
 		fmt.Fprintf(stderr, "plock profile edit: no profile %q\n", id)
 		return cli.Failure
-	}
-	if *tz != "" {
-		if err := checkTimezone(*tz); err != nil {
-			fmt.Fprintf(stderr, "plock profile edit: %v\n", err)
-			return cli.Usage
-		}
-		p.Timezone = *tz
 	}
 	if *name != "" {
 		// The same predicate the rename form uses. `p.ID` is excluded so that re-stating a
@@ -377,7 +353,6 @@ func profileEdit(stdout, stderr io.Writer, args []string) int {
 	return saveEdited(cfg, *c.path, stdout, stderr, "profile edit", func(r *cli.Report) {
 		r.Field("profile", p.ID)
 		r.Field("name", p.Name)
-		r.Field("timezone", p.Timezone)
 	})
 }
 
@@ -842,31 +817,6 @@ func assignedUsers(cfg *config.Config, id string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// checkTimezone refuses a zone the system cannot resolve.
-//
-// The evaluator does not refuse: an unknown zone falls back to the default and reports
-// itself degraded, which is right at read time -- a daemon must keep enforcing -- and wrong
-// at write time, where the operator is standing there and can fix it. A silently-wrong
-// zone moves every window in the profile by hours, and the schedule still looks correct.
-func checkTimezone(name string) error {
-	if name == "" {
-		return errors.New("a timezone is required")
-	}
-	if _, err := time.LoadLocation(name); err != nil {
-		return fmt.Errorf("timezone %q is not one this system knows: %v", name, err)
-	}
-	if name == "Local" {
-		// The web form refuses this and the refusal has to be here too, or the rule is a
-		// property of the screen rather than of the config: `plock profile edit --timezone
-		// Local` would land the one value whose meaning is "whatever this machine says" in the
-		// field that promises the household's zone, and only the page would object.
-		// schedule.ProfileErrors now reports a profile already holding it, so an existing
-		// config keeps enforcing while saying what it is doing.
-		return errors.New("timezone \"Local\" follows the machine's clock rather than the household's; name the zone the family lives in")
-	}
-	return nil
 }
 
 // parseDays accepts the three-letter and long weekday names, in any case.

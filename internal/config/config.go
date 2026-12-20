@@ -262,16 +262,51 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Profile is a named set of lockout windows with its own timezone.
+// Profile is a named set of lockout windows, read in the machine's own zone.
+//
+// #582 retired the per-profile timezone: this app runs on a single computer, and
+// the chance that two profiles of one household live in different zones is near
+// zero, so every wall clock here is the computer's clock. The field is gone from
+// the struct, and UnmarshalJSON below keeps an older document loadable: it accepts
+// a legacy "timezone" key and drops it, so a config written before #582 still
+// enforces -- in the machine's zone, which is the whole point of the change -- and
+// the key leaves the document the next time anything writes the file.
 type Profile struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Rules []Rule `json:"rules"`
+}
+
+// profileJSON is the wire shape of a profile before #582: the legacy timezone key
+// is read here only so it can be dropped. UnmarshalJSON decodes into this and
+// copies the rest across, keeping the strict decode -- a misspelled key anywhere
+// else is still the typo the guard exists to catch.
+type profileJSON struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Timezone string `json:"timezone"`
 	Rules    []Rule `json:"rules"`
 }
 
+// UnmarshalJSON decodes a profile, accepting and dropping a legacy "timezone" key.
+//
+// Both decode paths in this package run with DisallowUnknownFields, so deleting
+// the field outright would make every document that still carries the key fail to
+// load -- and a daemon that cannot read its config enforces nothing, which is the
+// fail-open direction #582's single-computer premise exists to remove. Answering
+// the one retired key here keeps the typo guard for every other key and keeps
+// enforcement running while the key ages out of the file.
+func (p *Profile) UnmarshalJSON(data []byte) error {
+	var raw profileJSON
+	if err := strictDecode(data, &raw); err != nil {
+		return err
+	}
+	*p = Profile{ID: raw.ID, Name: raw.Name, Rules: raw.Rules}
+	return nil
+}
+
 // Rule is a wall-clock window on a set of weekdays, both ends HH:MM in the
-// profile's timezone.
+// machine's own zone (#582: profiles no longer carry a timezone).
 //
 // End earlier than Start means the window crosses midnight and belongs to the
 // starting day: Sunday 21:00-06:30 runs into Monday morning.

@@ -5,16 +5,14 @@ import (
 
 	// The tz database, compiled into the binary.
 	//
-	// A profile's timezone is not decoration: read in the wrong zone, a
-	// school-hours rule locks out the wrong hours and says nothing while it does.
-	// Without an embedded database, LoadLocation fails on any host with no
-	// /usr/share/zoneinfo — the slim and distroless images a root daemon actually
-	// gets packaged into — and then every profile on the machine falls back to the
-	// machine's own zone at once. A typo in one profile's zone is a bad hour for
-	// one child; a missing database is that for all of them, silently.
-	//
-	// It costs a few hundred kilobytes. Go still prefers the host's own database
-	// when it has one, so an installed system keeps tracking its tzdata updates.
+	// #582 read every rule in the machine's own zone, and this import stayed for
+	// the hosts that package the root daemon into slim images: time.Local answers
+	// from /etc/localtime and the zoneinfo directory, and a base image carrying
+	// neither leaves the machine with no zone database to read at all. The
+	// embedded copy is what the daemon falls back to on such a host, and the
+	// trade -- a few hundred kilobytes -- was already taken for the same reason
+	// the per-profile zones needed it: a silent fallback is a bad hour for every
+	// child at once.
 	"time"
 	_ "time/tzdata"
 )

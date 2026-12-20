@@ -138,7 +138,10 @@ func Evaluate(p *config.Profile, now time.Time) Verdict {
 		return v
 	}
 
-	loc := Location(p.Timezone)
+	// #582: every profile's windows are the machine's own wall clock. The
+	// per-profile timezone is gone, so there is nothing to resolve and no
+	// fallback to speak of -- time.Local IS the machine's zone.
+	loc := time.Local
 	today := anchor(loc, now)
 
 	// A window can cover now only if it started today, yesterday, or the day
@@ -206,36 +209,14 @@ func Evaluate(p *config.Profile, now time.Time) Verdict {
 // The rules it reports are the ones a parent believes are enforcing. That makes
 // this list worth showing prominently rather than logging at debug level.
 //
-// It also reports a profile whose timezone name cannot be resolved, because
-// Location's fallback to the machine's own zone is the one thing in this package
-// that changes what every rule means rather than dropping one. A Berlin family on
-// a UTC-hosted machine loses the first hours of every overnight rule with nothing
-// on screen unless something says so.
+// It used to report a profile whose timezone name could not be resolved. #582
+// retired the per-profile timezone: every rule is read in the machine's own
+// zone, so there is no name left to fail and nothing left to report here.
 func ProfileErrors(p *config.Profile) []error {
 	if p == nil {
 		return nil
 	}
 	_, errs := compile(p.Rules)
-
-	// An empty Timezone is the documented way to say "the machine's zone", so it
-	// is not a problem. Anything else that will not resolve is.
-	if p.Timezone != "" {
-		if _, err := time.LoadLocation(p.Timezone); err != nil {
-			errs = append(errs, fmt.Errorf(
-				"schedule: timezone %q is not a known zone (%v); every rule in this profile is being read in the machine's own zone instead",
-				p.Timezone, err))
-		} else if p.Timezone == "Local" {
-			// `Local` resolves, so the branch above stays silent -- and the result is the same
-			// state the comment above this function warns about: every rule read in the
-			// machine's own zone. It is worse than an unresolvable name, because nothing
-			// anywhere reports it: Validate accepts it, the evaluator loads it, and the hours
-			// move whenever the host's zone moves. Reporting it is the only thing that puts the
-			// family in the sentence on screen.
-			errs = append(errs, fmt.Errorf(
-				"schedule: timezone %q is not a zone; it follows whatever the machine's clock is set to, so every rule in this profile moves with the host",
-				p.Timezone))
-		}
-	}
 	return errs
 }
 
@@ -461,8 +442,8 @@ func (r compiled) windowOn(day time.Time, loc *time.Location) (window, bool) {
 	//     claimed: an hour of holding is a real difference, and Havana is why the
 	//     endpoint subtest can fail on a host with no leap-second database at all.
 	//
-	// The daemon accepts a right/* timezone name without complaint, and this package
-	// does not fail open on the shapes it can reach.
+	// The machine's own zone can carry a right/* name (TZ=right/Egypt), and this
+	// package does not fail open on the shapes it can reach.
 	if r.allDay {
 		return window{
 			rule:  r.def,
@@ -543,26 +524,6 @@ func weekday(name string) (time.Weekday, bool) {
 		}
 	}
 	return 0, false
-}
-
-// Location resolves a profile's timezone name, falling back to the machine's
-// local zone.
-//
-// The fallback is the same one config applies to an empty Timezone, so a profile
-// that never named a zone evaluates in the zone the operator's clock says. An
-// unrecognised name gets the same treatment rather than an error: there is no
-// timezone that is safe to guess, and refusing to evaluate would drop every
-// lockout in the profile. Validate rejects unknown zone names, so this is the
-// hand-edit path, and ProfileErrors is where a parent hears about it.
-func Location(name string) *time.Location {
-	if name == "" {
-		return time.Local
-	}
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		return time.Local
-	}
-	return loc
 }
 
 func joinProblems(problems []string) string {
