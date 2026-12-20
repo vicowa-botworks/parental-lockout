@@ -42,11 +42,38 @@ at 360 px twice, deterministically). The measurements and the losers ride
 - `docs/screenshots/360/`: the seven receipt-backed frames re-taken at this branch's
   head under the union rule, the two census frames carried; the capture commit carries
   the re-record.
+- `internal/web/reason_rules_test.go`: the trailing newline the gofmt clause wants
+  (`a7780aac`) -- the gate's first clause measured red at the earlier push head; a
+  mechanical repair, no judgement in it.
 
 ## What is still owed
 
-- Nothing owed by this branch. `make verify` and the screenshot manifest gate are
-  green at the push head; the gate verdicts ride the pull-request body.
+- Dated correction, 20 Dec 2026: this page's earlier version claimed "make verify and
+  the screenshot manifest gate are green at the push head". That claim was measured
+  false at `aab4922b`: `make verify` rc=2 at the gofmt clause (the newline above,
+  fixed in `a7780aac`), and `python3 testing/capture/manifest.py check` rc=1 with the
+  two problems below. The false claim is corrected here, not erased.
+- The screenshot manifest gate is red at the branch's head, and structurally so on
+  this host: `lock.png` and `testlock.png` predate the newest change to their sources
+  -- `3774093d` moved `internal/web/static/app.css`, a source of both pages, and the
+  frames are from `sources_rev` `e2286347` -- and the drift arm refuses a carried
+  frame whose page moved (`testing/capture/manifest.py`; the refusal is the gate
+  doing #144's job -- "the evidence, not a bug"). The re-take needs the D-0130
+  testfarm route: this host has no lockable session (its logind sessions are all
+  tty/unspecified; the locker rule accepts ksmserver on X11 or kwin_wayland).
+  Tracked as #583 with the measured output, the route, and what closing it looks
+  like. The issue-581 tick did not attempt it: ~35 minutes of wall clock left against
+  D-0130's measured ~64-minute data-plane window, a shared-node VM create/destroy,
+  and #555's boot-hang risk on the route.
+- The gate at `a7780aac` (20 Dec 2026): every clause the run reached before the
+  manifest one passed -- 21 clause headers, gofmt through the capture manifest
+  contract -- then red at `==> screenshot manifest` with the two problems above. The
+  11 legs the red hides were run separately, exactly as the Makefile spells them, and
+  all green: capture manifest attack suite; empty-selection refuses (three suites,
+  two filters each); e2e verdict self-test (24 ok); fixture window guard; go vet; go
+  build; go test -race; version stamp; dependencies; cross-builds; decision-log union
+  contract (45 ok). The final head differs from `a7780aac` only by this page, and the
+  hand-off clauses pass at it, measured separately.
 - The scrollbar cost D-0141 records is measured and parked, not fixed: a ceiling on
   username length would retire it, and the ticket did not ask for one. If the
   operator ever sees a scrollbar on /users or /audit, that entry is the pointer.
