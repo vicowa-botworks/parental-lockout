@@ -249,12 +249,14 @@ func TestAnOverrideLengthOutsideTheSetIsRefusedWithTheAllowedValues(t *testing.T
 		t.Fatalf("status = %d, want 422", rec.Code)
 	}
 	body := rec.Body.String()
-	// The refusal names the set the way overrideMinutesRange writes it: the endpoints and
-	// the step, because thirty-two numbers in a refusal is a refusal nobody reads.
-	for _, want := range []string{"15", "30", "480", "fifteen-minute"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the refusal never lists %q as part of the allowed lengths:\n%s", want, body)
-		}
+	// The whole sentence, not four substrings: the review at 0cef297b measured a refusal
+	// that garbled the arrangement ("...in fifteen-minute steps minutes, not 5") and
+	// every substring needle passed it anyway. The sentence is the contract -- the
+	// endpoints and the step, the unit riding inside the step phrase, the refused value
+	// named last.
+	want := "an override may be 15, 30, ..., 480 in fifteen-minute steps, not 5"
+	if !strings.Contains(body, want) {
+		t.Errorf("the refusal is not the whole allowed-values sentence %q:\n%s", want, body)
 	}
 	if got := f.overrides(); len(got) != 0 {
 		t.Errorf("an out-of-set override still stored %d entries", len(got))

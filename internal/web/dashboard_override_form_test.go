@@ -99,6 +99,26 @@ func pickButton(t *testing.T, buttons [][2]string, name, value string) [2]string
 	return [2]string{}
 }
 
+// firstSelectValue returns the value a browser sends for the form's minutes dropdown when
+// no option is marked selected: the first option's. It fails rather than answering empty --
+// the same silence pickButton refuses -- so a dropdown that lost its options cannot be
+// "tested" by a request that carries no duration at all.
+func firstSelectValue(t *testing.T, fragment string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)<select\b[^>]*name="minutes"[^>]*>(.*?)</select>`).
+		FindStringSubmatch(fragment)
+	if m == nil {
+		t.Fatalf("the rendered form has no minutes dropdown; the window button's form lost "+
+			"its select. Rendered form: %s", fragment)
+	}
+	om := regexp.MustCompile(`<option\b[^>]*value="([^"]*)"`).FindStringSubmatch(m[1])
+	if om == nil {
+		t.Fatalf("the minutes dropdown offers no options; the window button would post no "+
+			"duration. Rendered form: %s", fragment)
+	}
+	return om[1]
+}
+
 // TestTheDashboardOverrideFormGrantsAsRendered is the whole point: the button on the screen
 // produces a granted override through the real chain.
 func TestTheDashboardOverrideFormGrantsAsRendered(t *testing.T) {
@@ -187,7 +207,14 @@ func TestTheDashboardWindowButtonEndsAtTheWindow(t *testing.T) {
 	action, fields := parseForm(t, body, "/users/casey/override")
 	click := pickButton(t, formButtons(formFragment(body, action)), "scope", "window")
 
-	rec := postAsRendered(t, f.s, cookies, action, fields, click, nil)
+	// A browser posts the select's value with every button of the form it submits, and no
+	// option is marked selected, so the browser sends the first option's value along with
+	// the window click. parseForm reads only <input> elements, so the test carries that
+	// field the way the page carries it: a handler that ever read `minutes` before
+	// `scope` would change what this button does, and a request that never carried the
+	// select would stay green through it.
+	rec := postAsRendered(t, f.s, cookies, action, fields, click,
+		map[string]string{"minutes": firstSelectValue(t, formFragment(body, action))})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST as rendered = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}

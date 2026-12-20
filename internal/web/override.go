@@ -173,17 +173,23 @@ func (s *Server) overrideUntil(cfg *config.Config, name string, r *http.Request)
 			return now.Add(time.Duration(m) * time.Minute), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("an override may be %s minutes, not %d",
+	// The unit rides inside the range string ("... in fifteen-minute steps"); a
+	// " minutes" here composes "steps minutes" -- the doubling the review at
+	// 0cef297b measured, which four substring needles passed anyway.
+	return time.Time{}, fmt.Errorf("an override may be %s, not %d",
 		overrideMinutesRange(), m)
 }
 
 // overrideMinutesRange names the offered set the way a refusal has to name it:
 // the endpoints and the step, because thirty-two numbers in a refusal is a
-// refusal nobody reads.
+// refusal nobody reads. The unit rides in the string itself, so the caller's
+// format supplies no unit of its own.
+//
+// No short-ladder arm: the ladder is a fixed compile-time value nothing shortens
+// (overrideMinuteSteps(15, 480, 15)), so the endpoints exist by construction --
+// a guard for a ladder that cannot happen would render "an override may be
+// none", a sentence no reader could parse.
 func overrideMinutesRange() string {
-	if len(overrideMinutes) < 2 {
-		return "none"
-	}
 	return fmt.Sprintf("%d, %d, ..., %d in fifteen-minute steps",
 		overrideMinutes[0], overrideMinutes[1], overrideMinutes[len(overrideMinutes)-1])
 }
