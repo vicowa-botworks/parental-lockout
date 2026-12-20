@@ -1,68 +1,52 @@
-# NEXT — issue-578 unit (D-0140): the release-doc guard asks git to render describe at the page's own abbreviation length
+# NEXT — issue-581 unit (D-0141): the dashboard's narrow-width rework, with the ticket's button widths landed as floors
 
-State at push: branch `issue-578`, cut from `origin/main` at `f6d0f97b` (the merge of
-#579). One judgement call, D-0140: the guard in
-`TestReleaseDocAttributesItsVersionInstanceToACommit` derives the abbreviation length
-from the sha the page's own describe-shaped string carries and asks `git describe` to
-render at that length, instead of inheriting core.abbrev's auto length from whichever
-object database happens to run the gate. The gate verdict and the red/green evidence
-ride the pull-request body, not this file.
+State at push: branch `issue-581`, cut from `origin/main` at `99f9175e` (the merge of
+#580). One judgement call, D-0141: two of the ticket's seven directives are measured
+to defeat the ticket's own title, and land as the mechanism that delivers it -- the
+button widths as `min-width` floors (the literals render two-line buttons in this
+repository's capture environment: 61.2 px against the 37.2 px one-line height) and
+the row headers at `overflow-wrap: normal` (the literal `nowrap` refuses /profiles
+at 360 px twice, deterministically). The measurements and the losers ride
+`DECISIONS/D-0141.md` and the pull-request body, not this file.
 
 ## What this branch shipped
 
-- `cmd/plock/docs_pinned_test.go`: the guard reads the abbreviation length off the
-  page's own string and passes `--abbrev=<that length>` to `git describe`, so the
-  comparison means the same thing on every object database. Measured 19 Dec 2026 on
-  git 2.53.0: unpinned describe answers `v0.1.0-10-geecf24a0` (eight characters) on
-  this host's grown odb (21599 packed, 3 packs) and `v0.1.0-10-geecf24a` (seven) on a
-  fresh clone (12902 packed, 1 pack), while `docs/releases.md:53` claims the
-  seven-character string -- the red on full local checkouts and the green on CI's
-  fresh checkouts, both from one unpinned call. Verified three ways: green on the
-  grown odb that was red, green on a fresh-clone fixture at origin/main carrying the
-  fixed test, and the ambiguity answer measured in D-0140 (describe extends to the
-  shortest unique length and exits 0, so an ambiguous prefix goes red honestly, with
-  the re-runnable command in the message).
-- `DECISIONS/D-0140.md`: the choice, the three losers, the tie-break, and the owed
-  ambiguity answer with its measurement.
-- The branch does not touch `docs/releases.md` or `scripts/package-lib.sh`: the
-  page's seven-character claim is correct for the length the guard now asks about,
-  and rewriting the page to the eight-character string was measured to re-arm the
-  same defect against CI's fresh checkouts.
+- `internal/web/static/app.css`: `main`'s `max-width: 46rem` removed -- the ticket's
+  first directive, every page now takes the whole width; `table.rows tbody th` gets
+  `overflow-wrap: normal` -- the ticket's literal `white-space: nowrap` was measured
+  and lost: it refuses /profiles at 360 px twice, deterministically (the fixture's
+  multi-word profile names set a 424 px table minimum, the viewport guard refuses
+  the frame), while `normal` kills the same mid-word break the ticket names and
+  keeps the page fitting; the cost whole words buy is recorded beside it (a 300-rune
+  username buys a scrollbar: 3308 px document in a 500 px viewport, under either
+  property); the two action buttons carry `.lock-now-btn` / `.check-backends-btn` at
+  the ticket's numbers as `min-width` floors.
+- `internal/web/templates/dashboard.tmpl`: the reason field gone; the three duration
+  buttons replaced by one dropdown of fifteen-minute steps, 15 min to 480 min (32
+  options), plus an unnamed "Let out" submit -- without it the dropdown had no way to
+  be sent, the form's only button being the window one; "until the window ends"
+  stays, the handler resolving it from the schedule as before.
+- `internal/web/override.go`: `overrideMinutes` is now the ladder 15..480 step 15
+  (`overrideMinuteSteps`); the handler reads no reason and stores none; the audit
+  line names account, instant and grantor without a trailing sentence; an
+  out-of-set duration is refused with the range's endpoints and step. `plock unlock`'s
+  `--reason` discipline is untouched -- the reason lives on in the CLI, judged there,
+  where the web form no longer asks.
+- Tests: `reason_rules_test.go` inverted to the new contract (no-reason grant, a
+  crafted reason ignored, window scope needs no reason);
+  `dashboard_override_form_test.go` ties the rendered dropdown's options to
+  `overrideMinutes` one-for-one and posts the grant the way the page posts it;
+  `override_test.go`'s reason assertions inverted with the handler.
+- `testing/capture/workflow.py`: the reasonless-refusal walk replaced by the dropdown
+  grant (`selects={"minutes": "15 min"}`); `S_OVERRIDE_REASON` deleted with it.
+- `docs/screenshots/360/`: the seven receipt-backed frames re-taken at this branch's
+  head under the union rule, the two census frames carried; the capture commit carries
+  the re-record.
 
 ## What is still owed
 
-- The gate is red on `origin/main` until this branch merges: the fix lives only here.
-  Every branch cut from main before the merge inherits the one red line
-  (`TestReleaseDocAttributesItsVersionInstanceToACommit` on the grown odb); treat any
-  other `cmd/plock` failure as real.
-- #555 (OPEN, `question` label, re-measured 19 Dec 2026): a fresh clone's intermittent
-  boot hang needs someone with PVE web credentials to look at the hung boot console
-  and record why early boot stalls. An access blocker, not a repo task.
-- The login button's contrast, measured 1.75:1 (white on #a7c7e7, below WCAG AA) in
-  PR #560's body: the pairing is still in `internal/web/static/login.css` (the
-  #a7c7e7 background / #ffffff color pair, lines 66-67 as of 2026-12-19), and #559
-  closed 2026-12-13 under its own spec -- the ticket asked for a pastel blue
-  background and white login text, so the implementation delivered what it was told.
-  No open ticket owns the finding; whether WCAG AA overrides the ticket's words is a
-  human design call, and the one-line change is the darker blue in that file.
-- Carried from the issue-577 hand-off, still true at 19 Dec 2026: the live machine
-  from #577 runs the old unit until the operator reinstalls and restarts (the fix is
-  on main since #579 merged at `f6d0f97b`); `plock doctor`'s `config.writable` check
-  still cannot see inside the unit's mount namespace, so the repo test is the durable
-  pin; and the e2e suite still runs the bare binary on the host with no systemd
-  route. None of the three has a ticket of its own.
-
-## Constraints a stranger would break
-
-- The guard takes its abbreviation length from the page's string, on purpose (D-0140):
-  do not re-pin `--abbrev=7` in the test, and do not hardcode any length -- the page
-  is the source of the claim, and a pin in the guard goes stale on the first instance
-  that moves to a different-length abbreviation.
-- `docs/releases.md` and `scripts/package-lib.sh` carry two prose copies of the same
-  measured fact, and `TestPackagingCommentAttributesItsInstanceToACommit` fails when
-  they drift apart: change the page's instance and the helper's comment in the same
-  commit, or neither.
-- If the page's named commit's prefix ever becomes ambiguous at the page's length,
-  the guard goes red with describe's extended answer -- that red is honest (D-0140):
-  the repair is to re-attribute the instance to a commit whose prefix is unique at the
-  page's length, never to widen the page's string by hand.
+- Nothing owed by this branch. `make verify` and the screenshot manifest gate are
+  green at the push head; the gate verdicts ride the pull-request body.
+- The scrollbar cost D-0141 records is measured and parked, not fixed: a ceiling on
+  username length would retire it, and the ticket did not ask for one. If the
+  operator ever sees a scrollbar on /users or /audit, that entry is the pointer.

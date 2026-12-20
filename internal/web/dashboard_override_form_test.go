@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,8 +27,9 @@ import (
 // carrying its minutes, or a token that is not this session's all fail here.
 
 // submitRe matches a named submit button. A browser posts the clicked button's name and
-// value and no other button's, so the three duration buttons are three different requests
-// from the same form and the test has to pick one the way a finger does.
+// value and no other button's, so the form's remaining buttons -- "until the window ends"
+// and the clear form's single button -- are still one request each, and the test has to
+// pick one the way a finger does.
 var submitRe = regexp.MustCompile(`(?s)<button\b[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*>`)
 
 func formButtons(fragment string) [][2]string {
@@ -115,22 +117,41 @@ func TestTheDashboardOverrideFormGrantsAsRendered(t *testing.T) {
 	if got != wantToken {
 		t.Errorf("the form carries csrf %q, want this session's token %q", got, wantToken)
 	}
-	// The reason field is blank by design, so it carries no value attribute and parseForm --
-	// which reads name/value pairs -- cannot see it. Looking for the input itself is the
-	// honest check: what matters is that the page gives the operator a way to satisfy the
-	// requirement the handler refuses without.
-	if !regexp.MustCompile(`(?s)<input\b[^>]*name="reason"`).MatchString(formFragment(body, action)) {
-		t.Errorf("the rendered form has no reason field, so there is no way to satisfy the requirement "+
-			"the handler refuses without. Rendered form: %s", formFragment(body, action))
+	// #581 took the reason field off this form: no reason is needed, so the page offers no
+	// way to give one, and the handler reads none.
+	if regexp.MustCompile(`(?s)<input\b[^>]*name="reason"`).MatchString(formFragment(body, action)) {
+		t.Errorf("the rendered form still carries a reason field the ticket removed. "+
+			"Rendered form: %s", formFragment(body, action))
 	}
 
-	buttons := formButtons(formFragment(body, action))
-	click := pickButton(t, buttons, "minutes", "15")
+	// The duration is a dropdown now, not buttons: the form's `minutes` field is a select
+	// whose options are the durations, and a grant posts the chosen option's value.
+	m := regexp.MustCompile(`(?s)<select\b[^>]*name="minutes"[^>]*>(.*?)</select>`).
+		FindStringSubmatch(formFragment(body, action))
+	if m == nil {
+		t.Fatalf("the rendered form has no minutes dropdown; the ticket replaced the duration "+
+			"buttons with one. Rendered form: %s", formFragment(body, action))
+	}
+	var options []string
+	for _, om := range regexp.MustCompile(`(?s)<option\b[^>]*value="([^"]*)"`).
+		FindAllStringSubmatch(m[1], -1) {
+		options = append(options, om[1])
+	}
+	// The dropdown is the server's set, rendered: every option the page offers is a
+	// duration the handler accepts, and every duration it accepts is offered, in order.
+	// A list on either side that drifts is the failure this check exists to name.
+	if len(options) != len(overrideMinutes) {
+		t.Fatalf("the dropdown offers %d options and the handler accepts %d durations: %v",
+			len(options), len(overrideMinutes), options)
+	}
+	for i, want := range overrideMinutes {
+		if options[i] != strconv.Itoa(want) {
+			t.Errorf("option %d is %q, want the handler's %d", i, options[i], want)
+		}
+	}
 
-	// The reason is the one field a human types, so the rendered value is empty by design
-	// and the test supplies it; everything else is sent exactly as emitted.
-	rec := postAsRendered(t, f.s, cookies, action, fields, click,
-		map[string]string{"reason": "homework at a friend's"})
+	rec := postAsRendered(t, f.s, cookies, action, fields, [2]string{},
+		map[string]string{"minutes": "15"})
 	if rec.Code == http.StatusForbidden {
 		t.Fatal("the rendered override form was rejected by the CSRF check; the button does nothing")
 	}
@@ -142,13 +163,15 @@ func TestTheDashboardOverrideFormGrantsAsRendered(t *testing.T) {
 	if len(got2) != 1 {
 		t.Fatalf("the document holds %d overrides after one rendered grant, want 1: %+v", len(got2), got2)
 	}
-	if got2[0].Username != "casey" || got2[0].Reason != "homework at a friend's" {
-		t.Errorf("granted %+v, want casey with the reason that was typed", got2[0])
+	if got2[0].Username != "casey" {
+		t.Errorf("granted %+v, want casey", got2[0])
 	}
-	// 15 minutes, not some other button's duration: the clicked button is the only one a
-	// browser posts, so a form that leaked all three would apply the last.
+	if got2[0].Reason != "" {
+		t.Errorf("granted %+v with a reason, want none: the form has no reason field", got2[0])
+	}
+	// 15 minutes: the option the test chose, posted the way the page's form posts it.
 	if d := got2[0].Until.Sub(insideWindow); d != 15*time.Minute {
-		t.Errorf("the override runs %v from now, want 15m (the button that was clicked)", d)
+		t.Errorf("the override runs %v from now, want 15m (the option that was chosen)", d)
 	}
 }
 
@@ -164,8 +187,7 @@ func TestTheDashboardWindowButtonEndsAtTheWindow(t *testing.T) {
 	action, fields := parseForm(t, body, "/users/casey/override")
 	click := pickButton(t, formButtons(formFragment(body, action)), "scope", "window")
 
-	rec := postAsRendered(t, f.s, cookies, action, fields, click,
-		map[string]string{"reason": "school trip"})
+	rec := postAsRendered(t, f.s, cookies, action, fields, click, nil)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("POST as rendered = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}
@@ -190,9 +212,9 @@ func TestTheDashboardClearFormRemovesTheOverrideAsRendered(t *testing.T) {
 
 	body, _ := renderedGet(t, f.s, cookies)
 	action, fields := parseForm(t, body, "/users/casey/override")
-	click := pickButton(t, formButtons(formFragment(body, action)), "minutes", "30")
-	if rec := postAsRendered(t, f.s, cookies, action, fields, click,
-		map[string]string{"reason": "birthday"}); rec.Code != http.StatusSeeOther {
+	// The setup grant posts the dropdown's 30-minute option the way the page posts it.
+	if rec := postAsRendered(t, f.s, cookies, action, fields, [2]string{},
+		map[string]string{"minutes": "30"}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("setup grant = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}
 	if len(f.overrides()) != 1 {
