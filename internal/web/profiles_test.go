@@ -42,6 +42,10 @@ func postForm(t *testing.T, s *Server, path, body string) *httptest.ResponseReco
 // those still renders a plausible page. Only the evaluator notices.
 func TestARuleCreatedThroughTheUIIsOneTheEvaluatorAgreesWith(t *testing.T) {
 	f := newOverrideFixture(t)
+	// #582: the evaluator reads every window in the machine's own zone, so the instants this
+	// test asserts against are only inside the rule the UI wrote when the machine's zone is the
+	// zone they were written in. Pinning it makes the agreement host-independent.
+	useZone(t, "UTC")
 
 	rec := authPost(t, f.s, "/profiles/school/rules",
 		"name=Weekend+curfew&days=sat&days=sun&start=22%3A30&end=07%3A00")
@@ -180,7 +184,7 @@ func TestDeletingAnUnassignedProfileSucceeds(t *testing.T) {
 	f := newOverrideFixture(t)
 
 	f.mu.Lock()
-	f.doc.UpsertProfile(config.Profile{ID: "spare", Name: "Spare", Timezone: "UTC"})
+	f.doc.UpsertProfile(config.Profile{ID: "spare", Name: "Spare"})
 	f.mu.Unlock()
 
 	rec := authPost(t, f.s, "/profiles/spare/delete", "")
@@ -349,8 +353,7 @@ func TestTheProfilesPageShowsTheEvaluatorsComplaint(t *testing.T) {
 
 	f.mu.Lock()
 	f.doc.UpsertProfile(config.Profile{
-		ID: "broken", Name: "Broken", Timezone: "UTC",
-		// A rule that can never fire is the degraded shape ProfileErrors reports.
+		ID: "broken", Name: "Broken", // A rule that can never fire is the degraded shape ProfileErrors reports.
 		Rules: []config.Rule{{ID: "never", Name: "never",
 			Days: []string{"mon"}, Start: "00:00", End: "00:00", Enabled: true}},
 	})
@@ -392,8 +395,7 @@ func TestTheProfilesPageRendersAnAllDayRuleAsAllDay(t *testing.T) {
 	// else's assertion.
 	f.mu.Lock()
 	f.doc.UpsertProfile(config.Profile{
-		ID: "weekend", Name: "Weekends", Timezone: "UTC",
-		Rules: []config.Rule{{ID: "r2", Name: "Saturday",
+		ID: "weekend", Name: "Weekends", Rules: []config.Rule{{ID: "r2", Name: "Saturday",
 			Days: []string{"sat"}, AllDay: true, Enabled: true}},
 	})
 	f.mu.Unlock()
@@ -442,7 +444,6 @@ func TestEveryRouteRefusesAnUnauthenticatedRequest(t *testing.T) {
 	posts := []string{
 		"/profiles/school/rules",
 		"/profiles/school/delete",
-		"/profiles/school/timezone",
 		"/profiles/school/rename",
 		"/users/casey/override",
 		"/users/casey/override/clear",
@@ -526,8 +527,7 @@ func TestAHostileProfileIDCannotEscapeAFormAction(t *testing.T) {
 
 	f.mu.Lock()
 	f.doc.UpsertProfile(config.Profile{
-		ID: `x" formaction="/evil`, Name: "Weird", Timezone: "UTC",
-		Rules: []config.Rule{{ID: "r", Name: "r", Days: []string{"mon"},
+		ID: `x" formaction="/evil`, Name: "Weird", Rules: []config.Rule{{ID: "r", Name: "r", Days: []string{"mon"},
 			Start: "21:00", End: "06:00", Enabled: true}},
 	})
 	f.mu.Unlock()
@@ -553,9 +553,9 @@ func TestTheProfilesPageSaysWhenTwoProfilesShareAName(t *testing.T) {
 	f := newOverrideFixture(t)
 
 	f.mu.Lock()
-	f.doc.UpsertProfile(config.Profile{ID: "twin-a", Name: "Identical", Timezone: "UTC"})
-	f.doc.UpsertProfile(config.Profile{ID: "twin-b", Name: "Identical", Timezone: "UTC"})
-	f.doc.UpsertProfile(config.Profile{ID: "solo", Name: "Distinct", Timezone: "UTC"})
+	f.doc.UpsertProfile(config.Profile{ID: "twin-a", Name: "Identical"})
+	f.doc.UpsertProfile(config.Profile{ID: "twin-b", Name: "Identical"})
+	f.doc.UpsertProfile(config.Profile{ID: "solo", Name: "Distinct"})
 	f.mu.Unlock()
 
 	rec := authGet(t, f.s, "/profiles")
@@ -584,8 +584,8 @@ func TestTheProfilesPageStaysQuietAboutDistinctNames(t *testing.T) {
 	f := newOverrideFixture(t)
 
 	f.mu.Lock()
-	f.doc.UpsertProfile(config.Profile{ID: "quiet-a", Name: "Alpha pair", Timezone: "UTC"})
-	f.doc.UpsertProfile(config.Profile{ID: "quiet-b", Name: "Beta pair", Timezone: "UTC"})
+	f.doc.UpsertProfile(config.Profile{ID: "quiet-a", Name: "Alpha pair"})
+	f.doc.UpsertProfile(config.Profile{ID: "quiet-b", Name: "Beta pair"})
 	f.mu.Unlock()
 
 	body := authGet(t, f.s, "/profiles").Body.String()

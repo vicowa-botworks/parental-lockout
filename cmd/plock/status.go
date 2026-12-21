@@ -315,8 +315,8 @@ func buildStatus(cfg *config.Config, path string, info os.FileInfo, now time.Tim
 
 		v := schedule.Evaluate(&prof, now)
 		su.Lockout = v.Active
-		// The evaluator's own words, not the error values: a parent reads this line, and
-		// "unknown timezone "Mars/City", using UTC" is a sentence while an error's type
+		// The evaluator's own words, not the error values: a parent reads this line,
+		// and `day "tues" is not a weekday name` is a sentence while an error's type
 		// name is not.
 		for _, e := range schedule.ProfileErrors(&prof) {
 			su.Degraded = append(su.Degraded, e.Error())

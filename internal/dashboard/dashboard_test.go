@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,21 @@ import (
 	"github.com/vicowa-botworks/parental-lockout/internal/config"
 	"github.com/vicowa-botworks/parental-lockout/internal/platform"
 )
+
+// TestMain pins the machine's zone to UTC for the whole package run and restores it
+// afterwards. #582 retired the per-profile timezone: Evaluate reads time.Local, and this
+// package's fixtures -- the instants below and the wall-clock windows -- are written in
+// UTC, the zone the fixtures' profiles used to declare for themselves. Nothing here runs
+// a parallel test, so one pin describes the whole run.
+func TestMain(m *testing.M) {
+	before := time.Local
+	if loc, err := time.LoadLocation("UTC"); err == nil {
+		time.Local = loc
+	}
+	code := m.Run()
+	time.Local = before
+	os.Exit(code)
+}
 
 // wednesdayNoon is a plain instant with no DST interest: the tests here are about
 // which switch decides the answer, not about the calendar.
@@ -18,9 +34,8 @@ var insideWindow = time.Date(2026, 3, 18, 23, 0, 0, 0, time.UTC)
 
 func schoolNights() config.Profile {
 	return config.Profile{
-		ID:       "school",
-		Name:     "School nights",
-		Timezone: "UTC",
+		ID:   "school",
+		Name: "School nights",
 		Rules: []config.Rule{{
 			ID: "r1", Name: "Sun–Thu 21:00 → 06:30",
 			Days:  []string{"sun", "mon", "tue", "wed", "thu"},
@@ -193,21 +208,6 @@ func TestAMissingProfileIsNotReportedAsNotLockedOut(t *testing.T) {
 	}
 }
 
-// A profile with a bad timezone still enforces -- the evaluator widens rather than
-// dropping -- but the verdict rests on a fallback and the parent is told.
-func TestADegradedProfileIsReportedAlongsideItsVerdict(t *testing.T) {
-	c := cfg(casey(true))
-	c.Profiles[0].Timezone = "Not/AZone"
-	v := Build(c, nil, platform.SelfLocation{}, insideWindow)
-	r := row(t, v, "casey")
-	if len(r.Problems) == 0 {
-		t.Fatal("a profile read in the wrong zone is a problem worth naming")
-	}
-	if !strings.Contains(strings.ToLower(r.Problems[0]), "zone") {
-		t.Errorf("the problem does not name the timezone: %q", r.Problems[0])
-	}
-}
-
 // The account's own switch is a different fix from the daemon-wide one, so the row
 // keeps them apart.
 func TestADisabledAccountIsNotHeld(t *testing.T) {
@@ -376,15 +376,20 @@ func TestBuildNeverInventsAFailedRead(t *testing.T) {
 // The web layer's countdown is built from EndsAt.Unix() and so never showed this.
 // Nothing else renders the verdict's clock, so this is the assertion that stands
 // between the resolver's zone and a parent's evening.
-func TestTheClockShownIsTheClockInTheProfilesZone(t *testing.T) {
+//
+// #582: the profile's zone is now the machine's zone, so the pin below is the
+// declaration the profile used to make for itself.
+func TestTheClockShownIsTheClockInTheMachinesZone(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatalf("LoadLocation: %v — is the tzdata package installed?", err)
 	}
+	before := time.Local
+	time.Local = ny
+	t.Cleanup(func() { time.Local = before })
 	c := config.Default()
 	c.Profiles = []config.Profile{{
-		ID: "school", Name: "Every day", Timezone: "America/New_York",
-		Rules: []config.Rule{{ID: "r1", Name: "All day", Days: config.DayNames,
+		ID: "school", Name: "Every day", Rules: []config.Rule{{ID: "r1", Name: "All day", Days: config.DayNames,
 			AllDay: true, Enabled: true}},
 	}}
 	c.Users = []config.User{casey(true)}

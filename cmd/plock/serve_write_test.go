@@ -71,7 +71,7 @@ func TestTheServedWritePathWritesTheFileTheOperatorNamed(t *testing.T) {
 	// operator's editor. Whatever the seam reads has to include it.
 	other := *cfg
 	other.Profiles = append(append([]config.Profile(nil), cfg.Profiles...),
-		config.Profile{ID: "weekend", Name: "Weekend", Timezone: "UTC"})
+		config.Profile{ID: "weekend", Name: "Weekend"})
 	if err := other.Save(path); err != nil {
 		t.Fatalf("seeding the file: %v", err)
 	}

@@ -147,6 +147,7 @@ func clock(minutes int) string {
 }
 
 func TestPropertyAgreesWithTheSpec(t *testing.T) {
+	pinLocal(t, "UTC")
 	const days = 90
 
 	for seed := int64(1); seed <= 12; seed++ {
@@ -154,7 +155,7 @@ func TestPropertyAgreesWithTheSpec(t *testing.T) {
 			rng := rand.New(rand.NewSource(seed))
 			rules := generate(rng)
 
-			p := &config.Profile{ID: "p", Timezone: "UTC", Rules: rules}
+			p := &config.Profile{ID: "p", Rules: rules}
 			start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).
 				AddDate(0, 0, rng.Intn(200))
 
@@ -217,10 +218,11 @@ func isBoundary(rules []config.Rule, t time.Time) bool {
 }
 
 func TestPropertyVerdictIsSelfConsistent(t *testing.T) {
+	pinLocal(t, "UTC")
 	for seed := int64(1); seed <= 8; seed++ {
 		rng := rand.New(rand.NewSource(seed + 500))
 		rules := generate(rng)
-		p := &config.Profile{ID: "p", Timezone: "UTC", Rules: rules}
+		p := &config.Profile{ID: "p", Rules: rules}
 
 		start := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 		for i := 0; i < 30*24*60; i += 7 {
@@ -296,10 +298,11 @@ func modelNextStart(rules []config.Rule, now time.Time) time.Time {
 }
 
 func TestPropertyNextStartIsTheFirstOpening(t *testing.T) {
+	pinLocal(t, "UTC")
 	for seed := int64(1); seed <= 8; seed++ {
 		rng := rand.New(rand.NewSource(seed + 900))
 		rules := generate(rng)
-		p := &config.Profile{ID: "p", Timezone: "UTC", Rules: rules}
+		p := &config.Profile{ID: "p", Rules: rules}
 
 		start := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 		for i := 0; i < 30*24*60; i += 13 {

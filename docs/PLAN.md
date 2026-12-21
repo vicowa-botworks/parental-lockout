@@ -117,7 +117,6 @@ owned, written atomically (temp file + `fsync` + `rename`).
     {
       "id": "schoolnight",
       "name": "School night",
-      "timezone": "Europe/Berlin",
       "rules": [
         { "id": "r1", "name": "Bedtime", "days": ["mon","tue","wed","thu","sun"],
           "start": "21:00", "end": "06:30", "enabled": true },
@@ -160,8 +159,9 @@ Notes:
   This matches Timekpr's rule-set-per-user and keeps the UI honest.
 - **An override is a temporary unlock** with an expiry, so a parent can grant
   "30 more minutes" without editing the schedule.
-- Timezone is per profile so a family with a second home or a travelling laptop
-  behaves sanely; it defaults to the machine's local zone.
+- **The schedule is the machine's wall clock** (#582): a profile names no zone — the app
+  runs on a single computer, and every window is read in the zone the daemon actually runs
+  in. A config written before #582 loads with its legacy `timezone` key dropped.
 
 ## 6. Schedule evaluation
 

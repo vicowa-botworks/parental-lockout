@@ -23,6 +23,21 @@ import (
 // field would either flake or, worse, make a real race in the engine invisible by
 // hiding inside the harness.
 
+// TestMain pins the machine's zone to UTC for the whole package run and restores
+// it afterwards. #582 retired the per-profile timezone: Evaluate reads time.Local,
+// and the fixtures below -- the ref instants and the curfew's wall-clock window --
+// are written in UTC. Nothing here runs a parallel test, so one pin describes the
+// whole run.
+func TestMain(m *testing.M) {
+	before := time.Local
+	if loc, err := time.LoadLocation("UTC"); err == nil {
+		time.Local = loc
+	}
+	code := m.Run()
+	time.Local = before
+	os.Exit(code)
+}
+
 // refNoon and refNight are the two instants the fixtures are built around: the same
 // UTC day, twelve hours apart, one inside the curfew and one outside it. Both are
 // fixed rather than "now" so a test that runs at 03:00 local says the same thing as
@@ -51,8 +66,7 @@ func kidDoc() *config.Config {
 		Version:  config.CurrentVersion,
 		Settings: config.Settings{PollSeconds: 30, Enforcement: true},
 		Profiles: []config.Profile{{
-			ID: "p-default", Name: "Default", Timezone: "UTC",
-			Rules: []config.Rule{curfew()},
+			ID: "p-default", Name: "Default", Rules: []config.Rule{curfew()},
 		}},
 		Users: []config.User{{Username: "kid", ProfileID: "p-default", Enabled: true}},
 	}

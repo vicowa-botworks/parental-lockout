@@ -11,20 +11,20 @@ import (
 func TestUpsertProfileAddsThenReplaces(t *testing.T) {
 	c := Default()
 
-	c.UpsertProfile(Profile{ID: "school", Name: "School", Timezone: "UTC"})
+	c.UpsertProfile(Profile{ID: "school", Name: "School"})
 	if len(c.Profiles) != 1 {
 		t.Fatalf("profiles = %d, want 1", len(c.Profiles))
 	}
 
-	c.UpsertProfile(Profile{ID: "school", Name: "School hours", Timezone: "Europe/Berlin"})
+	c.UpsertProfile(Profile{ID: "school", Name: "School hours"})
 	if len(c.Profiles) != 1 {
 		t.Fatalf("upserting the same id added a profile: %d", len(c.Profiles))
 	}
-	if c.Profiles[0].Name != "School hours" || c.Profiles[0].Timezone != "Europe/Berlin" {
+	if c.Profiles[0].Name != "School hours" {
 		t.Errorf("profile not replaced: %+v", c.Profiles[0])
 	}
 
-	c.UpsertProfile(Profile{ID: "weekend", Name: "Weekend", Timezone: "UTC"})
+	c.UpsertProfile(Profile{ID: "weekend", Name: "Weekend"})
 	if len(c.Profiles) != 2 {
 		t.Errorf("profiles = %d, want 2", len(c.Profiles))
 	}
@@ -187,10 +187,9 @@ func TestNormalizedDoesNotAliasTheReceiver(t *testing.T) {
 		Users:     []User{{Username: "kiddo", ProfileID: "p"}},
 		Overrides: []Override{{Username: "kiddo", Reason: "first"}},
 		Profiles: []Profile{{
-			ID:       "p",
-			Name:     "School",
-			Timezone: "UTC",
-			Rules:    []Rule{{ID: "r", Days: []string{"mon", "tue"}}},
+			ID:    "p",
+			Name:  "School",
+			Rules: []Rule{{ID: "r", Days: []string{"mon", "tue"}}},
 		}},
 		Settings: Settings{LockBackends: []string{"logind"}},
 	}
@@ -305,8 +304,8 @@ func TestApplyDefaultsIsIdempotent(t *testing.T) {
 // in-place idiom survived review once already.
 func TestEditHelpersDoNotRewriteTheCallersArrays(t *testing.T) {
 	c := sample()
-	c.UpsertProfile(Profile{ID: "aaa", Name: "A", Timezone: "UTC"})
-	c.UpsertProfile(Profile{ID: "zzz", Name: "Z", Timezone: "UTC"})
+	c.UpsertProfile(Profile{ID: "aaa", Name: "A"})
+	c.UpsertProfile(Profile{ID: "zzz", Name: "Z"})
 	c.UpsertUser(User{Username: "aaa", ProfileID: "aaa", Enabled: true})
 	c.UpsertUser(User{Username: "zzz", ProfileID: "zzz", Enabled: true})
 	c.AddOverride(Override{Username: "aaa", Until: time.Now().Add(time.Hour), Reason: "first"})
@@ -376,7 +375,7 @@ func TestUpsertDoesNotRewriteASnapshot(t *testing.T) {
 		{
 			name: "profile",
 			edit: func(c *Config) {
-				c.UpsertProfile(Profile{ID: "schoolnight", Name: "Renamed", Timezone: "UTC"})
+				c.UpsertProfile(Profile{ID: "schoolnight", Name: "Renamed"})
 			},
 			check: func(t *testing.T, snap *Config) {
 				if p, _ := snap.ProfileFor("kiddo"); p.Name != "School night" {
@@ -437,7 +436,7 @@ func TestProfileForReturnsACopy(t *testing.T) {
 	}
 	rules := len(got.Rules)
 
-	c.UpsertProfile(Profile{ID: "schoolnight", Name: "Renamed", Timezone: "UTC"})
+	c.UpsertProfile(Profile{ID: "schoolnight", Name: "Renamed"})
 
 	if got.Name != "School night" || len(got.Rules) != rules {
 		t.Errorf("the Profile handed out earlier changed underneath its holder: %+v", got)

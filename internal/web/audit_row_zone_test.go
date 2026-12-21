@@ -46,12 +46,21 @@ const oneRowTrail = `{"at":"2026-03-18T21:33:05.000-04:00","kind":"auth.success"
 // moved it to `-0400`. Assigning it is what a host actually does at startup, so this is the same
 // mechanism, driven from inside the test instead of from a shell.
 //
-// What it assigns is a PROCESS GLOBAL, and that is only safe while this package has no
-// `t.Parallel()` anywhere -- measured, none at this head. Two tests in one process own one
-// `time.Local`, so the first parallel test added to `internal/web` turns this helper into a race
-// that `-race` will blame on whichever test lost the ordering, not on this file. If that day comes,
-// the zone has to stop being a global here: run the body in a subprocess with `TZ` set, or give the
-// renderer an injected location.
+// What it assigns is a PROCESS GLOBAL, and two things have to hold for that to be safe.
+// The first is measured and still true: no `t.Parallel()` anywhere in this package. Two
+// tests in one process own one `time.Local`, so the first parallel test added to
+// `internal/web` turns this helper into a race that `-race` will blame on whichever test
+// lost the ordering, not on this file. If that day comes, the zone has to stop being a
+// global here: run the body in a subprocess with `TZ` set, or give the renderer an
+// injected location.
+//
+// The second is the one #585's review taught this repo to check, and it bit here too: no
+// goroutine may outlive the test that started it and read the clock. Every tick of a
+// credential watcher runs time.Now on its channel receive, which reads time.Local -- at
+// 021b6b05 a watcher Serve had cancelled but not joined raced exactly this write, and
+// the -race leg reddened on it. Serve now joins its watcher (server.go, D-0145), and
+// the direct-watcher test joins its own; a future goroutine that reads the clock has to
+// be joined the same way, or the pin races again.
 func useZone(t *testing.T, name string) {
 	t.Helper()
 	loc, err := time.LoadLocation(name)

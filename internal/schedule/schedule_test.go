@@ -33,41 +33,17 @@ func rule(id string, days []string, start, end string) config.Rule {
 	return config.Rule{ID: id, Name: id, Days: days, Start: start, End: end, Enabled: true}
 }
 
-func profile(tzname string, rules ...config.Rule) *config.Profile {
-	return &config.Profile{ID: "p", Name: "test", Timezone: tzname, Rules: rules}
+func profile(rules ...config.Rule) *config.Profile {
+	return &config.Profile{ID: "p", Name: "test", Rules: rules}
 }
 
 var allDays = config.DayNames
 
-// An unresolvable zone is reported because it silently changes what every rule means. `Local`
-// does the same thing while resolving cleanly, so the branch above it in ProfileErrors stays
-// silent: Validate agrees the field holds a zone, the evaluator loads it, and the hours move
-// whenever the host's zone moves -- the Berlin family on a UTC-hosted machine, with nothing on
-// screen. It is reported here because that is the only place the state becomes visible, and it
-// is reported rather than refused at load because a machine already holding it must keep
-// enforcing while it says so.
-func TestProfileErrorsReportsLocalAsTheMachinesZone(t *testing.T) {
-	r := allDayRule("allday", allDays, "", "")
-
-	errs := ProfileErrors(profile("Local", r))
-	if len(errs) != 1 {
-		t.Fatalf("ProfileErrors = %v, want Local reported as the machine's own zone", errs)
-	}
-	if !strings.Contains(errs[0].Error(), "machine's clock") {
-		t.Errorf("the report does not say what Local does:\n%v", errs[0])
-	}
-
-	// The control: a named zone is not a problem, or this check would be a way to make every
-	// profile look broken.
-	if errs := ProfileErrors(profile("Europe/Berlin", r)); errs != nil {
-		t.Errorf("ProfileErrors = %v for a real zone, want nil", errs)
-	}
-}
-
 func TestEvaluateSameDayWindow(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	// Saturday 2026-10-10, 20:00-21:00, no wrap.
-	p := profile("UTC", rule("bedtime", []string{"sat"}, "20:00", "21:00"))
+	p := profile(rule("bedtime", []string{"sat"}, "20:00", "21:00"))
 
 	cases := []struct {
 		name   string
@@ -113,8 +89,9 @@ func TestEvaluateSameDayWindow(t *testing.T) {
 // 21:00-06:30 covers Sunday evening into Monday morning, and Monday evening is
 // not covered at all.
 func TestEvaluateOvernightWrap(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", rule("schoolnight", []string{"sun"}, "21:00", "06:30"))
+	p := profile(rule("schoolnight", []string{"sun"}, "21:00", "06:30"))
 
 	cases := []struct {
 		name   string
@@ -160,8 +137,9 @@ func TestEvaluateOvernightWrap(t *testing.T) {
 // rejects the shape, but Load keeps a document it cannot validate, so the
 // evaluator has to hold the line too.
 func TestEvaluateZeroLengthWindowIsNeverActive(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", rule("typo", allDays, "00:00", "00:00"))
+	p := profile(rule("typo", allDays, "00:00", "00:00"))
 
 	for h := 0; h < 24; h++ {
 		for _, m := range []int{0, 30, 59} {
@@ -179,8 +157,9 @@ func TestEvaluateZeroLengthWindowIsNeverActive(t *testing.T) {
 // 00:00-23:59 is what a parent is told to write for an all-day rule. It is 1439
 // minutes: the last minute of the day is free. Tracked in #16.
 func TestEvaluateAllDayWindowIsOneMinuteShort(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", rule("allday", allDays, "00:00", "23:59"))
+	p := profile(rule("allday", allDays, "00:00", "23:59"))
 
 	cases := []struct {
 		name   string
@@ -204,11 +183,12 @@ func TestEvaluateAllDayWindowIsOneMinuteShort(t *testing.T) {
 }
 
 func TestEvaluateMonthAndYearBoundaries(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 
 	t.Run("october to november", func(t *testing.T) {
 		// Saturday 31 Oct 23:00 into Sunday 1 November.
-		p := profile("UTC", rule("weekend", []string{"sat"}, "23:00", "06:00"))
+		p := profile(rule("weekend", []string{"sat"}, "23:00", "06:00"))
 
 		v := Evaluate(p, at(loc, 2026, 11, 1, 3, 0))
 		if !v.Active {
@@ -221,7 +201,7 @@ func TestEvaluateMonthAndYearBoundaries(t *testing.T) {
 
 	t.Run("december to january", func(t *testing.T) {
 		// Thursday 31 December 2026 23:00 into Friday 1 January 2027.
-		p := profile("UTC", rule("newyear", []string{"thu"}, "23:00", "06:00"))
+		p := profile(rule("newyear", []string{"thu"}, "23:00", "06:00"))
 
 		v := Evaluate(p, at(loc, 2027, 1, 1, 3, 0))
 		if !v.Active {
@@ -237,7 +217,7 @@ func TestEvaluateMonthAndYearBoundaries(t *testing.T) {
 
 	t.Run("february to march in a leap year", func(t *testing.T) {
 		// 2028-02-29 is a Tuesday.
-		p := profile("UTC", rule("leap", []string{"tue"}, "23:00", "06:00"))
+		p := profile(rule("leap", []string{"tue"}, "23:00", "06:00"))
 
 		v := Evaluate(p, at(loc, 2028, 3, 1, 3, 0))
 		if !v.Active {
@@ -252,12 +232,12 @@ func TestEvaluateMonthAndYearBoundaries(t *testing.T) {
 // The account stays locked while any rule is active, so EndsAt is the latest end
 // among the rules holding it and Rule names the one that ends last.
 func TestEvaluateOverlappingRules(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	monday := at(loc, 2026, 10, 12, 21, 30)
 
 	t.Run("the later end wins", func(t *testing.T) {
-		p := profile("UTC",
-			rule("earlier", []string{"mon"}, "20:00", "22:00"),
+		p := profile(rule("earlier", []string{"mon"}, "20:00", "22:00"),
 			rule("later", []string{"mon"}, "21:00", "23:00"),
 		)
 
@@ -280,8 +260,7 @@ func TestEvaluateOverlappingRules(t *testing.T) {
 	})
 
 	t.Run("profile order does not decide it", func(t *testing.T) {
-		p := profile("UTC",
-			rule("later", []string{"mon"}, "21:00", "23:00"),
+		p := profile(rule("later", []string{"mon"}, "21:00", "23:00"),
 			rule("earlier", []string{"mon"}, "20:00", "22:00"),
 		)
 
@@ -292,8 +271,7 @@ func TestEvaluateOverlappingRules(t *testing.T) {
 	})
 
 	t.Run("a tie names the first rule in the profile", func(t *testing.T) {
-		p := profile("UTC",
-			rule("first", []string{"mon"}, "20:00", "22:00"),
+		p := profile(rule("first", []string{"mon"}, "20:00", "22:00"),
 			rule("second", []string{"mon"}, "21:00", "22:00"),
 		)
 
@@ -305,8 +283,7 @@ func TestEvaluateOverlappingRules(t *testing.T) {
 
 	t.Run("an overnight rule and a same-day rule", func(t *testing.T) {
 		// Sunday 21:00-06:30 and Monday 05:00-08:00 both cover Monday 06:00.
-		p := profile("UTC",
-			rule("schoolnight", []string{"sun"}, "21:00", "06:30"),
+		p := profile(rule("schoolnight", []string{"sun"}, "21:00", "06:30"),
 			rule("morning", []string{"mon"}, "05:00", "08:00"),
 		)
 
@@ -329,8 +306,7 @@ func TestEvaluateOverlappingRules(t *testing.T) {
 	})
 
 	t.Run("a gap between two rules releases the account", func(t *testing.T) {
-		p := profile("UTC",
-			rule("first", []string{"mon"}, "20:00", "21:00"),
+		p := profile(rule("first", []string{"mon"}, "20:00", "21:00"),
 			rule("second", []string{"mon"}, "22:00", "23:00"),
 		)
 
@@ -341,8 +317,9 @@ func TestEvaluateOverlappingRules(t *testing.T) {
 }
 
 func TestEvaluateNextStart(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", rule("wednesday", []string{"wed"}, "20:00", "06:00"))
+	p := profile(rule("wednesday", []string{"wed"}, "20:00", "06:00"))
 
 	cases := []struct {
 		name string
@@ -381,8 +358,7 @@ func TestEvaluateNextStart(t *testing.T) {
 	}
 
 	t.Run("the earliest of several rules", func(t *testing.T) {
-		p := profile("UTC",
-			rule("late", []string{"fri"}, "20:00", "22:00"),
+		p := profile(rule("late", []string{"fri"}, "20:00", "22:00"),
 			rule("soon", []string{"tue"}, "09:00", "10:00"),
 		)
 
@@ -396,8 +372,7 @@ func TestEvaluateNextStart(t *testing.T) {
 	// second rule can open while the account is already held. Documented on the
 	// field, and pinned here so the wording cannot quietly change.
 	t.Run("can fall before EndsAt while active", func(t *testing.T) {
-		p := profile("UTC",
-			rule("long", []string{"mon"}, "20:00", "23:00"),
+		p := profile(rule("long", []string{"mon"}, "20:00", "23:00"),
 			rule("extra", []string{"mon"}, "22:00", "22:30"),
 		)
 
@@ -419,7 +394,7 @@ func TestEvaluateNextStart(t *testing.T) {
 	// difference between a dashboard that says "next Monday" and one that says
 	// nothing at all.
 	t.Run("a weekly rule whose day has passed is found next week", func(t *testing.T) {
-		p := profile("UTC", rule("oneday", []string{"mon"}, "09:00", "10:00"))
+		p := profile(rule("oneday", []string{"mon"}, "09:00", "10:00"))
 
 		v := Evaluate(p, at(loc, 2026, 10, 12, 12, 0)) // Monday afternoon
 		if want := at(loc, 2026, 10, 19, 9, 0); !v.NextStart.Equal(want) {
@@ -428,7 +403,7 @@ func TestEvaluateNextStart(t *testing.T) {
 	})
 
 	t.Run("zero when no rule can ever open", func(t *testing.T) {
-		p := profile("UTC", rule("typo", allDays, "00:00", "00:00"))
+		p := profile(rule("typo", allDays, "00:00", "00:00"))
 
 		v := Evaluate(p, at(loc, 2026, 10, 12, 12, 0))
 		if !v.NextStart.IsZero() {
@@ -438,6 +413,7 @@ func TestEvaluateNextStart(t *testing.T) {
 }
 
 func TestEvaluateEmptyAndNilProfiles(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	now := at(loc, 2026, 10, 12, 12, 0)
 
@@ -449,7 +425,7 @@ func TestEvaluateEmptyAndNilProfiles(t *testing.T) {
 	})
 
 	t.Run("no rules", func(t *testing.T) {
-		if got := Evaluate(profile("UTC"), now); got != (Verdict{}) {
+		if got := Evaluate(profile(), now); got != (Verdict{}) {
 			t.Errorf("Evaluate(empty) = %+v, want the zero Verdict", got)
 		}
 	})
@@ -458,7 +434,7 @@ func TestEvaluateEmptyAndNilProfiles(t *testing.T) {
 		r := rule("off", allDays, "00:00", "23:59")
 		r.Enabled = false
 
-		if got := Evaluate(profile("UTC", r), now); got != (Verdict{}) {
+		if got := Evaluate(profile(r), now); got != (Verdict{}) {
 			t.Errorf("Evaluate(disabled) = %+v, want the zero Verdict", got)
 		}
 	})
@@ -467,7 +443,7 @@ func TestEvaluateEmptyAndNilProfiles(t *testing.T) {
 		off := rule("off", allDays, "00:00", "23:59")
 		off.Enabled = false
 
-		p := profile("UTC", off, rule("on", allDays, "11:00", "12:00"))
+		p := profile(off, rule("on", allDays, "11:00", "12:00"))
 		v := Evaluate(p, at(loc, 2026, 10, 12, 11, 30))
 		if !v.Active || v.Rule == nil || v.Rule.ID != "on" {
 			t.Errorf("verdict = %+v, want the enabled rule to hold", v)
@@ -487,6 +463,7 @@ func TestEvaluateEmptyAndNilProfiles(t *testing.T) {
 // "tue" keeps the days that parsed, loses the day they mistyped, and sees nothing
 // on screen to tell them. Skipping is the failure nobody notices.
 func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	now := at(loc, 2026, 10, 12, 12, 0) // a Monday
 
@@ -552,7 +529,7 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := profile("UTC", tc.rule)
+			p := profile(tc.rule)
 
 			v := Evaluate(p, now)
 			if !v.Active {
@@ -586,7 +563,7 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 	// good one. The old behaviour kept the days that parsed and dropped the rule's
 	// claim on the rest, so the day the parent meant stayed free.
 	t.Run("one mistyped day name does not free the days around it", func(t *testing.T) {
-		p := profile("UTC", rule("curfew", []string{"mon", "tues"}, "20:00", "06:00"))
+		p := profile(rule("curfew", []string{"mon", "tues"}, "20:00", "06:00"))
 
 		if errs := ProfileErrors(p); len(errs) != 1 {
 			t.Fatalf("ProfileErrors = %v, want the mistyped name reported", errs)
@@ -608,8 +585,7 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 	t.Run("a good rule beside a bad one still enforces", func(t *testing.T) {
 		// Tuesday, so the bad rule's widened whole-day reading -- which only covers
 		// the Monday it listed -- is not the one holding the account.
-		p := profile("UTC",
-			rule("bad", []string{"mon"}, "25:00", "26:00"),
+		p := profile(rule("bad", []string{"mon"}, "25:00", "26:00"),
 			rule("good", allDays, "11:00", "13:00"),
 		)
 
@@ -625,7 +601,7 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 	t.Run("a rule with no id is still identified", func(t *testing.T) {
 		r := rule("", []string{"mon"}, "99:99", "10:00")
 
-		errs := ProfileErrors(profile("UTC", r))
+		errs := ProfileErrors(profile(r))
 		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "rules[0]") {
 			t.Errorf("ProfileErrors = %v, want the problem located at rules[0]", errs)
 		}
@@ -635,7 +611,7 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 		r := rule("off", []string{"monday!"}, "99:99", "99:99")
 		r.Enabled = false
 
-		if errs := ProfileErrors(profile("UTC", r)); errs != nil {
+		if errs := ProfileErrors(profile(r)); errs != nil {
 			t.Errorf("ProfileErrors = %v, want nothing: a rule that is off is not silently failing", errs)
 		}
 	})
@@ -645,18 +621,6 @@ func TestEvaluateEnforcesTheWidestReadingOfAMalformedRule(t *testing.T) {
 			t.Errorf("ProfileErrors(nil) = %v, want nil", errs)
 		}
 	})
-}
-
-func TestLocation(t *testing.T) {
-	if got := Location("Europe/Berlin"); got.String() != "Europe/Berlin" {
-		t.Errorf("Location(Europe/Berlin) = %v", got)
-	}
-	if got := Location(""); got != time.Local {
-		t.Errorf("Location(empty) = %v, want time.Local", got)
-	}
-	if got := Location("Mars/Olympus_Mons"); got != time.Local {
-		t.Errorf("Location(unknown) = %v, want time.Local", got)
-	}
 }
 
 // The evaluator reads the day names from config, so the two cannot disagree
@@ -694,6 +658,7 @@ func TestWeekdayMatchesConfigDayNames(t *testing.T) {
 // Load keeps it so that one typo cannot switch the whole daemon off. So the
 // evaluator is the last thing that has to know what a rule means.
 func TestPackagesAgreeOnWhatARuleMeans(t *testing.T) {
+	pinLocal(t, "UTC")
 	t.Run("a time Validate accepts is a time the evaluator parses", func(t *testing.T) {
 		cases := []struct {
 			clock  string
@@ -716,8 +681,7 @@ func TestPackagesAgreeOnWhatARuleMeans(t *testing.T) {
 			c.Admin.Username = "parent"
 			c.Admin.Password = "verifier"
 			c.Profiles = []config.Profile{{
-				ID: "p", Name: "p", Timezone: "UTC",
-				// End is fixed away from every value in the table, so the only problem
+				ID: "p", Name: "p", // End is fixed away from every value in the table, so the only problem
 				// Validate can raise here is the format of Start itself.
 				Rules: []config.Rule{{ID: "r", Days: []string{"mon"}, Start: tc.clock, End: "18:00", Enabled: true}},
 			}}
@@ -747,7 +711,7 @@ func TestPackagesAgreeOnWhatARuleMeans(t *testing.T) {
 		c := config.Default()
 		c.Admin.Username = "parent"
 		c.Admin.Password = "verifier"
-		c.Profiles = []config.Profile{{ID: "p", Name: "p", Timezone: "UTC", Rules: []config.Rule{r}}}
+		c.Profiles = []config.Profile{{ID: "p", Name: "p", Rules: []config.Rule{r}}}
 
 		err := c.Validate()
 		if err == nil {
@@ -757,7 +721,7 @@ func TestPackagesAgreeOnWhatARuleMeans(t *testing.T) {
 			t.Fatalf("Validate does not say the window enforces nothing: %v", err)
 		}
 
-		p := profile("UTC", r)
+		p := profile(r)
 		for h := 0; h < 24; h++ {
 			if v := Evaluate(p, at(loc, 2026, 10, 12, h, 0)); v.Active {
 				t.Fatalf("the window Validate calls empty was active at %d:00", h)
@@ -776,6 +740,7 @@ func TestPackagesAgreeOnWhatARuleMeans(t *testing.T) {
 // evaluator's, so a horizon that reached the wrong week could not agree with
 // itself.
 func TestNextStartHorizonIsSufficient(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 
 	for offset := 0; offset < 7; offset++ {
@@ -783,7 +748,7 @@ func TestNextStartHorizonIsSufficient(t *testing.T) {
 		today := at(loc, 2026, 10, 5, 12, 0).AddDate(0, 0, offset)
 
 		for _, day := range config.DayNames {
-			p := profile("UTC", rule("one", []string{day}, "09:00", "10:00"))
+			p := profile(rule("one", []string{day}, "09:00", "10:00"))
 
 			v := Evaluate(p, today)
 			label := fmt.Sprintf("rule on %s seen from %s", day, today.Format("Mon 2006-01-02"))

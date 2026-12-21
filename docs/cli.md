@@ -218,18 +218,16 @@ the file as well as about right now.
 
     plock profile list [--json]
     plock profile show <id> [--json]
-    plock profile add <id> [--name TEXT] [--timezone TZ] [--copy-from <id>]
-    plock profile edit <id> [--name TEXT] [--timezone TZ]
+    plock profile add <id> [--name TEXT] [--copy-from <id>]
+    plock profile edit <id> [--name TEXT]
     plock profile rm <id>
     plock profile rule add <id> <rule-id> --days LIST --start HH:MM --end HH:MM
                              [--name TEXT] [--all-day] [--disable]
     plock profile rule rm <id> <rule-id>
     plock profile rule enable|disable <id> <rule-id>
 
-Profiles are the schedules; users are assigned to one.
-
-`--timezone` must be an IANA zone the system knows, such as `Europe/London`. The zone is
-per-profile so a household in two zones is expressed rather than worked around.
+Profiles are the schedules; users are assigned to one. #582 retired the per-profile
+timezone: every window is read in the machine's own zone.
 
 `--days` is a comma list of `mon,tue,wed,thu,fri,sat,sun`.
 
@@ -252,7 +250,7 @@ declared all-day rule is what the parent asked for and is never reported as degr
 | `profiles[].rules` | int |
 | `profiles[].assigned` | int — users pointing here; decides whether `rm` can succeed |
 
-`profile show` emits the profile itself: `id`, `name`, `timezone`, and `rules[]` with
+`profile show` emits the profile itself: `id`, `name`, and `rules[]` with
 `id`, `name`, `days[]`, `start`, `end`, `allDay`, `enabled`.
 
 ## `plock user`

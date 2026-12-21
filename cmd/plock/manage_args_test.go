@@ -60,7 +60,7 @@ func TestManagementCommandsStillAcceptTheirNormalForm(t *testing.T) {
 	path := filepath.Join(dir, "config.json")
 	body := `{"version":1,
  "settings":{"enforcement":true,"pollSeconds":30,"lockBackends":["logind"]},
- "profiles":[{"id":"p","name":"P","timezone":"UTC","rules":[]}],
+ "profiles":[{"id":"p","name":"P","rules":[]}],
  "users":[{"username":"bob","profileID":"p","enabled":true}]}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)

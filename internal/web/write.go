@@ -93,7 +93,7 @@ func (s *Server) mutateRefusedAs(w http.ResponseWriter, r *http.Request, refuse 
 // refuser is a refusal a handler hands to a helper that judges one field.
 //
 // It exists because a helper that writes the refusal itself can only ever write the plain one.
-// `formTimezone` and `formNameFits` used to take the ResponseWriter for exactly that reason --
+// `formNameFits` used to take the ResponseWriter for exactly that reason --
 // "a caller cannot forget to refuse" -- and that made them the one place a refusal could not
 // become a page: the helper does not know which form was submitted or what was in it, and #138
 // is about putting the typed values back. Passing the answer instead of the writer keeps the

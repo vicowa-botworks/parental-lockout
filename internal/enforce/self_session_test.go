@@ -23,8 +23,7 @@ func withUID(s platform.Session, uid uint32) platform.Session {
 func twoKids() *config.Config {
 	doc := kidDoc()
 	doc.Profiles = append(doc.Profiles, config.Profile{
-		ID: "p-second", Name: "Second", Timezone: "UTC",
-		Rules: []config.Rule{curfew()},
+		ID: "p-second", Name: "Second", Rules: []config.Rule{curfew()},
 	})
 	doc.Users = append(doc.Users, config.User{
 		Username: "other", ProfileID: "p-second", Enabled: true,

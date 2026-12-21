@@ -323,7 +323,7 @@ func TestTheRenderedAssignmentFormPostsWhatTheHandlerAccepts(t *testing.T) {
 			f := newAssignFixture(t)
 			f.mu.Lock()
 			f.doc.Profiles = append(append([]config.Profile(nil), f.doc.Profiles...),
-				config.Profile{ID: "weekend", Name: "Weekend curfew", Timezone: "UTC"})
+				config.Profile{ID: "weekend", Name: "Weekend curfew"})
 			f.mu.Unlock()
 			resp, _ := login(t, f.s, "parent", "hunter2")
 			c := cookieOf(t, resp)
@@ -464,7 +464,7 @@ func TestTheAssignmentFormOffersEveryProfile(t *testing.T) {
 	f := newAssignFixture(t)
 	f.mu.Lock()
 	f.doc.Profiles = append(f.doc.Profiles,
-		config.Profile{ID: "weekend", Name: "Weekend curfew", Timezone: "UTC"})
+		config.Profile{ID: "weekend", Name: "Weekend curfew"})
 	f.mu.Unlock()
 
 	rec := authGet(t, f.s, "/users")
@@ -586,7 +586,7 @@ func TestTheAssignmentDropdownIsInNameOrderNotDocumentOrder(t *testing.T) {
 	// Deliberately last in the document and first by name: the two orders disagree, so
 	// the rendering says which one it used.
 	f.doc.Profiles = append(f.doc.Profiles,
-		config.Profile{ID: "z9", Name: "Alpha study", Timezone: "UTC"})
+		config.Profile{ID: "z9", Name: "Alpha study"})
 	f.mu.Unlock()
 
 	rec := authGet(t, f.s, "/users")

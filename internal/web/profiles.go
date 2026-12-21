@@ -6,16 +6,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/vicowa-botworks/parental-lockout/internal/config"
 	"github.com/vicowa-botworks/parental-lockout/internal/schedule"
 )
 
-// The profiles page: what a lockout profile enforces, which children share it, and the four
-// writes a parent makes against it -- add a rule, remove the profile, and change the two
-// labels on it: the name and the timezone.
+// The profiles page: what a lockout profile enforces, which children share it, and the three
+// writes a parent makes against it -- add a rule, remove the profile, and rename it. The
+// profile's own labels are its name and id; #582 retired the timezone label, so every window
+// below is the machine's own wall clock.
 //
 // Both writes go through mutateConfig, so both are validated before anything is saved. That
 // is load-bearing here in a way it was not for the override path: a hand-typed rule can be a
@@ -52,17 +52,16 @@ type profilesPage struct {
 // document has it, the second puts an empty box back.
 //
 // The values reach the page as a template-escaped `value` attribute and nowhere else. The refusal
-// sentence still quotes none of them. formTimezone's comment said reflecting request text into a
-// response body is a habit this package does not have, and #138 keeps that half: what changes is
-// that the text goes back where it was typed, through html/template's escaping, instead of being
-// thrown away with the form.
+// sentence still quotes none of them. Reflecting request text into a response body is a habit
+// this package does not have, and #138 keeps that half: what changes is that the text goes back
+// where it was typed, through html/template's escaping, instead of being thrown away with the
+// form.
 type formValues struct {
-	Name     string
-	Timezone string
-	Start    string
-	End      string
-	Days     []string
-	AllDay   bool
+	Name   string
+	Start  string
+	End    string
+	Days   []string
+	AllDay bool
 }
 
 // HasDay answers the checkbox loop. Nil-safe on purpose: every form on the page asks this
@@ -93,7 +92,6 @@ type profileEcho struct {
 	// above the list and is the only form not inside a row.
 	id     string
 	rename string
-	zone   string
 	copyAs string
 	rule   *formValues
 	create *formValues
@@ -129,7 +127,6 @@ func (s *Server) renderProfilesRefusal(w http.ResponseWriter, r *http.Request, s
 			continue
 		}
 		page.Profiles[i].EchoRename = echo.rename
-		page.Profiles[i].EchoZone = echo.zone
 		page.Profiles[i].EchoCopy = echo.copyAs
 		page.Profiles[i].EchoRule = echo.rule
 	}
@@ -141,27 +138,25 @@ func (s *Server) renderProfilesRefusal(w http.ResponseWriter, r *http.Request, s
 func (p *profilesPage) setCSRF(token string) { p.CSRF = token }
 
 type profileRow struct {
-	ID       string
-	Name     string
-	Timezone string
-	Rules    []ruleRow
+	ID    string
+	Name  string
+	Rules []ruleRow
 	// AssignedTo is every account sharing this profile. It is on the row because it is
 	// the answer to "what breaks if I delete this", and the delete refuses on exactly
 	// that list.
 	AssignedTo []string
 	// The boxes on this row that a refused write puts back the way the parent left them
-	// (#138). Four separate fields rather than one struct, because the row carries four
+	// (#138). Three separate fields rather than one struct, because the row carries three
 	// different forms and a single echoed value would leak the rename's text into the
 	// add-a-window box beside it. Only the form that was submitted is ever set.
 	EchoRename string
-	EchoZone   string
 	EchoCopy   string
 	EchoRule   *formValues
 
-	// Complaint is the evaluator's own degraded report for the profile -- an unknown
-	// timezone falling back to a default, a rule that can never fire. It is the
-	// evaluator's sentence rather than one written here, so the page cannot present a
-	// profile as healthy that the enforcement loop considers broken.
+	// Complaint is the evaluator's own degraded report for the profile -- a rule that
+	// can never fire. It is the evaluator's sentence rather than one written here, so
+	// the page cannot present a profile as healthy that the enforcement loop considers
+	// broken.
 	Complaint string
 }
 
@@ -194,7 +189,7 @@ func (s *Server) profilesView(cfg *config.Config) profilesPage {
 	ambiguous := config.AmbiguousProfileNames(cfg.Profiles)
 	for _, p := range cfg.Profiles {
 		row := profileRow{
-			ID: p.ID, Name: p.Name, Timezone: p.Timezone,
+			ID: p.ID, Name: p.Name,
 			Rules: make([]ruleRow, 0, len(p.Rules)),
 		}
 		for _, u := range cfg.Users {
@@ -396,29 +391,16 @@ var errUnknownProfile = errors.New("no such profile")
 // colliding name -- see the comment on handleProfileRename.
 var errProfileNameTaken = config.ErrProfileNameTaken
 
-// handleProfileTimezone changes the zone a profile's windows are read in.
-//
-// This is the one field on the page that is not cosmetic. Every window in the profile is
-// resolved against this string, so a wrong zone does not mislabel anything -- it enforces the
-// right clock at the wrong hours, and the dashboard keeps reporting lockouts computed in the
-// wrong zone as though they were the ones the operator set.
-//
-// The zone is checked here with the same call the evaluator makes, before anything is written.
-// config.Validate refuses an unusable zone too, and mutateConfig runs it on the way out, so
-// the document cannot end up broken either way; what the early check buys is the sentence.
-// Validate's is a document-level "profiles[0] (school).timezone: ... is not a usable
-// timezone", which is the right thing for a hand-edited file and the wrong thing to answer a
-// form field with.
 // formNameFits refuses a name the document ceiling will not hold, and reports the refusal itself.
 //
-// It is separate from formTimezone rather than a fifth check inside it because the name field has
+// It is a helper rather than a check inside the handlers because the name field has
 // no shared reader: four handlers each carry their own blank-name sentence, and each of those
 // sentences is specific to its form ("two profiles under one name cannot be told apart on this
 // page" is true of the copy form and meaningless in the rule form). What is shared is the ceiling,
 // so that is the one thing factored out.
 //
-// It writes the refusal rather than returning a sentence so a caller cannot forget to, for the
-// reason formTimezone gives: the only thing a caller can do with a false is return.
+// It writes the refusal rather than returning a sentence so a caller cannot forget to:
+// the only thing a caller can do with a false is return.
 //
 // The refusal is here as well as in config.Validate on purpose. Validate's sentence is about a
 // document ("profiles[0].name: must be at most 200 characters"), which is the right thing to show
@@ -431,118 +413,13 @@ func (s *Server) formNameFits(refuse refuser, name string) bool {
 		return true
 	}
 	// The name is not quoted in the sentence: it came from the request, and it is by definition
-	// too long to put in a response about being too long (see formTimezone on the same point).
+	// too long to put in a response about being too long.
 	// #138 changed the other half -- the caller's refuser puts it back in the box, escaped, so
 	// the parent can shorten what they typed instead of retyping it from memory.
 	refuse(http.StatusUnprocessableEntity,
 		fmt.Sprintf("that name is too long; it can be at most %d characters, so it fits the "+
 			"page that has to show it and the audit trail that has to quote it", config.MaxNameLen))
 	return false
-}
-
-// formTimezone reads and judges the timezone field, refusing the request itself when the
-// value will not do.
-//
-// It is a function rather than three inline checks because two handlers now take a timezone
-// on the way in -- the rename page's zone field and the create form -- and the three refusals
-// below are the whole of what this machine accepts. A second copy of that list, one per
-// handler, is a list that drifts a field at a time, which is the failure the file's own header
-// calls out about Validate.
-//
-// It writes the refusal rather than returning a sentence so that a caller cannot forget to:
-// the only thing a caller can do with a false is return. The refusal goes through the caller's
-// refuser rather than straight to the ResponseWriter, which is what lets the same check answer a
-// refusal-page handler and a plain one (#138).
-func (s *Server) formTimezone(r *http.Request, refuse refuser) (string, bool) {
-	zone := strings.TrimSpace(r.FormValue("timezone"))
-	if zone == "" {
-		// Refused rather than saved as blank, because blank is not "unset" here:
-		// time.LoadLocation("") answers UTC. A cleared field would move every window in
-		// the profile to UTC while the page still looked like a profile that had simply
-		// not been filled in. Validate says the same thing at document level; this is the
-		// form-level sentence, and the days checkbox on the rule form set the precedent.
-		refuse(http.StatusUnprocessableEntity,
-			"a profile needs a timezone; a blank one is read as UTC, which would move every "+
-				"window in it without anyone choosing that")
-		return "", false
-	}
-	if _, err := time.LoadLocation(zone); err != nil {
-		// The sentence quotes nothing from the request: reflecting request text into a
-		// response body is a habit this package does not have even when the response is plain
-		// text (see handleDeleteProfile). #138 kept that and moved the value instead -- it goes
-		// back into the box as a template-escaped `value` attribute, which is where the parent
-		// can act on it, rather than being thrown away with the form.
-		refuse(http.StatusUnprocessableEntity,
-			"that is not a timezone this machine can load; use a zone name such as "+
-				"Europe/Paris, from the IANA zone list")
-		return "", false
-	}
-	if zone == "Local" {
-		// `Local` loads, so the check above lets it through and Validate agrees it is a zone.
-		// It is the one name whose meaning is "whatever this machine says right now": every
-		// window in the profile would move whenever the host's zone moved, and the evaluator's
-		// degraded-report path stays silent because the name resolves. A field that promises
-		// "every window below is read in this zone" cannot hold the one value that answers to
-		// no zone at all -- and the machine's own zone is set by the distro installer, not by
-		// the parent reading this page.
-		refuse(http.StatusUnprocessableEntity,
-			"Local is not a timezone for a profile; it follows whatever the machine's clock is "+
-				"set to, so the hours would move on their own. Pick the zone the household "+
-				"lives in, such as Europe/Paris.")
-		return "", false
-	}
-	return zone, true
-}
-
-func (s *Server) handleProfileTimezone(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if id == "" {
-		s.pageRefuse(w, r, http.StatusBadRequest, "no profile was named")
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		s.pageRefuse(w, r, http.StatusBadRequest, "the form could not be read")
-		return
-	}
-
-	// The box is echoed from the raw field, not from the judged one: the value that was
-	// refused is the value the parent has to correct (#138).
-	typed := strings.TrimSpace(r.FormValue("timezone"))
-	refuse := func(status int, why string) {
-		s.renderProfilesRefusal(w, r, status, why, profileEcho{id: id, zone: typed})
-	}
-	zone, ok := s.formTimezone(r, refuse)
-	if !ok {
-		return
-	}
-
-	previous := ""
-	if err := s.mutateConfig(func(c *config.Config) error {
-		p, ok := findProfile(c, id)
-		if !ok {
-			return errUnknownProfile
-		}
-		previous = p.Timezone
-		p.Timezone = zone
-		// The copy from findProfile, handed back through UpsertProfile: the element and its
-		// backing array are never written through. See findProfile.
-		c.UpsertProfile(p)
-		return nil
-	}); err != nil {
-		if errors.Is(err, errUnknownProfile) {
-			s.pageRefuse(w, r, http.StatusNotFound, "no profile on this machine has that id")
-			return
-		}
-		s.mutateRefusedAs(w, r, refuse, "the timezone could not be saved", err)
-		return
-	}
-
-	// The old zone goes in the line, not just the new one. This is the edit that moves every
-	// window an account has, and "what were the hours before?" is the first question anybody
-	// asking about a lockout is going to have.
-	s.auditAs("profile.rezoned", fmt.Sprintf("profile %s %s -> %s by %s",
-		id, previous, zone, sessionName(s, r)), s.auditActor(r))
-	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
 // handleProfileRename relabels a profile.
@@ -646,11 +523,10 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Both boxes are echoed even when only one of them was refused: the create form is two
-	// fields and a refusal about the zone should not cost the name (#138).
+	// The box is echoed even when the refusal was about something else: the create form
+	// keeps what was typed in it (#138).
 	createForm := &formValues{
-		Name:     strings.TrimSpace(r.FormValue("name")),
-		Timezone: strings.TrimSpace(r.FormValue("timezone")),
+		Name: strings.TrimSpace(r.FormValue("name")),
 	}
 	refuse := func(status int, why string) {
 		s.renderProfilesRefusal(w, r, status, why, profileEcho{create: createForm})
@@ -666,10 +542,6 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if !s.formNameFits(refuse, name) {
 		return
 	}
-	zone, ok := s.formTimezone(r, refuse)
-	if !ok {
-		return
-	}
 
 	created := ""
 	if err := s.mutateConfig(func(c *config.Config) error {
@@ -680,9 +552,8 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		// No rules. A profile with none is a document Validate accepts and the page says out
 		// loud locks nobody out, so an empty create is an honest starting state rather than a
 		// half-finished write -- and it is the state a parent in a hurry actually wants, so
-		// that the windows can be added beside the row instead of being typed into a form
-		// that also has to guess the timezone.
-		c.UpsertProfile(config.Profile{ID: created, Name: name, Timezone: zone})
+		// that the windows can be added beside the row.
+		c.UpsertProfile(config.Profile{ID: created, Name: name})
 		return nil
 	}); err != nil {
 		if errors.Is(err, errProfileNameTaken) {
@@ -693,19 +564,16 @@ func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.auditAs("profile.created", fmt.Sprintf("profile %s (%s) in %s by %s",
-		created, name, zone, sessionName(s, r)), s.auditActor(r))
+	s.auditAs("profile.created", fmt.Sprintf("profile %s (%s) by %s",
+		created, name, sessionName(s, r)), s.auditActor(r))
 	http.Redirect(w, r, "/profiles", http.StatusSeeOther)
 }
 
 // handleCopyProfile adds a profile that starts out as another profile's windows.
 //
-// Only the copy's name is asked for. The timezone deliberately does not come from the form: a
-// rule is a wall-clock time whose meaning depends on the zone it is read in, so a copy that took
-// a fresh zone from a field while carrying the source's rule text would move every window by the
-// offset between the two zones and still look identical to the profile it came from. Inheriting
-// the source's zone is the one choice that cannot be wrong, and moving it afterwards is what the
-// timezone form on the new row is for -- a form that already says what moving it does.
+// Only the copy's name is asked for. Every window copies as-is: #582 retired the per-profile
+// timezone, so the copy's rules are read in the same machine zone the source's are, and there
+// is no zone to inherit or to refuse.
 //
 // The rules cross as a fresh slice. They are the source's own element contents, and appending
 // into that backing array later -- which is what handleAddRule would do if handed the source's
@@ -750,10 +618,9 @@ func (s *Server) handleCopyProfile(w http.ResponseWriter, r *http.Request) {
 		created = freshProfileID(c.Profiles, name)
 		windows = len(src.Rules)
 		c.UpsertProfile(config.Profile{
-			ID:       created,
-			Name:     name,
-			Timezone: src.Timezone,
-			Rules:    append([]config.Rule(nil), src.Rules...),
+			ID:    created,
+			Name:  name,
+			Rules: append([]config.Rule(nil), src.Rules...),
 		})
 		return nil
 	}); err != nil {

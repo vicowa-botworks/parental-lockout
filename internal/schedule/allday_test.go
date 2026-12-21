@@ -23,8 +23,9 @@ func allDayRule(id string, days []string, start, end string) config.Rule {
 // they could type lost the machine for one minute every day, with no signal — and
 // one minute is two 30-second re-lock ticks, which is all a child needs.
 func TestEvaluateAllDayCoversTheMinuteTheClockEndsMiss(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", allDayRule("allday", allDays, "00:00", "23:59"))
+	p := profile(allDayRule("allday", allDays, "00:00", "23:59"))
 
 	cases := []struct {
 		name   string
@@ -56,8 +57,9 @@ func TestEvaluateAllDayCoversTheMinuteTheClockEndsMiss(t *testing.T) {
 // The gap in 00:00-23:59 was exactly one minute wide, so a test that checked the
 // hour and the half hour would have found nothing.
 func TestEvaluateAllDayLeavesNoMinuteUnenforced(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
-	p := profile("UTC", allDayRule("allday", allDays, "", ""))
+	p := profile(allDayRule("allday", allDays, "", ""))
 
 	noon := at(loc, 2026, 10, 12, 12, 0)
 	v := Evaluate(p, noon)
@@ -82,9 +84,10 @@ func TestEvaluateAllDayLeavesNoMinuteUnenforced(t *testing.T) {
 // All-day is a window, not a switch. A rule for Mondays must not hold the child
 // out on Tuesday, or the flag is a permanent lockout with a day list on it.
 func TestEvaluateAllDayStillRespectsItsDays(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	// 2026-10-12 is a Monday.
-	p := profile("UTC", allDayRule("school", []string{"mon"}, "00:00", "23:59"))
+	p := profile(allDayRule("school", []string{"mon"}, "00:00", "23:59"))
 
 	for _, tc := range []struct {
 		day    time.Time
@@ -111,6 +114,7 @@ func TestEvaluateAllDayStillRespectsItsDays(t *testing.T) {
 // that uses the feature, which trains a parent to ignore the report — and the
 // report is the only thing standing between a mistyped rule and a silent hole.
 func TestAllDayIsNotReportedAsDegraded(t *testing.T) {
+	pinLocal(t, "UTC")
 	for _, tc := range []struct {
 		name           string
 		rule           config.Rule
@@ -166,7 +170,7 @@ func TestAllDayIsNotReportedAsDegraded(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := profile("UTC", tc.rule)
+			p := profile(tc.rule)
 			errs := ProfileErrors(p)
 			if tc.wantErrs {
 				if len(errs) == 0 {
@@ -209,14 +213,14 @@ func TestAllDayEndsAtTheLastReadingOfNextMidnight(t *testing.T) {
 		{"America/Havana", "2025-11-01"},  // historical: fall-back at 01:00 repeats midnight
 		{"America/Havana", "2025-11-02"},  // historical control: the next midnight is unique
 	} {
-		loc := zone(t, tc.zone)
+		loc := pinLocal(t, tc.zone)
 		enforced, err := time.Parse("2006-01-02", tc.day)
 		if err != nil {
 			t.Fatal(err)
 		}
 		noon := time.Date(enforced.Year(), enforced.Month(), enforced.Day(), 12, 0, 0, 0, loc)
 		dow := []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}[noon.Weekday()]
-		p := profile(tc.zone, allDayRule("allday", []string{dow}, "", ""))
+		p := profile(allDayRule("allday", []string{dow}, "", ""))
 
 		if errs := ProfileErrors(p); errs != nil {
 			t.Fatalf("ProfileErrors = %v, want nil", errs)
@@ -243,10 +247,11 @@ func TestAllDayEndsAtTheLastReadingOfNextMidnight(t *testing.T) {
 // outranks the window it would have opened, or checking "all day" would be
 // impossible on a rule that is switched off.
 func TestAllDayDoesNotOverrideADisabledRule(t *testing.T) {
+	pinLocal(t, "UTC")
 	loc := utc(t)
 	r := allDayRule("off", allDays, "", "")
 	r.Enabled = false
-	p := profile("UTC", r)
+	p := profile(r)
 
 	if errs := ProfileErrors(p); errs != nil {
 		t.Errorf("ProfileErrors = %v for a rule that is switched off, want nil", errs)

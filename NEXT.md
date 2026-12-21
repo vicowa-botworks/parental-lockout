@@ -1,55 +1,46 @@
-# NEXT — issue-583 unit: the census-walled two frames re-shot on the test-farm route
+# NEXT — issue-582 unit: both orphans of the #585 review's race are joined — runAll joins every runner, Serve joins its credential watcher, and the time.Local race has nothing left to race with
 
-State at push: branch `issue-583`, cut from `origin/main`-stacked head `9c7197f9` —
-the issue-581 head PR #584 carries (human-approved, unmerged). This unit is
-stacked on it: merge #584 first, then this one; until then this PR's diff also
-shows #584's commits, which is the stack, not new work. The re-take needed
-#584's head because `3774093d` (on that stack) moved `internal/web/static/app.css`,
-a source of both pages — the red #583 measured is the red this unit clears.
+State at push: branch `issue-582` on top of `021b6b05`, checkpoint `ac2a7370`, and two
+judgement calls, D-0144 and D-0145: `runAll` joins every runner before it returns, and
+`Serve` joins the credential watcher before it returns -- the root cause the review
+measured, at both layers it lives at. The gate verdict and the red/green evidence ride
+the pull-request body, not this file.
 
-## What this unit shipped
+## What this branch shipped
 
-- The D-0130 route, end to end, on bottestfarm: clone of template 9001 as vmid
-  101 (`capture-583`, pool `testlab`, tag `farm-harness`), healthy boot with the
-  agent answering in 13 s (#555's hang did not strike). The tree cloned in-guest
-  from the public repo at `issue-583` (`9c7197f9`); the host-built static binary
-  (`CGO_ENABLED=0`, sha256 `d38cfdc3…`) staged in 75 × 60 KB `input-data` chunks
-  over the agent exec channel — D-0129's measured transport, since binary payloads
-  over `input-data` corrupt (#1773); Chrome 159 apt-installed in-guest from
-  dl.google.com (the guest has outbound network); decoded bytes sha256-verified
-  against the host build before anything ran.
-- The session side per #1653/#1771: `getty@tty2` autologin override written as a
-  quoted heredoc (the `%I` unit spec must survive verbatim), and a one-shot hook
-  in kid's login profile that ran both POST fixtures as `kid` under the real
-  loginctl census: 2 lockable sessions (tty1 wayland + tty2 getty), both drivers
-  FITS at 360 px (`lock.png` 141813 bytes, `testlock.png` 102376 bytes), receipts
-  and fixture envs written beside them in-guest. The hook script and its
-  `.session-done` marker are guest-local throwaway state; nothing of them is
-  committed.
-- Retrieval over `agent/file-read`, byte-exact: all six artifacts sha256-verified
-  against the guest's own `capture-sha256.txt` before leaving the VM.
-- `docs/screenshots/360/`: the two stale frames replaced; the union record (#1595
-  shape) ran all four fixture envs — pages, pages-noprof, lock, testlock — over
-  all nine shots, so every frame in the directory now carries a receipt-backed
-  `photographed` block and the manifest is `capture-manifest/2` throughout;
-  `python3 testing/capture/manifest.py check` green at this head (9 photographs
-  current, 9 of 9 stating conditions). The two `carried_from` sentences on
-  lock/testlock are gone with the carry.
-- Teardown per the farm harness rule: the clone destroyed with `purge=1`, residue
-  verified — vmid absent from cluster resources, no `vm-101*` volumes on
-  local-lvm, pool membership back to {100, 9000, 9001}, `cluster/nextid` unmoved
-  at 101.
+- The join (`cmd/plock/serve.go`, D-0144): `runAll` drains every runner's result after
+  the first one decides the exit status, so the cancel it issues is spent before the
+  command returns and every runner is joined. Bounded by the shutdown contract the usage
+  text already promises: the web drain's ten seconds, the engine's five-second grace
+  between ticks.
+- The join test, pinned deterministically (`cmd/plock/serve_test.go`, D-0144):
+  `TestOneRunnerFailingCancelsTheOthers` checks the survivor's stop at the moment `runAll`
+  returns, with `GOMAXPROCS(1)` for the test's duration and nothing blocking in between.
+  Measured both directions: against the pre-fix `runAll` the orphaned shape fails 10 of 10
+  runs, the joined shape passes 10 of 10.
+- The second orphan (`internal/web/server.go`, D-0145): `Serve` spawned the credential
+  watcher and no test joined it -- the watcher outlived the test that started it, and
+  every tick's channel receive runs `time.Now`, which reads `time.Local`. That read raced
+  `useZone`'s pin and reddened the `-race` leg at `021b6b05`, the head that carried
+  D-0144. `Serve` now derives a context it can stop on every return path and joins the
+  watcher before returning; the direct-watcher test joins its own goroutine the same way.
+- The second pin, deterministic too (`internal/web/rotation_test.go`, D-0145):
+  `TestServeDoesNotReturnWhileTheCredentialWatcherIsStillReading` blocks the watcher's
+  second config read and proves `Serve` cannot return while the watcher is inside a clock
+  read -- the join is the only thing holding `Serve`, so the pin cannot pass by luck.
+- Measured after the second fix: the race pair that failed at `021b6b05` passes 5 of 5
+  `-race` runs; `go test -race -count=1 ./internal/web/` green on this host where the
+  full gate's race leg had reddened it (108.5 s) one head earlier.
 
 ## What is still owed
 
-- Merge order: #584 (approved) first, then this PR. Merging this one first is
-  also sound — GitHub recomputes the diff against the new main and #584 becomes
-  empty — but #584 carries the review history, so it should be the one that lands.
-- The scrollbar cost D-0141 records is measured and parked, not fixed: a ceiling
-  on username length would retire it, and the ticket did not ask for one. If the
-  operator ever sees a scrollbar on /users or /audit, that entry is the pointer.
-- The factory host still cannot shoot these two frames itself (its logind
-  sessions are all tty/unspecified; the locker rule accepts ksmserver on X11 or
-  kwin_wayland — `internal/platform/locker.go`), so any future re-take of the
-  census-walled pair goes through the same route this unit ran. The run's shape
-  is in this page above; nothing about it is host-local.
+- The review on #585 is `CHANGES_REQUESTED`; only a fresh review clears it. The two
+  pushes answer the one blocker it named, at both layers. The two non-blocking leftovers
+  it named are NOT in this unit and stay open: `deploy/run-dev.sh`'s dev config still
+  writes the legacy `"timezone": "UTC"` key -- accepted and dropped by design (D-0142's
+  aging path), so nothing is broken, but the key is meant to age out of files -- and
+  `docs/security.md:40` still carries the pre-#582 timezone/DST clause. Both files are
+  pinned by tests, so either fix is a test-and-file pair, not a one-liner.
+- The PR's CI legs re-run on the new head. The review's `-race` leg sat green at
+  `9e49d909` while the race reproduced 3 of 3 on the reviewer's machine: a green CI leg
+  is not the verdict on this fix, the reviewer's re-run is.

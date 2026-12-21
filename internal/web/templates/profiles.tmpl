@@ -36,16 +36,11 @@
       <input id="new-profile-name" type="text" name="name" required placeholder="Weekend rules"
              value="{{if .Create}}{{.Create.Name}}{{end}}">
     </p>
-    <p>
-      <label for="new-profile-tz">Timezone</label>
-      <input id="new-profile-tz" type="text" name="timezone" required placeholder="Europe/Paris"
-             value="{{if .Create}}{{.Create.Timezone}}{{end}}">
-    </p>
     <button type="submit">Create profile</button>
     <p class="muted">
-      Every window added to it is read in this zone, so pick the zone the household lives in.
-      The profile starts with no windows and no accounts, which locks nobody out until you add
-      both. Its id is made from the name.
+      Every window added to it is read in this machine's own clock. The profile starts with no
+      windows and no accounts, which locks nobody out until you add both. Its id is made from
+      the name.
     </p>
   </form>
 </section>
@@ -54,12 +49,11 @@
 <section class="profile">
   <h2>{{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</h2>
   <p class="meta">
-    id <code>{{.ID}}</code> &middot; timezone <code>{{.Timezone}}</code>
+    id <code>{{.ID}}</code>
   </p>
 
-  {{- /* The two labels on the profile, each beside the line that shows it. The timezone is
-         not cosmetic: every window below is read in it, so a wrong zone enforces the right
-         clock at the wrong hours. */ -}}
+  {{- /* The profile's one remaining label, beside the line that shows it. Every window below
+         is the machine's own wall clock: #582 retired the per-profile timezone. */ -}}
   <form method="post" action="/profiles/{{.ID}}/rename" class="edit-form">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <p>
@@ -73,24 +67,10 @@
     </p>
   </form>
 
-  <form method="post" action="/profiles/{{.ID}}/timezone" class="edit-form">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <p>
-      <label for="tz-{{.ID}}">Timezone</label>
-      <input id="tz-{{.ID}}" type="text" name="timezone" required placeholder="Europe/Paris"
-             value="{{if .EchoZone}}{{.EchoZone}}{{else}}{{.Timezone}}{{end}}">
-      <button type="submit">Save timezone</button>
-    </p>
-    <p class="muted">
-      Every window below is read in this zone, so changing it moves when the account is
-      actually locked.
-    </p>
-  </form>
-
-  {{- /* The evaluator's own degraded report. A profile whose rule can never fire, or whose
-         timezone fell back to a default, would otherwise look exactly like one that works. It is
-         a refusal in the same sense the sentence above is: the daemon looked at what is here and
-         says it will not do what it looks like it does (#239). */ -}}
+  {{- /* The evaluator's own degraded report. A profile whose rule can never fire would
+         otherwise look exactly like one that works. It is a refusal in the same sense the
+         sentence above is: the daemon looked at what is here and says it will not do what it
+         looks like it does (#239). */ -}}
   {{if .Complaint}}
   <p class="refusal" role="alert">{{.Complaint}}</p>
   {{end}}
@@ -173,11 +153,9 @@
     <button type="submit">Add window</button>
   </form>
 
-  {{- /* The copy carries the source's timezone and does not offer one. A rule is a wall-clock
-         time, so taking a different zone while carrying the same rule text would move every
-         window by the offset between the zones and still look identical to the profile it came
-         from. The zone is changed afterwards, on the copy's own row, beside the sentence that
-         says what moving it does. */ -}}
+  {{- /* The copy carries the source's windows exactly. A rule is a wall-clock time read in
+         the machine's own zone (#582 retired the per-profile timezone), so the copy's windows
+         are the source's windows, hour for hour. */ -}}
   <form method="post" action="/profiles/{{.ID}}/copy" class="edit-form">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <p>
@@ -188,8 +166,7 @@
     </p>
     <p class="muted">
       The copy starts with {{if eq (len .Rules) 0}}no windows{{else}}the same {{len .Rules}} window{{if gt (len .Rules) 1}}s{{end}}{{end}},
-      read in <code>{{.Timezone}}</code>, and no account assigned to it. Change the zone on the
-      copy's own row if the other child lives by different hours.
+      read in this machine's own clock, and no account assigned to it.
     </p>
   </form>
 

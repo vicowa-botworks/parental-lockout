@@ -104,7 +104,7 @@ you mistype it, and existing admin sessions keep working until they expire (see
 Now add the rules. The CLI writes them, so nothing here needs hand-edited JSON:
 
 ```
-sudo /usr/local/bin/plock profile add schoolnight --name "School night" --timezone Europe/London
+sudo /usr/local/bin/plock profile add schoolnight --name "School night"
 sudo /usr/local/bin/plock profile rule add schoolnight bedtime --days mon,tue,wed,thu,sun \
      --start 21:00 --end 06:30 --name Bedtime
 sudo /usr/local/bin/plock profile rule add schoolnight school --days mon,tue,wed,thu,fri \
@@ -202,12 +202,11 @@ actually opened — `--config` pointing at the wrong file is the one mistake tha
 because the wrong document still loads and still validates — and it says which backends answered
 the probe, which is the difference between a daemon that enforces and one that only serves the UI.
 
-A schedule the evaluator could read but not obey is **not** in the journal. A profile whose
-timezone is `Local` passes validation and then moves every window in it whenever the host's zone
-moves; the daemon reports that as `schedule.degraded` in the audit trail and in `plock status`'s
-`degraded` field, not as a log line. A timezone that does not resolve at all is louder: the
-daemon refuses the file and never reaches the loop. So run `plock status` once the daemon is up —
-that is where a rule that is wrong in a permissive direction actually shows.
+A schedule the evaluator could read but not obey is **not** in the journal. A rule the
+evaluator has to widen or skip — one whose window can never open — is reported as
+`schedule.degraded` in the audit trail and in `plock status`'s `degraded` field, not as a log
+line. So run `plock status` once the daemon is up — that is where a rule that is wrong in a
+permissive direction actually shows.
 
 ### If it crash-loops instead
 

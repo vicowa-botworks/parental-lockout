@@ -16,8 +16,11 @@ import (
 )
 
 // insideWindow is inside the school-night rule the fixtures below define, so the
-// dashboard has something to report.
-var insideWindow = time.Date(2026, 3, 18, 23, 0, 0, 0, time.UTC)
+// dashboard has something to report. #582: the evaluator reads every window in the
+// machine's own zone, so the instant is built in that zone -- 23:00 on the fixture's
+// day is inside 21:00-06:30 wherever the machine sits, and the dashboard's own
+// rendering of the window end then agrees with the instant the test holds.
+var insideWindow = time.Date(2026, 3, 18, 23, 0, 0, 0, time.Local)
 
 // pageVerifier is one production-legal admin credential, minted once for the package.
 //
@@ -43,8 +46,7 @@ func pageConfig() *config.Config {
 	// had nothing to do with.
 	c.Admin = config.Admin{Username: "parent", Password: pageVerifier}
 	c.Profiles = []config.Profile{{
-		ID: "school", Name: "School nights", Timezone: "UTC",
-		Rules: []config.Rule{{ID: "r1", Name: "weeknights",
+		ID: "school", Name: "School nights", Rules: []config.Rule{{ID: "r1", Name: "weeknights",
 			Days:  []string{"sun", "mon", "tue", "wed", "thu"},
 			Start: "21:00", End: "06:30", Enabled: true}},
 	}}
