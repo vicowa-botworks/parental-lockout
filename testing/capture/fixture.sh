@@ -259,20 +259,19 @@ print(sum(1 for s in report.get("sessions", [])
 # `2026-03-18 21:33:05 EDT` on a machine in America/New_York and `2026-03-18 21:33:05 -0400` on one
 # in UTC or Asia/Kolkata. Three runs of a nine-line program under `TZ=` each, output verbatim in the
 # issue. The instant and the offset survived all three; only the label moved, and #210 replaced the
-# label with the offset the row itself carries. This variable therefore decides no text on the page
-# any more -- the two paragraphs below are what survives of the reason it was introduced, and both
-# were rewritten on #210 for claiming more than that.
+# label with the offset the row itself carries. What a declared zone decided after #210, and what it
+# decides since #582, are set out in the paragraphs below.
 #
-# It stays declared, as a canary, and the reason is narrower than the one this block gave until #210.
-# Nothing in the render path asks the host anything now: the audit page's When cell prints the
-# value's own offset, every clock on the dashboard comes from the profile's own zone -- which both
-# fixture profiles name in `pages-setup.sh` -- and `wallClock` in `internal/dashboard/banner.go`
-# renders the instant in the location it was computed in. The one place that still falls back to
-# `time.Local` is `schedule.Location`, for a profile whose zone is absent or unloadable, and that is
-# a property of the rule data rather than of the machine running the driver. What a declared zone
-# buys is therefore one thing: if a host-dependent clock ever comes back, this is the knob that makes
-# the frame disagree with the manifest's declared state instead of quietly agreeing with whatever
-# host happened to run it.
+# It stays declared, and since #582 it is load-bearing rather than a canary. The profile names no
+# zone -- #582 cut the field that carried one -- and every clock on the dashboard comes from the
+# machine's own zone: `wallClock` in `internal/dashboard/banner.go` renders the instant in the
+# location it was computed in, and the location it is computed in is `time.Local`, because there is
+# one zone and it is the machine's. `schedule.Location`, the fallback this block used to name as the
+# one remaining `time.Local` reader, no longer exists; what reads `time.Local` instead is the render
+# path itself -- the daemon renders the banner, and the daemon's `TZ` is this variable, `cdp.py`
+# puts it there. So the declared zone decides the minute the dashboard prints on whatever host runs
+# the fixture: a canary watches a condition that could vary, and this variable sets the one the
+# clocks read.
 #
 # It is still not validated, and now nothing downstream would notice either. Go falls back to UTC for
 # a zone it cannot load, and a column that prints the value's own offset renders `-04:00` under that

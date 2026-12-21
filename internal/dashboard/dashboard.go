@@ -60,15 +60,16 @@ type Row struct {
 	NextLockAt time.Time
 
 	// EndsAtClock and NextLockAtClock are EndsAt and NextLockAt written as a wall
-	// time in the profile's own zone, which is what a parent actually reads.
+	// time in the machine's own zone, which is what a parent actually reads.
 	//
 	// They are strings on the row rather than something the template formats,
 	// because formatting is a decision and the template has no business making it:
-	// each instant carries the location it was evaluated in, so formatting it in the
-	// daemon's zone would print a different minute for a child on another zone --
-	// wrong by the offset, which is the kind of wrong that leaves a parent convinced
-	// the daemon let a lockout go early. Empty when there is no such instant, since
-	// a zero time formats as 00:00 and midnight is a claim rather than a blank.
+	// each instant carries the location it was evaluated in -- since #582 retired the
+	// per-profile timezone, that is time.Local, the one zone in the system -- and the
+	// strings are minted here, where the verdict was evaluated, so every reader of
+	// the row reads the minute the daemon computed instead of re-deriving a second
+	// one from the instant. Empty when there is no such instant, since a zero time
+	// formats as 00:00 and midnight is a claim rather than a blank.
 	EndsAtClock     string
 	NextLockAtClock string
 

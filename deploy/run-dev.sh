@@ -181,7 +181,6 @@ cat >"$CONFIG" <<EOF
     {
       "id": "dev",
       "name": "dev loop",
-      "timezone": "UTC",
       "rules": [
         {
           "id": "always",
