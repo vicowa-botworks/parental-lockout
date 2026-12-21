@@ -65,7 +65,6 @@ S_NAME_TAKEN = ("another profile on this machine already has that name, and prof
                 "listed by name -- two alike could not be told apart")  # config ErrProfileNameTaken
 S_NO_DAY = ("pick at least one day, or the rule would enforce nothing on any day")  # profiles.go handleAddRule
 S_NOT_MANAGED = "that account is not managed, so there is nothing to stop managing"  # users_write.go
-S_OVERRIDE_REASON = "an override needs a reason; it goes in the audit trail"  # override.go
 S_POLL_NOT_NUMBER = "settings.pollSeconds must be a whole number of seconds"  # settings.go
 S_POLL_RANGE = "outside the accepted range of 5 to 86400 seconds"  # settings.go
 S_POLL_EMPTY = "settings.pollSeconds was empty"  # settings.go
@@ -151,7 +150,7 @@ class Walk:
         of values to tick; `radio` maps a radio name to the value to tick; `selects` maps
         a select name to an option's TEXT (the id stays in the page, where the option
         carries it); `button` is a selector inside the form for the submit button to click
-        (the override row has four, and which one is the decision). The click is on the
+        (the override row has two, and which one is the decision). The click is on the
         rendered button, so the request is the one the template produces -- the pattern
         lock.py established for the result pages.
 
@@ -683,23 +682,13 @@ def phase_dashboard(w, target):
         w.fail(f"the {target!r} row carries no override form: {row['forms']!r}")
     w.ok("dashboard: the row carries the override, lock-now and probe forms")
 
-    # Override: the reason refusal, then a grant, then the clear.
-    m = w.mark()
-    w.submit(f"/users/{target}/override", what="override (no reason)",
-             fields={"reason": ""}, button="button[name=minutes][value='15']")
-    body = w.body()
-    if S_OVERRIDE_REASON not in body:
-        w.fail(f"the override without a reason was not refused with its sentence; the page "
-              f"says {body[:160]!r}")
-    w.expect_no_kind(m, "override.granted", "the reasonless override")
-    w.refusals += 1
-    w.ok("override refused an empty reason with the audit-trail sentence")
-
-    w.goto("/", "the dashboard")
+    # Override: the grant, then the clear. #581 took the reason field off this form and
+    # the duration buttons became one dropdown, so there is no reasonless refusal to
+    # walk any more -- the grant, with the dropdown's first option, is the form's first
+    # request.
     m = w.mark()
     w.submit(f"/users/{target}/override", what="override grant",
-             fields={"reason": "walked by the #561 test"},
-             button="button[name=minutes][value='15']")
+             selects={"minutes": "15 min"})
     if w.s.where() != "/":
         w.fail(f"the override landed on {w.s.where()}, not /")
     w.expect_kind(m, "override.granted", "override grant")

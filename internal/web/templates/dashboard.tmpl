@@ -70,9 +70,13 @@
              involved; app.js's header path stays the JS route's option, not this one's
              requirement.
 
-             No maxlength on the reason field. The server bounds it at maxOverrideReason
-             and refuses with the limit named; repeating the number here would be a second
-             home for a constant that a test does not tie the two together on. */ -}}
+             #581 reshaped this form twice over. The reason field is gone -- the ticket
+             says no reason is needed, and the handler no longer reads one; a reason on
+             file now comes only from `plock unlock`, which keeps its own discipline. The
+             three duration buttons became one dropdown of fifteen-minute steps from 15
+             minutes to 8 hours, so the options below are exactly `overrideMinutes` in
+             override.go, and a test ties the two lists together: an option the server
+             refuses, or a duration the page does not offer, fails the render. */ -}}
       <td data-label="Override">
         {{- $who := .Username -}}
         {{if .OverrideActive}}
@@ -83,12 +87,48 @@
         {{else}}
         <form method="post" action="/users/{{$who}}/override">
           {{with $.CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
-          <label>Reason for letting {{$who}} out
-            <input type="text" name="reason" autocomplete="off">
+          <label>Let {{$who}} out for
+            <select name="minutes">
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="45">45 min</option>
+              <option value="60">60 min</option>
+              <option value="75">75 min</option>
+              <option value="90">90 min</option>
+              <option value="105">105 min</option>
+              <option value="120">120 min</option>
+              <option value="135">135 min</option>
+              <option value="150">150 min</option>
+              <option value="165">165 min</option>
+              <option value="180">180 min</option>
+              <option value="195">195 min</option>
+              <option value="210">210 min</option>
+              <option value="225">225 min</option>
+              <option value="240">240 min</option>
+              <option value="255">255 min</option>
+              <option value="270">270 min</option>
+              <option value="285">285 min</option>
+              <option value="300">300 min</option>
+              <option value="315">315 min</option>
+              <option value="330">330 min</option>
+              <option value="345">345 min</option>
+              <option value="360">360 min</option>
+              <option value="375">375 min</option>
+              <option value="390">390 min</option>
+              <option value="405">405 min</option>
+              <option value="420">420 min</option>
+              <option value="435">435 min</option>
+              <option value="450">450 min</option>
+              <option value="465">465 min</option>
+              <option value="480">480 min</option>
+            </select>
           </label>
-          <button type="submit" name="minutes" value="15">15 min</button>
-          <button type="submit" name="minutes" value="30">30 min</button>
-          <button type="submit" name="minutes" value="60">60 min</button>
+          {{- /* The duration's own submit button, unnamed: a browser posts only the
+                 clicked button, so this one carries the dropdown's choice and nothing
+                 else -- the window button beside it carries `scope=window` and no
+                 minutes. Without it the dropdown would have no way to be sent: the
+                 form's only button would be the window one. */ -}}
+          <button type="submit">Let out</button>
           <button type="submit" name="scope" value="window">until the window ends</button>
         </form>
         {{end}}
@@ -121,7 +161,7 @@
       <td data-label="Now">
         <form method="post" action="/users/{{.Username}}/lock-now">
           {{with $.CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
-          <button type="submit">Lock now</button>
+          <button class="lock-now-btn" type="submit">Lock now</button>
         </form>
       </td>
       {{- /* The probe, beside the action it explains. An operator who just read "locked out
@@ -133,7 +173,7 @@
       <td data-label="Diagnose">
         <form method="post" action="/users/{{.Username}}/test-lock">
           {{with $.CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
-          <button type="submit">Check backends</button>
+          <button class="check-backends-btn" type="submit">Check backends</button>
         </form>
       </td>
     </tr>

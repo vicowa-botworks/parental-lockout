@@ -154,7 +154,7 @@ func TestAnUnauthenticatedOverrideIsRefusedAndStoresNothing(t *testing.T) {
 	f := newOverrideFixture(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/users/casey/override",
-		strings.NewReader("minutes=30&reason=homework"))
+		strings.NewReader("minutes=30"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "text/html")
 	req.RemoteAddr = "192.0.2.71:1"
@@ -181,7 +181,7 @@ func TestAnOverrideWithoutACSRFTokenIsRefusedAndStoresNothing(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/users/casey/override",
-		strings.NewReader("minutes=30&reason=homework"))
+		strings.NewReader("minutes=30"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(c)
 	req.RemoteAddr = "192.0.2.71:1"
@@ -195,9 +195,9 @@ func TestAnOverrideWithoutACSRFTokenIsRefusedAndStoresNothing(t *testing.T) {
 	}
 }
 
-func TestAGrantedOverrideIsStoredWithWhoAndWhy(t *testing.T) {
+func TestAGrantedOverrideIsStoredWithWhoAndWhen(t *testing.T) {
 	f := newOverrideFixture(t)
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=30&reason=film%20night")
+	rec := authPost(t, f.s, "/users/casey/override", "minutes=30")
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}
@@ -213,8 +213,10 @@ func TestAGrantedOverrideIsStoredWithWhoAndWhy(t *testing.T) {
 	if !o.Until.Equal(insideWindow.Add(30 * time.Minute)) {
 		t.Errorf("override ends %s, want %s", o.Until, insideWindow.Add(30*time.Minute))
 	}
-	if o.Reason != "film night" {
-		t.Errorf("reason = %q, want the reason the parent typed", o.Reason)
+	// #581 took the reason field off the form, so a grant from it carries no reason --
+	// the field is gone from the contract, not merely from the page.
+	if o.Reason != "" {
+		t.Errorf("reason = %q, want empty: the form has no reason field", o.Reason)
 	}
 	// By is who granted it, taken from the session rather than from the form: a form field
 	// is a claim the client makes, and "who let this child out" is not a question to put to
@@ -228,29 +230,13 @@ func TestAGrantedOverrideIsStoredWithWhoAndWhy(t *testing.T) {
 
 	// The trail, not just the log. "Who let this child out" gets answered from
 	// audit.jsonl months later, and a request log a journald rotation has already
-	// moved on is not that answer. All four parts have to be in the one line: the
-	// account, the instant it stops, who granted it, and the reason they gave.
+	// moved on is not that answer. All three parts have to be in the one line: the
+	// account, the instant it stops, and who granted it.
 	audit := strings.Join(f.audited.Lines(), "\n")
-	for _, want := range []string{"override.granted", "casey", "parent", "film night"} {
+	for _, want := range []string{"override.granted", "casey", "parent"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("the audit line does not carry %q; the trail was:\n%s", want, audit)
 		}
-	}
-}
-
-// A missing reason is refused rather than defaulted. An override nobody can explain is the
-// entry the audit trail exists to settle and cannot.
-func TestAnOverrideWithNoReasonIsRefusedAndNamesTheRuleThatRefused(t *testing.T) {
-	f := newOverrideFixture(t)
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=30")
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("status = %d, want 422", rec.Code)
-	}
-	if body := rec.Body.String(); !strings.Contains(body, "reason") {
-		t.Errorf("the refusal does not say a reason was what was missing:\n%s", body)
-	}
-	if got := f.overrides(); len(got) != 0 {
-		t.Errorf("a refused override still stored %d entries", len(got))
 	}
 }
 
@@ -258,15 +244,19 @@ func TestAnOverrideWithNoReasonIsRefusedAndNamesTheRuleThatRefused(t *testing.T)
 // the alternative is an operator guessing at a magic constant.
 func TestAnOverrideLengthOutsideTheSetIsRefusedWithTheAllowedValues(t *testing.T) {
 	f := newOverrideFixture(t)
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=5&reason=because")
+	rec := authPost(t, f.s, "/users/casey/override", "minutes=5")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"15", "30", "60"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the refusal never lists %s as an allowed length:\n%s", want, body)
-		}
+	// The whole sentence, not four substrings: the review at 0cef297b measured a refusal
+	// that garbled the arrangement ("...in fifteen-minute steps minutes, not 5") and
+	// every substring needle passed it anyway. The sentence is the contract -- the
+	// endpoints and the step, the unit riding inside the step phrase, the refused value
+	// named last.
+	want := "an override may be 15, 30, ..., 480 in fifteen-minute steps, not 5"
+	if !strings.Contains(body, want) {
+		t.Errorf("the refusal is not the whole allowed-values sentence %q:\n%s", want, body)
 	}
 	if got := f.overrides(); len(got) != 0 {
 		t.Errorf("an out-of-set override still stored %d entries", len(got))
@@ -275,7 +265,7 @@ func TestAnOverrideLengthOutsideTheSetIsRefusedWithTheAllowedValues(t *testing.T
 
 func TestAnOverrideForAnUnmanagedAccountIsRefused(t *testing.T) {
 	f := newOverrideFixture(t)
-	rec := authPost(t, f.s, "/users/root/override", "minutes=15&reason=trying")
+	rec := authPost(t, f.s, "/users/root/override", "minutes=15")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
@@ -289,7 +279,7 @@ func TestAnOverrideForAnUnmanagedAccountIsRefused(t *testing.T) {
 // parent could grant an override that outlived or fell short of the window it named.
 func TestUnlockingUntilTheWindowEndUsesTheEvaluatorsAnswer(t *testing.T) {
 	f := newOverrideFixture(t)
-	rec := authPost(t, f.s, "/users/casey/override", "scope=window&reason=early%20pickup")
+	rec := authPost(t, f.s, "/users/casey/override", "scope=window")
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}
@@ -316,7 +306,7 @@ func TestUnlockingUntilTheWindowEndUsesTheEvaluatorsAnswer(t *testing.T) {
 func TestUnlockingUntilAWindowThatIsNotOpenIsRefused(t *testing.T) {
 	f := newOverrideFixture(t)
 	f.s.Now = func() time.Time { return time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC) }
-	rec := authPost(t, f.s, "/users/casey/override", "scope=window&reason=nothing%20open")
+	rec := authPost(t, f.s, "/users/casey/override", "scope=window")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body %q", rec.Code, rec.Body.String())
 	}
@@ -330,7 +320,7 @@ func TestUnlockingUntilAWindowThatIsNotOpenIsRefused(t *testing.T) {
 
 func TestClearingAnOverrideTakesTheChildBackUnderEnforcement(t *testing.T) {
 	f := newOverrideFixture(t)
-	if rec := authPost(t, f.s, "/users/casey/override", "minutes=60&reason=homework"); rec.Code != http.StatusSeeOther {
+	if rec := authPost(t, f.s, "/users/casey/override", "minutes=60"); rec.Code != http.StatusSeeOther {
 		t.Fatalf("grant: status %d", rec.Code)
 	}
 	if rec := authPost(t, f.s, "/users/casey/override/clear", ""); rec.Code != http.StatusSeeOther {
@@ -429,7 +419,7 @@ func TestTwoOverlappingMutationsDoNotLoseOne(t *testing.T) {
 	// them out, and a request that waits for the mutex cannot also be the one releasing it.
 	first := make(chan int, 1)
 	go func() {
-		first <- authPost(t, f.s, "/users/casey/override", "minutes=15&reason=first").Code
+		first <- authPost(t, f.s, "/users/casey/override", "minutes=15").Code
 	}()
 	// Bounded, for the reason recorded on the drain test's equivalent wait: `<-entered` with no
 	// deadline sat at the 900s package timeout under W25 (nothing is public, so `/login` itself
@@ -451,7 +441,7 @@ func TestTwoOverlappingMutationsDoNotLoseOne(t *testing.T) {
 	}
 	second := make(chan int, 1)
 	go func() {
-		second <- authPost(t, f.s, "/users/alexis/override", "minutes=30&reason=second").Code
+		second <- authPost(t, f.s, "/users/alexis/override", "minutes=30").Code
 	}()
 
 	// Did the two requests end up inside the seam together?
@@ -519,7 +509,7 @@ func TestAnUnmanagedAccountIsRefusedWithoutTakingTheWriteLock(t *testing.T) {
 
 	busy := make(chan int, 1)
 	go func() {
-		busy <- authPost(t, f.s, "/users/casey/override", "minutes=15&reason=holding+the+lock").Code
+		busy <- authPost(t, f.s, "/users/casey/override", "minutes=15").Code
 	}()
 	// The same bound, and it hung the same way: under W25 the holding grant is gated before it
 	// reaches the seam, `occupied` never closes, and the test waits on a precondition that has
@@ -536,7 +526,7 @@ func TestAnUnmanagedAccountIsRefusedWithoutTakingTheWriteLock(t *testing.T) {
 	// check it answers immediately; without it, it waits for `release`.
 	done := make(chan int, 1)
 	go func() {
-		done <- authPost(t, f.s, "/users/nobody/override", "minutes=15&reason=typo").Code
+		done <- authPost(t, f.s, "/users/nobody/override", "minutes=15").Code
 	}()
 
 	select {
@@ -561,7 +551,7 @@ func TestAnUnmanagedAccountIsRefusedWithoutTakingTheWriteLock(t *testing.T) {
 func TestAnOverrideWithNoWritePathRefusesRatherThanPretending(t *testing.T) {
 	f := newOverrideFixture(t)
 	f.s.Mutate = nil
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=15&reason=whatever")
+	rec := authPost(t, f.s, "/users/casey/override", "minutes=15")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503; a server that cannot write must not answer 303", rec.Code)
 	}
@@ -574,7 +564,7 @@ func TestAnOverrideWithNoWritePathRefusesRatherThanPretending(t *testing.T) {
 func TestAFailedSaveIsNotReportedAsAGrant(t *testing.T) {
 	f := newOverrideFixture(t)
 	f.failOn = errors.New("the disk said no")
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=15&reason=whatever")
+	rec := authPost(t, f.s, "/users/casey/override", "minutes=15")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503", rec.Code)
 	}
@@ -596,7 +586,7 @@ func TestAnAccountThatVanishedUnderTheLockIsRefused(t *testing.T) {
 	}
 	// The outer check uses Config, which still knows casey, so the request reaches the
 	// mutation and the inner check is what refuses.
-	rec := authPost(t, f.s, "/users/casey/override", "minutes=15&reason=now%20or%20never")
+	rec := authPost(t, f.s, "/users/casey/override", "minutes=15")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404 from the check inside the write lock; body %q",
 			rec.Code, rec.Body.String())

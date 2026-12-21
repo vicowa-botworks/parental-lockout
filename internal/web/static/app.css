@@ -33,11 +33,6 @@ body {
 	font: 16px/1.5 system-ui, sans-serif;
 }
 
-main {
-	max-width: 46rem;
-	margin: 0 auto;
-}
-
 h1 {
 	font-size: 1.35rem;
 	margin: 0 0 1rem;
@@ -162,6 +157,56 @@ body {
    the foot of this file), so this declaration is inert where the stacked
    layout takes over. */
 table.rows thead th {
+	overflow-wrap: normal;
+}
+
+/* Row headers keep their whole words too (#581).
+
+   The ticket names the dashboard's word wraps and asks for `tbody th` to be
+   nowrap'd; the mechanism the complaint measured is the same one the `thead`
+   block above records -- `overflow-wrap: anywhere` on `body` gives every cell
+   a min-content width of one character, so the auto table layout can squeeze
+   a column narrower than the row header's own word and break it mid-character.
+   At the dashboard's seven columns inside the page the operator sees, that is
+   the Account column breaking a username in half.
+
+   The ticket's literal `white-space: nowrap` was measured and lost, for the
+   reason the `thead` block above already recorded against it: a nowrap cell's
+   floor is its whole phrase, and the capture fixture's profile names are
+   several words long on purpose -- the setup script asks for names that want
+   to wrap. With nowrap in, /profiles renders at 424 px when 360 is asked for,
+   twice, deterministically: the nowrap'd names set the table's minimum, the
+   mobile viewport expands to it, and the capture harness's viewport guard
+   refuses the frame (measured 20 Dec 2026; the same run on the base
+   stylesheet fits 6/6 pages at 360, bisected by checking out the base
+   `app.css` and rebuilding the binary the pages are embedded in). A frame the
+   browser will not render at 360 px is a frame the manifest gate can never
+   re-record, so the literal instruction is undeliverable on this tree.
+
+   `overflow-wrap: normal` delivers what the ticket's title asks -- the
+   mid-word break dies -- without the floor: the row header's min-content is
+   its longest word, so no column can be squeezed narrower than a word and
+   break it, while a multi-word name still wraps at its spaces and /profiles
+   keeps fitting. On the dashboard the two properties are identical in effect:
+   a username is one word, so nowrap and normal give it the same whole-word
+   floor; the difference only appears where a row header has spaces to wrap
+   at, and there normal is the one that fits.
+
+   The cost whole words buy is measured and real, under either property: a
+   300-rune username -- which `Validate` admits today (blank and duplicate are
+   its only username rules) -- cannot break under either, so it sets the
+   document far past its viewport: measured 3308 px in a 500 px viewport under
+   both `overflow-wrap: normal` and `white-space: nowrap` alike (headless
+   Chrome, 20 Dec 2026, this file's own `body`/`table` rules), and a username
+   that long buys a horizontal scrollbar instead of a wrapped line. A ceiling
+   on username length is the change that would retire the trade -- filed
+   nowhere, because the ticket did not ask for it.
+
+   Scoped to `table.rows tbody th` rather than a bare `tbody th`: every row
+   header this repository renders is in a rows table, and the scoping is the
+   `thead` block's own discipline -- a selector that names one table's cells
+   cannot reach another table's by accident. */
+table.rows tbody th {
 	overflow-wrap: normal;
 }
 
@@ -559,6 +604,36 @@ button {
 	background: transparent;
 	color: inherit;
 	cursor: pointer;
+}
+
+/* The two dashboard actions #581 names, at the widths the ticket gives them.
+
+   The ticket asks for "a width of 4 em" on Lock now and "6.5 em" on Check
+   backends, and those numbers are landed here as the floor the ticket named,
+   not as the rendered width -- because the rendered width is measured, and it
+   contradicts the ticket's own title. In this repository's measurement
+   environment (headless Chrome, the fontconfig system-ui fallback the capture
+   harness runs on) the two buttons' natural widths are 102.2 px and 157.8 px
+   -- 6.4 em and 9.9 em -- and a button pinned to 4 em or 6.5 em wraps its
+   label onto two lines: measured 61.2 px tall against the 37.2 px one-line
+   height, on 20 Dec 2026. A fixed width below the label's own width does not
+   stop the wrap the ticket exists to stop; it buys it. The charitable
+   reading -- the numbers as content-box widths, the button's UA
+   box-sizing notwithstanding -- still wraps here: 4 em of content is 64 px
+   against a 74.6 px label.
+
+   So the numbers are the floor: a squeezed column cannot take the button
+   below the width the ticket names, and the label keeps its one line at any
+   column width the table can give it. What is lost is the literal fixed
+   width -- on any environment whose font renders these labels wider than
+   4 em/6.5 em the button is wider than the number, and the number only ever
+   bites where the squeeze would otherwise go below it. */
+.lock-now-btn {
+	min-width: 4em;
+}
+
+.check-backends-btn {
+	min-width: 6.5em;
 }
 
 button:focus-visible,

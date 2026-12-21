@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/vicowa-botworks/parental-lockout/internal/config"
@@ -21,40 +20,26 @@ import (
 
 // overrideMinutes is the set of durations the UI may ask for.
 //
-// A free-form number would be a footgun with no guardrail behind it: "override for 5" and
-// "override for 5 hours" are both one keystroke, and the second one silently unlocks a
-// child for a day and a half. The ticket names 15/30/60, and the buttons on the page are
-// those three, so anything else is a hand-crafted request rather than a use case.
-var overrideMinutes = []int{15, 30, 60}
-
-// maxOverrideReason bounds the free-text field.
+// #581 replaced the ticket's three buttons with one dropdown of fifteen-minute
+// steps from 15 minutes to eight hours, and this list is that dropdown: the
+// template renders exactly these values, and a test ties the rendered options
+// to this list so neither side can drift alone.
 //
-// The other two inputs to this request are bounded -- the minutes come from a set, the
-// scope from a checkbox -- and an unbounded one is the odd shape out. A reason is stored in
-// the config document, written to the audit line, and rendered on the dashboard row, so a
-// megabyte of it is a megabyte in all three. The writer is an authenticated admin, so this
-// is not an attack surface; it is the same guardrail the rest of the form has, and a
-// refusal that names the limit is friendlier than a dashboard row nobody can read.
-const maxOverrideReason = 500
+// The guardrail the original comment named still holds -- a free-form number
+// is a footgun with nothing behind it -- and the range IS the guardrail:
+// bounded at both ends and stepped, so the largest a hand-crafted request can
+// ask for is the largest the page offers.
+var overrideMinutes = overrideMinuteSteps(15, 480, 15)
 
-// overrideReason is the one place the reason is judged, so the web form and `plock unlock`
-// cannot answer the same field differently.
-//
-// Blank is refused, and so is whitespace -- `--reason " "` from a shell and a form field
-// the operator typed a space into both produce a stored reason that renders as nothing.
-// The audit line then ends in a colon and the trail says the child was let out with no
-// sentence after it, which is the exact entry the trail exists to settle. An override is
-// the one config entry that REMOVES enforcement.
-func overrideReason(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return "", errors.New("an override needs a reason; it goes in the audit trail")
+// overrideMinuteSteps is the ladder overrideMinutes is built from: from, to,
+// step. A thirty-two-number literal is a list a test would have to re-type to
+// check against, and the function is the one place the shape is written down.
+func overrideMinuteSteps(from, to, step int) []int {
+	out := make([]int, 0, (to-from)/step+1)
+	for m := from; m <= to; m += step {
+		out = append(out, m)
 	}
-	if len(trimmed) > maxOverrideReason {
-		return "", fmt.Errorf("the reason is %d characters; keep it under %d so it stays readable on the dashboard and in the audit trail",
-			len(trimmed), maxOverrideReason)
-	}
-	return trimmed, nil
+	return out
 }
 
 // handleOverride grants or clears an override.
@@ -70,15 +55,9 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The reason is required, and required means the request is refused without it rather
-	// than defaulted. An override with no reason is the entry nobody can reconstruct at
-	// the kitchen table: the audit line says the child was let out and offers nothing about
-	// why, which is exactly the situation the trail exists to settle.
-	reason, err := overrideReason(r.FormValue("reason"))
-	if err != nil {
-		s.pageRefuse(w, r, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
+	// #581 took the reason field off this form: the ticket says no reason is needed, and
+	// the handler no longer reads one. What is on file now comes only from `plock unlock`,
+	// which keeps its own discipline -- its --reason is required and judged there.
 
 	cfg, err := s.readConfig()
 	if err != nil {
@@ -109,7 +88,7 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 		if !knownAccount(c, name) {
 			return errUnknownAccount
 		}
-		c.AddOverride(config.Override{Username: name, Until: until, Reason: reason, By: by})
+		c.AddOverride(config.Override{Username: name, Until: until, By: by})
 		return nil
 	}); err != nil {
 		if errors.Is(err, errUnknownAccount) {
@@ -121,8 +100,8 @@ func (s *Server) handleOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.auditAs("override.granted", fmt.Sprintf("%s until %s by %s: %s", name,
-		until.UTC().Format(time.RFC3339), by, reason), s.auditActor(r))
+	s.auditAs("override.granted", fmt.Sprintf("%s until %s by %s", name,
+		until.UTC().Format(time.RFC3339), by), s.auditActor(r))
 	s.logf("web: %s override granted for %s until %s", requestID(r), name, until.Format(time.RFC3339))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -194,19 +173,25 @@ func (s *Server) overrideUntil(cfg *config.Config, name string, r *http.Request)
 			return now.Add(time.Duration(m) * time.Minute), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("an override may be %s minutes, not %d",
-		listMinutes(), m)
+	// The unit rides inside the range string ("... in fifteen-minute steps"); a
+	// " minutes" here composes "steps minutes" -- the doubling the review at
+	// 0cef297b measured, which four substring needles passed anyway.
+	return time.Time{}, fmt.Errorf("an override may be %s, not %d",
+		overrideMinutesRange(), m)
 }
 
-func listMinutes() string {
-	out := ""
-	for i, m := range overrideMinutes {
-		if i > 0 {
-			out += ", "
-		}
-		out += strconv.Itoa(m)
-	}
-	return out
+// overrideMinutesRange names the offered set the way a refusal has to name it:
+// the endpoints and the step, because thirty-two numbers in a refusal is a
+// refusal nobody reads. The unit rides in the string itself, so the caller's
+// format supplies no unit of its own.
+//
+// No short-ladder arm: the ladder is a fixed compile-time value nothing shortens
+// (overrideMinuteSteps(15, 480, 15)), so the endpoints exist by construction --
+// a guard for a ladder that cannot happen would render "an override may be
+// none", a sentence no reader could parse.
+func overrideMinutesRange() string {
+	return fmt.Sprintf("%d, %d, ..., %d in fifteen-minute steps",
+		overrideMinutes[0], overrideMinutes[1], overrideMinutes[len(overrideMinutes)-1])
 }
 
 // knownAccount is the set of names an override may be granted for: an account the daemon
