@@ -53,7 +53,6 @@ cat > "$CONFIG" <<JSON
     {
       "id": "stale-seed",
       "name": "Stale seed",
-      "timezone": "UTC",
       "rules": []
     }
   ],

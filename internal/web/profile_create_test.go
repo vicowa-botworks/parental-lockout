@@ -29,7 +29,7 @@ func TestACreatedProfileIsInTheDocumentAndAudited(t *testing.T) {
 	f := newOverrideFixture(t)
 	before := f.savesCount()
 
-	rec := authPost(t, f.s, "/profiles", "name=Weekend+rules&timezone=Europe%2FParis")
+	rec := authPost(t, f.s, "/profiles", "name=Weekend+rules")
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303; body %q", rec.Code, rec.Body.String())
 	}
@@ -40,9 +40,6 @@ func TestACreatedProfileIsInTheDocumentAndAudited(t *testing.T) {
 	}
 	if p.Name != "Weekend rules" {
 		t.Errorf("name = %q, want Weekend rules", p.Name)
-	}
-	if p.Timezone != "Europe/Paris" {
-		t.Errorf("timezone = %q, want Europe/Paris", p.Timezone)
 	}
 	// Empty is the point, not an omission: the page says a profile with no windows locks
 	// nobody out, so a create that silently copied something would be the surprise.
@@ -55,8 +52,7 @@ func TestACreatedProfileIsInTheDocumentAndAudited(t *testing.T) {
 
 	audit := strings.Join(f.audited.Lines(), "\n")
 	if !strings.Contains(audit, "profile.created") ||
-		!strings.Contains(audit, "weekend-rules") ||
-		!strings.Contains(audit, "Europe/Paris") {
+		!strings.Contains(audit, "weekend-rules") {
 		t.Errorf("the audit trail does not name the profile it made:\n%s", audit)
 	}
 	if !strings.Contains(audit, "parent") {
@@ -129,41 +125,6 @@ func TestACreateRefusesANameAnotherProfileAlreadyWears(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, "already has that name") {
 		t.Errorf("the refusal does not say what collided:\n%s", body)
-	}
-}
-
-// TestACreateRefusesEveryTimezoneTheTimezoneFormRefuses is the test for the sharing, not for the
-// checks. Both handlers now go through formTimezone, so the interesting failure is a create that
-// accepted something the rename path refuses -- two lists of what a zone may be, drifting one
-// value at a time, which is the drift the helper exists to prevent.
-func TestACreateRefusesEveryTimezoneTheTimezoneFormRefuses(t *testing.T) {
-	cases := []struct {
-		name, zone string
-		want       string
-	}{
-		{"blank", "", "a blank one is read as UTC"},
-		{"unloadable", "Mars/Olympus_Mons", "not a timezone this machine can load"},
-		{"Local", "Local", "it follows whatever the machine's clock is"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			f := newOverrideFixture(t)
-			before := f.savesCount()
-
-			rec := authPost(t, f.s, "/profiles", "name=Any+name&timezone="+c.zone)
-			if rec.Code != http.StatusUnprocessableEntity {
-				t.Fatalf("status = %d, want 422; body %q", rec.Code, rec.Body.String())
-			}
-			// The sentence, not the body: #138 put the typed zone back in the box, so the body
-			// now contains what was refused and a grep over it proves nothing about the prose.
-			if got := refusalParagraph(rec.Body.String()); !strings.Contains(got, c.want) {
-				t.Errorf("the refusal does not say why %q is no good; the sentence is %q:\n%s",
-					c.zone, got, rec.Body.String())
-			}
-			if n := f.savesCount() - before; n != 0 {
-				t.Errorf("a refused create still saved %d documents", n)
-			}
-		})
 	}
 }
 
@@ -263,7 +224,7 @@ func TestACreateRefusesAnEmptyName(t *testing.T) {
 	f := newOverrideFixture(t)
 	before := f.savesCount()
 
-	rec := authPost(t, f.s, "/profiles", "name=++&timezone=UTC")
+	rec := authPost(t, f.s, "/profiles", "name=++")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body %q", rec.Code, rec.Body.String())
 	}
@@ -272,19 +233,11 @@ func TestACreateRefusesAnEmptyName(t *testing.T) {
 	}
 }
 
-// TestACopyCarriesTheWindowsAndTheZoneAndNoAccounts is the reason the copy exists: a second child
-// on the same hours, without re-typing them.
-func TestACopyCarriesTheWindowsAndTheZoneAndNoAccounts(t *testing.T) {
+// TestACopyCarriesTheWindowsAndNoAccounts is the reason the copy exists: a second child on the
+// same hours, without re-typing them. #582 retired the zone half of this test's name with the
+// field that could carry one.
+func TestACopyCarriesTheWindowsAndNoAccounts(t *testing.T) {
 	f := newOverrideFixture(t)
-	// The source is moved off UTC first. The fixture's profile is already UTC, and a copy that
-	// hardcoded a zone would look exactly right against it -- the zone only proves it travelled
-	// when the two profiles can be told apart.
-	if rec := authPost(t, f.s, "/profiles/school/timezone", "timezone=Europe%2FParis"); rec.Code != http.StatusSeeOther {
-		t.Fatalf("re-zoning the source failed: %d %q", rec.Code, rec.Body.String())
-	}
-	// Counted after the setup write, not before it. Counting first made this assert one save and
-	// observe two, and the mutation runner's baseline guard refused the whole battery over it --
-	// which is the only reason it was caught before it was quoted.
 	before := f.savesCount()
 
 	rec := authPost(t, f.s, "/profiles/school/copy", "name=Other+child")
@@ -298,12 +251,6 @@ func TestACopyCarriesTheWindowsAndTheZoneAndNoAccounts(t *testing.T) {
 	}
 	if len(p.Rules) != 1 || p.Rules[0].ID != "r1" || p.Rules[0].Start != "21:00" {
 		t.Errorf("the copy did not carry the source's windows: %+v", p.Rules)
-	}
-	// The zone travels with the rules on purpose. A rule is a wall-clock time, so a copy that
-	// took a different zone while carrying the same text would move every window by the offset
-	// and look identical to the profile it came from.
-	if p.Timezone != "Europe/Paris" {
-		t.Errorf("the copy's timezone = %q, want the source's Europe/Paris", p.Timezone)
 	}
 	if p.ID == "school" || p.Name != "Other child" {
 		t.Errorf("the copy kept the source's identity: %+v", p)
@@ -414,7 +361,7 @@ func TestTheProfilesPageOffersAWayToCreateTheFirstOne(t *testing.T) {
 	if !strings.Contains(body, `action="/profiles"`) {
 		t.Errorf("a machine with no profiles has no way to make one:\n%s", body)
 	}
-	for _, field := range []string{`name="name"`, `name="timezone"`, `name="csrf"`} {
+	for _, field := range []string{`name="name"`, `name="csrf"`} {
 		if !strings.Contains(body, field) {
 			t.Errorf("the create form is missing %s", field)
 		}

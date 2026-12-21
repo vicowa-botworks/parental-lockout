@@ -22,7 +22,7 @@ import (
 func TestWallAmbiguousEndHoldsToTheLastPass(t *testing.T) {
 	for _, z := range ambiguousZones {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day, ok := fallBackDay(loc)
 			if !ok {
 				t.Skipf("%s has no fall-back day in 2026", z)
@@ -34,7 +34,7 @@ func TestWallAmbiguousEndHoldsToTheLastPass(t *testing.T) {
 			// Every weekday, because on a zone whose change lands on midnight the
 			// window ending at the repeated reading starts on the day before, and
 			// on one whose change lands at eleven at night it does not.
-			p := profile(z, daily("22:00", endClock))
+			p := profile(daily("22:00", endClock))
 
 			v := Evaluate(p, second.Add(-time.Minute))
 			if !v.Active {
@@ -64,7 +64,7 @@ func TestWallAmbiguousEndHoldsToTheLastPass(t *testing.T) {
 func TestWallAmbiguousStartOpensAtTheFirstPass(t *testing.T) {
 	for _, z := range ambiguousZones {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day, ok := fallBackDay(loc)
 			if !ok {
 				t.Skipf("%s has no fall-back day in 2026", z)
@@ -82,7 +82,7 @@ func TestWallAmbiguousStartOpensAtTheFirstPass(t *testing.T) {
 				t.Skipf("%s repeats %s in its last hour of the day, leaving no room for a window that opens there and closes the same day",
 					z, startClock)
 			}
-			p := profile(z, daily(startClock, later.In(loc).Format("15:04")))
+			p := profile(daily(startClock, later.In(loc).Format("15:04")))
 
 			if v := Evaluate(p, first); !v.Active {
 				t.Errorf("not held at the first %s: %+v", startClock, v)
@@ -110,7 +110,7 @@ func TestWallAmbiguousStartOpensAtTheFirstPass(t *testing.T) {
 func TestWallGapStartOpensAtTheJump(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York", "Australia/Sydney", "Pacific/Chatham", "Australia/Lord_Howe"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day, ok := springForwardDay(loc)
 			if !ok {
 				t.Skipf("%s has no spring-forward day in 2026", z)
@@ -122,7 +122,7 @@ func TestWallGapStartOpensAtTheJump(t *testing.T) {
 			jump := firstInstantAfterGap(loc, day, gap)
 			middle := gap[len(gap)/2]
 
-			p := profile(z, daily(clock(middle), "23:00"))
+			p := profile(daily(clock(middle), "23:00"))
 
 			if v := Evaluate(p, jump); !v.Active {
 				t.Errorf("not held at the jump %s, though the written %s has been passed: %+v",
@@ -145,7 +145,7 @@ func TestWallGapStartOpensAtTheJump(t *testing.T) {
 func TestWallGapEndHoldsToTheJump(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York", "Australia/Sydney", "Pacific/Chatham"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day, ok := springForwardDay(loc)
 			if !ok {
 				t.Skipf("%s has no spring-forward day in 2026", z)
@@ -157,7 +157,7 @@ func TestWallGapEndHoldsToTheJump(t *testing.T) {
 			jump := firstInstantAfterGap(loc, day, gap)
 			middle := gap[len(gap)/2]
 
-			p := profile(z, daily("00:30", clock(middle)))
+			p := profile(daily("00:30", clock(middle)))
 
 			if v := Evaluate(p, jump.Add(-time.Minute)); !v.Active {
 				t.Errorf("released before the jump, though the clock has not reached %s: %+v", clock(middle), v)
@@ -210,7 +210,7 @@ func TestWallNeverFreesAMinuteTheParentWrote(t *testing.T) {
 			continue
 		}
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			days := changedDays(loc)
 			if len(days) == 0 {
 				t.Fatalf("%s changes its clocks in none of 2026. This list claims every "+
@@ -225,7 +225,7 @@ func TestWallNeverFreesAMinuteTheParentWrote(t *testing.T) {
 			var mine int
 
 			for _, shape := range shapes {
-				p := profile(z, daily(shape[0], shape[1]))
+				p := profile(daily(shape[0], shape[1]))
 
 				for _, dc := range days {
 					for _, now := range minutesOn(loc, dc.day) {
@@ -300,7 +300,7 @@ var neverShifts = map[string]bool{
 
 func TestTheZoneListsSayWhatTheyMean(t *testing.T) {
 	for _, z := range ambiguousZones {
-		loc := zone(t, z)
+		loc := pinLocal(t, z)
 		changed := len(changedDays(loc))
 		switch {
 		case neverShifts[z] && changed != 0:
@@ -426,7 +426,7 @@ func firstInstantAfterGap(loc *time.Location, day time.Time, gap []int) time.Tim
 // the primitive is exported to the package's own future, and the honest answer is
 // that it says nothing useful rather than crashing or inventing a window.
 func TestWallInstantOnADayThatDoesNotExist(t *testing.T) {
-	apia := zone(t, "Pacific/Apia")
+	apia := pinLocal(t, "Pacific/Apia")
 
 	// Samoa moved across the date line on 2011-12-30: the clocks went from
 	// 23:59:59 -1000 Friday straight to 00:00:00 +1400 Sunday, so the whole day is
@@ -464,7 +464,7 @@ func TestWallInstantOnADayThatDoesNotExist(t *testing.T) {
 // 363 days a year that do not need it.
 func TestWallInstantAgreesWithTheCalendarOnAnOrdinaryMinute(t *testing.T) {
 	for _, z := range []string{"UTC", "Europe/Berlin", "America/New_York", "Asia/Kolkata", "Pacific/Kiritimati"} {
-		loc := zone(t, z)
+		loc := pinLocal(t, z)
 		for _, day := range []time.Time{
 			time.Date(2026, 6, 15, 12, 0, 0, 0, loc),
 			time.Date(2026, 2, 28, 12, 0, 0, 0, loc),
@@ -503,8 +503,8 @@ func TestTheVerdictCarriesTheZoneTheRuleWasWrittenIn(t *testing.T) {
 	for _, z := range []string{
 		"America/New_York", "Europe/Berlin", "Australia/Sydney", "Europe/Lisbon", "Asia/Tehran",
 	} {
-		loc := zone(t, z)
-		p := profile(z, allDayRule("allday", allDays, "", ""))
+		loc := pinLocal(t, z)
+		p := profile(allDayRule("allday", allDays, "", ""))
 		var days []time.Time
 		if d, ok := fallBackDay(loc); ok {
 			days = append(days, d, d.AddDate(0, 0, -1))

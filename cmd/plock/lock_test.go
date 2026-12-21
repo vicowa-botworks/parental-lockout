@@ -52,7 +52,7 @@ func lockConfig(t *testing.T, users ...string) string {
 	body := fmt.Sprintf(`{
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
-  "profiles": [{"id": "p", "name": "P", "timezone": "UTC", "rules": []}],
+  "profiles": [{"id": "p", "name": "P", "rules": []}],
   "users": [%s]
 }`, strings.Join(list, ","))
 	path := lockConfigDir(t, body)

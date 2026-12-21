@@ -21,7 +21,7 @@ func TestDeleteProfileNamesEveryAccountHoldingIt(t *testing.T) {
 	// An account on a different profile must not be dragged into the message.
 	c.UpsertUser(User{Username: "dave", ProfileID: c.Profiles[0].ID, Enabled: true})
 	if len(c.Profiles) < 2 {
-		c.UpsertProfile(Profile{ID: "weekend", Name: "weekend", Timezone: "UTC"})
+		c.UpsertProfile(Profile{ID: "weekend", Name: "weekend"})
 		c.UpsertUser(User{Username: "dave", ProfileID: "weekend", Enabled: true})
 	}
 

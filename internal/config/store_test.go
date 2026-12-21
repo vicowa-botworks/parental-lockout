@@ -25,9 +25,8 @@ func sample() *Config {
 			LockBackends: []string{"logind", "kde", "gnome"},
 		},
 		Profiles: []Profile{{
-			ID:       "schoolnight",
-			Name:     "School night",
-			Timezone: "Europe/Berlin",
+			ID:   "schoolnight",
+			Name: "School night",
 			Rules: []Rule{
 				{ID: "r1", Name: "Bedtime", Days: []string{"mon", "tue", "wed", "thu", "sun"}, Start: "21:00", End: "06:30", Enabled: true},
 				{ID: "r2", Name: "School hours", Days: []string{"mon", "tue", "wed", "thu", "fri"}, Start: "08:15", End: "13:30", Enabled: true},
@@ -53,7 +52,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		"empty":            {},
 		"defaults":         Default(),
 		"populated":        sample(),
-		"needs defaults":   {Admin: Admin{Username: "p"}, Profiles: []Profile{{ID: "x", Timezone: "UTC"}}},
+		"needs defaults":   {Admin: Admin{Username: "p"}, Profiles: []Profile{{ID: "x"}}},
 		"unicode and \"\"": {Admin: Admin{Username: `älïcë "quoted" ✓`}},
 	}
 
@@ -418,7 +417,7 @@ func TestLoadRejectsUnreadableDocuments(t *testing.T) {
 			want: `"user"`,
 		},
 		"unknown key inside a rule": {
-			body: `{"version":1,"profiles":[{"id":"p","timezone":"UTC","rules":[{"id":"r","dayz":["mon"],"start":"21:00","end":"06:00"}]}]}`,
+			body: `{"version":1,"profiles":[{"id":"p","rules":[{"id":"r","dayz":["mon"],"start":"21:00","end":"06:00"}]}]}`,
 			want: "dayz",
 		},
 		"settings of the wrong type": {

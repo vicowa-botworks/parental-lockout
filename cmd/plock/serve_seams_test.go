@@ -83,8 +83,7 @@ func TestTheServedConfigSourceReReadsTheFileTheOperatorNamed(t *testing.T) {
 	// Rewrite the file the way `plock profile add` would, then read again.
 	doc := *first
 	doc.Profiles = append(append([]config.Profile{}, doc.Profiles...), config.Profile{
-		ID: "added-later", Name: "Added after startup", Timezone: "UTC",
-	})
+		ID: "added-later", Name: "Added after startup"})
 	b, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

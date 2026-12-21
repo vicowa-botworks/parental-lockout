@@ -305,7 +305,7 @@ func TestSetupQuotedRefusalsAreRealOutput(t *testing.T) {
 
 	// The four writes in §2, in the order the page prints them.
 	for _, args := range [][]string{
-		{"profile", "add", "schoolnight", "--name", "School night", "--timezone", "Europe/London"},
+		{"profile", "add", "schoolnight", "--name", "School night"},
 		{"profile", "rule", "add", "schoolnight", "bedtime", "--days", "mon,tue,wed,thu,sun",
 			"--start", "21:00", "--end", "06:30", "--name", "Bedtime"},
 		{"profile", "rule", "add", "schoolnight", "school", "--days", "mon,tue,wed,thu,fri",

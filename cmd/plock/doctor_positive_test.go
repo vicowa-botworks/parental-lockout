@@ -212,8 +212,7 @@ func TestManageRefusesAnEditThatWouldBreakTheDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.UpsertProfile(config.Profile{
-		ID: "trips", Name: "Travel days", Timezone: "UTC",
-		Rules: []config.Rule{{ID: "daytrip", Name: "Day trip", Start: "09:00", End: "11:00",
+		ID: "trips", Name: "Travel days", Rules: []config.Rule{{ID: "daytrip", Name: "Day trip", Start: "09:00", End: "11:00",
 			Days: []string{"sat"}, Enabled: true}},
 	})
 	if err := other.ValidateForEdit(); err != nil {
@@ -304,9 +303,8 @@ func TestTheEditGateDoesNotDemandTheAdminCredential(t *testing.T) {
 	cfg := &config.Config{Version: config.CurrentVersion,
 		Settings: config.Settings{PollSeconds: 30, TLS: "auto", Enforcement: true,
 			LockBackends: []string{"logind"}, Listen: "127.0.0.1:8443"},
-		Profiles: []config.Profile{{ID: "school", Name: "School nights", Timezone: "UTC",
-			Rules: []config.Rule{{ID: "week", Name: "Week", Days: []string{"mon"},
-				Start: "20:00", End: "06:00", Enabled: true}}}},
+		Profiles: []config.Profile{{ID: "school", Name: "School nights", Rules: []config.Rule{{ID: "week", Name: "Week", Days: []string{"mon"},
+			Start: "20:00", End: "06:00", Enabled: true}}}},
 	}
 	if err := cfg.ValidateForEdit(); err != nil {
 		t.Errorf("the edit gate demanded something beyond the edit itself: %v", err)

@@ -234,7 +234,7 @@ func TestInitKeepsTheRestOfTheConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Default()
-	cfg.Profiles = []config.Profile{{ID: "schoolnight", Name: "School night", Timezone: "UTC"}}
+	cfg.Profiles = []config.Profile{{ID: "schoolnight", Name: "School night"}}
 	cfg.Users = []config.User{{Username: "casey", ProfileID: "schoolnight", Enabled: true}}
 	if err := cfg.Save(cfgPath); err != nil {
 		t.Fatal(err)

@@ -95,13 +95,12 @@ func verdictAnswer(v Verdict) string {
 
 func TestThePagesFixtureHoldsOneDashboardVerdictForAWWholeDay(t *testing.T) {
 	profile := schoolProfileFromFixture(t, "")
-	loc, err := time.LoadLocation(profile.Timezone)
-	if err != nil {
-		t.Fatalf("the fixture names a zone this host cannot read: %v", err)
-	}
 	// The fixture's own declared day (`fixture.sh`, the `CAPTURE_STAMP` default: 21:34:05 at -04:00),
 	// walked from its first minute so the sweep is the calendar day and not a 24-hour span that starts
 	// at noon. The noon anchor belongs to the evaluator's own day-walk (#1747), not to the caller.
+	// #582 left the profile no zone of its own, so the machine is pinned to the zone the
+	// declaration was made in.
+	loc := pinLocal(t, "America/New_York")
 	day := time.Date(2026, 3, 18, 0, 0, 0, 0, loc)
 
 	t.Run("every minute of the declared day", func(t *testing.T) {
@@ -171,10 +170,7 @@ func TestThePagesFixtureHoldsOneDashboardVerdictForAWWholeDay(t *testing.T) {
 // is a program that prints one line and passes, and would have passed on #220.
 func TestThePagesFixtureVerdictSweepCanSeeASecondEnd(t *testing.T) {
 	profile := schoolProfileFromFixture(t, "06:30")
-	loc, err := time.LoadLocation(profile.Timezone)
-	if err != nil {
-		t.Fatal(err)
-	}
+	loc := pinLocal(t, "America/New_York")
 	day := time.Date(2026, 3, 18, 0, 0, 0, 0, loc)
 	seen := map[string]int{}
 	for m := 0; m < 24*60; m++ {

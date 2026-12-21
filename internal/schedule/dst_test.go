@@ -31,6 +31,22 @@ func zone(t *testing.T, name string) *time.Location {
 	return loc
 }
 
+// pinLocal makes the machine's own zone the named one for the duration of the
+// test and restores the previous one afterwards. #582 retired the per-profile
+// timezone -- Evaluate reads time.Local -- so the tests whose subject is a
+// zone's calendar move the machine's clock instead of the profile's. The
+// save-and-restore shape is the one internal/web/audit_row_zone_test.go
+// carries; nothing in this package runs a parallel test, so the assignment is
+// race-free under -race.
+func pinLocal(t *testing.T, name string) *time.Location {
+	t.Helper()
+	loc := zone(t, name)
+	before := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = before })
+	return loc
+}
+
 // daily is a rule that applies every weekday, so a transition day is never
 // skipped for want of a matching name.
 func daily(start, end string) config.Rule {
@@ -101,11 +117,11 @@ func walk(p *config.Profile, from time.Time, span, step time.Duration) (blocks i
 func TestDSTSpringForward(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day := transitionDay(t, loc, 23*time.Hour)
 			y, mo, d := day.Date()
 
-			p := profile(z, daily("01:00", "03:00"))
+			p := profile(daily("01:00", "03:00"))
 
 			// 01:00 exists, 02:00 does not, 03:00 exists. The window is the one
 			// real hour between them: the lost hour is genuinely gone, and a
@@ -142,10 +158,10 @@ func TestDSTSpringForward(t *testing.T) {
 func TestDSTFallBack(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day := transitionDay(t, loc, 25*time.Hour)
 
-			p := profile(z, daily("00:30", "02:30"))
+			p := profile(daily("00:30", "02:30"))
 
 			// The clock goes back across the middle of this window, so the
 			// repeated hour is inside it twice. Both passes have to hold the
@@ -189,8 +205,8 @@ func TestDSTFallBack(t *testing.T) {
 func TestDSTAllDayRuleAcrossTransition(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
-			p := profile(z, daily("00:00", "23:59"))
+			loc := pinLocal(t, z)
+			p := profile(daily("00:00", "23:59"))
 
 			short := transitionDay(t, loc, 23*time.Hour)
 			if blocks, held := walk(p, short, 23*time.Hour, time.Minute); blocks != 1 || held != 22*time.Hour+59*time.Minute {
@@ -272,14 +288,14 @@ func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 			{"America/Havana", "2025-11-01"}, // historical: fall-back at 01:00 repeats midnight
 			{"America/Havana", "2025-11-02"}, // historical control: the next midnight is unique
 		} {
-			loc := zone(t, tc.zone)
+			loc := pinLocal(t, tc.zone)
 			enforced, err := time.Parse("2006-01-02", tc.day)
 			if err != nil {
 				t.Fatal(err)
 			}
 			noon := time.Date(enforced.Year(), enforced.Month(), enforced.Day(), 12, 0, 0, 0, loc)
 			dow := []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}[noon.Weekday()]
-			p := profile(tc.zone, rule("widen", []string{dow}, "9am", "23:00"))
+			p := profile(rule("widen", []string{dow}, "9am", "23:00"))
 
 			want, reads := lastReadingOfNextMidnight(loc, noon)
 			if reads == 0 {
@@ -359,7 +375,7 @@ func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 		for _, zc := range zones {
 			z, mustHaveAmbiguity := zc.name, zc.mustAmbigu
 			t.Run(z, func(t *testing.T) {
-				loc := zone(t, z)
+				loc := pinLocal(t, z)
 				// Every 2026 day whose length is not 24h, the day BEFORE each of
 				// those, and an ordinary day so a zone with no change still asserts
 				// something.
@@ -400,7 +416,7 @@ func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 						ambiguousDays++
 					}
 					dow := []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}[noon.Weekday()]
-					p := profile(z, rule("widen", []string{dow}, "9am", "23:00"))
+					p := profile(rule("widen", []string{dow}, "9am", "23:00"))
 					for _, now := range minutesOn(loc, noon) {
 						walked++
 						if !Evaluate(p, now).Active {
@@ -443,11 +459,11 @@ func TestWidenedDayEndsAtTheLastReadingOfTheNextMidnight(t *testing.T) {
 // A lockout that spans the transition night is the common real case: a school
 // night rule running straight through 02:00.
 func TestDSTOvernightWindowAcrossTransition(t *testing.T) {
-	loc := zone(t, "Europe/Berlin")
+	loc := pinLocal(t, "Europe/Berlin")
 
 	// The night of 28/29 March 2026 loses an hour, so 22:00 to 06:00 is seven
 	// real hours rather than eight.
-	p := profile("Europe/Berlin", daily("22:00", "06:00"))
+	p := profile(daily("22:00", "06:00"))
 
 	start := time.Date(2026, 3, 28, 22, 0, 0, 0, loc)
 	v := Evaluate(p, start.Add(time.Hour))
@@ -479,10 +495,10 @@ func TestDSTOvernightWindowAcrossTransition(t *testing.T) {
 func TestDSTWindowEntirelyInsideTheSkippedHour(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day := transitionDay(t, loc, 23*time.Hour)
 
-			p := profile(z, daily("02:00", "02:30"))
+			p := profile(daily("02:00", "02:30"))
 
 			blocks, held := walk(p, day, 23*time.Hour, time.Minute)
 			if held > 30*time.Minute {
@@ -530,7 +546,7 @@ func TestDSTWindowEntirelyInsideTheSkippedHour(t *testing.T) {
 func TestDSTWindowInsideTheDeletedHour(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York", "America/Havana"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day := transitionDay(t, loc, 23*time.Hour)
 			y, mo, d := day.Date()
 
@@ -550,7 +566,7 @@ func TestDSTWindowInsideTheDeletedHour(t *testing.T) {
 			}
 
 			// Both ends inside: nothing to enforce.
-			inside := profile(z, daily(clock(first), clock(last)))
+			inside := profile(daily(clock(first), clock(last)))
 			if blocks, held := walk(inside, day, 23*time.Hour, time.Minute); blocks != 0 || held != 0 {
 				t.Errorf("a window entirely inside the deleted %s-%s held for %v in %d blocks, want nothing",
 					clock(first), clock(last), held, blocks)
@@ -565,7 +581,7 @@ func TestDSTWindowInsideTheDeletedHour(t *testing.T) {
 			if first == 0 {
 				t.Skipf("%s deletes the day from its first minute", z)
 			}
-			straddles := profile(z, daily(clock(first-1), clock(first)))
+			straddles := profile(daily(clock(first-1), clock(first)))
 			if blocks, held := walk(straddles, day, 23*time.Hour, time.Minute); blocks != 1 || held != time.Minute {
 				t.Errorf("the window %s-%s across the jump: %d blocks held %v, want 1 block held 1m",
 					clock(first-1), clock(first), blocks, held)
@@ -581,31 +597,22 @@ func TestDSTWindowInsideTheDeletedHour(t *testing.T) {
 	}
 }
 
-// A profile in a zone with no DST at all is the common case for a family that
-// never changes its clocks, and it must not be disturbed by what the machine's
-// own zone does.
+// A machine in a zone with no DST at all is the common case for a family that
+// never changes its clocks, and the overnight window must still read as the
+// single block it is. #582 retired the per-profile timezone with the second
+// half of this test -- the profile's zone is the machine's zone now, so the
+// day is walked with the machine pinned to the zone under test: 2026-03-29 is
+// the day Berlin and New York change their clocks, and a machine in Kolkata
+// feels none of it.
 func TestDSTZoneWithoutTransitions(t *testing.T) {
-	loc := zone(t, "Asia/Kolkata")
-	p := profile("Asia/Kolkata", daily("21:00", "06:00"))
+	loc := pinLocal(t, "Asia/Kolkata")
+	p := profile(daily("21:00", "06:00"))
 
 	// Noon to noon, so the overnight window is seen as the single block it is
 	// rather than as the tail of last night plus the start of tonight.
 	noon := time.Date(2026, 3, 29, 12, 0, 0, 0, loc)
 	if blocks, held := walk(p, noon, 24*time.Hour, time.Minute); blocks != 1 || held != 9*time.Hour {
 		t.Errorf("%d blocks held %v, want 1 block held 9h", blocks, held)
-	}
-
-	// The same instant evaluated through a profile in Berlin and one in Kolkata
-	// gives different answers, and both are right: the schedule belongs to the
-	// child's wall clock, not the machine's.
-	berlin := profile("Europe/Berlin", daily("21:00", "06:00"))
-	now := time.Date(2026, 3, 29, 0, 30, 0, 0, loc) // 19:00 UTC, 20:00 CET in Berlin
-
-	if !Evaluate(p, now).Active {
-		t.Error("the Kolkata profile released at 00:30 local, inside 21:00-06:00")
-	}
-	if v := Evaluate(berlin, now); v.Active {
-		t.Errorf("the Berlin profile was active at %s, outside 21:00-06:00", v.StartedAt)
 	}
 }
 
@@ -626,7 +633,7 @@ func TestDSTZoneWithoutTransitions(t *testing.T) {
 func TestDSTZoneWhoseMidnightIsOnTheWrongDay(t *testing.T) {
 	for _, z := range []string{"America/Havana", "America/Santiago", "Atlantic/Azores", "Chile/Continental"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 
 			var target time.Time
 			for i := 0; i < 366*3 && target.IsZero(); i++ {
@@ -643,7 +650,7 @@ func TestDSTZoneWhoseMidnightIsOnTheWrongDay(t *testing.T) {
 				t.Skipf("%s has no missing midnight in this tz database", z)
 			}
 
-			p := profile(z, rule("once", []string{dayName(target.Weekday())}, "20:00", "23:00"))
+			p := profile(rule("once", []string{dayName(target.Weekday())}, "20:00", "23:00"))
 
 			// The evening exists; only the midnight around it does not. The rule
 			// has to fire on the day it names.
@@ -689,7 +696,7 @@ func dayName(w time.Weekday) string {
 func TestDSTYesterdayWalkAcrossAMidnightTransition(t *testing.T) {
 	for _, z := range []string{"America/Havana", "America/Santiago", "Atlantic/Azores", "Chile/Continental"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 
 			var changed time.Time
 			for i := 0; i < 366*3 && changed.IsZero(); i++ {
@@ -704,7 +711,7 @@ func TestDSTYesterdayWalkAcrossAMidnightTransition(t *testing.T) {
 			}
 
 			// A rule on the day of the change, running through the night after it.
-			p := profile(z, rule("weekend", []string{dayName(changed.Weekday())}, "22:00", "06:00"))
+			p := profile(rule("weekend", []string{dayName(changed.Weekday())}, "22:00", "06:00"))
 
 			// The small hours of the following day. Built from that day's date
 			// rather than by adding hours to the change day: 00:30 on the change

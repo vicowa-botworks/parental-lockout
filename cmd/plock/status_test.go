@@ -36,6 +36,20 @@ type statusFixture struct {
 	daemon *daemonState
 }
 
+// pinZone moves the process's local zone for the duration of the test and restores the
+// previous one afterwards. #582 retired the per-profile timezone: Evaluate reads time.Local,
+// so a fixture written in one zone needs the machine to be in that zone.
+func pinZone(t *testing.T, name string) {
+	t.Helper()
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatalf("LoadLocation(%q): %v", name, err)
+	}
+	before := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = before })
+}
+
 func withStatusMachine(t *testing.T, f statusFixture) string {
 	t.Helper()
 
@@ -105,13 +119,13 @@ func (f statusFixture) writeConfig(t *testing.T) string {
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
   "profiles": [
-    {"id": "school-night", "name": "School night", "timezone": "UTC", "rules": [
+    {"id": "school-night", "name": "School night", "rules": [
       {"id": "curfew", "name": "Weeknight curfew", "days": ["mon","tue","wed","thu","fri","sat","sun"],
        "start": %q, "end": %q, "enabled": true},
       {"id": "late", "name": "Late window", "days": ["mon","tue","wed","thu","fri","sat","sun"],
        "start": %q, "end": "23:59", "enabled": true}
     ]},
-    {"id": "broken", "name": "Broken", "timezone": "Mars/City", "rules": []}
+    {"id": "broken", "name": "Broken", "rules": []}
   ],
   "users": [
     {"username": "casey", "profileID": "school-night", "enabled": true},
@@ -140,6 +154,13 @@ func (f statusFixture) writeConfig(t *testing.T) string {
 // the report needs them.
 func statusFixtureFor(t *testing.T) statusFixture {
 	t.Helper()
+	// #582: the evaluator reads every window in the machine's own zone, and this fixture's
+	// instant and wall-clock windows are written in UTC -- the zone the fixture's profile
+	// used to declare for itself. Pinning the machine to UTC for the test's duration is
+	// the same declaration made to the process instead of to the document. The
+	// save-and-restore shape is the one internal/web's audit_row_zone_test.go carries;
+	// nothing in this package runs a parallel test.
+	pinZone(t, "UTC")
 	// A Wednesday afternoon. The day is chosen so the every-day rule above covers it and
 	// the instant is not near a midnight boundary, where a two-hour arithmetic slip would
 	// silently move the fixture into a different window.

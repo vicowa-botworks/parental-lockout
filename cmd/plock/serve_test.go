@@ -191,7 +191,7 @@ func writeServeConfig(t *testing.T, dir string) string {
 	               "enforcement": true, "lockBackends": ["logind"]},
 	  "admin": {"username": "parent",
 	            "password": "pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
-	  "profiles": [{"id": "p", "name": "P", "timezone": "UTC", "rules": []}],
+	  "profiles": [{"id": "p", "name": "P", "rules": []}],
 	  "users": []
 	}`
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {

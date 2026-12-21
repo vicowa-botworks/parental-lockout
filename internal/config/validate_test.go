@@ -9,10 +9,9 @@ import (
 )
 
 // valid is the configuration every rejection test starts from and breaks in one
-// place. UTC keeps the suite independent of the machine's zone database.
+// place.
 func valid() *Config {
 	c := sample()
-	c.Profiles[0].Timezone = "UTC"
 	c.Overrides = nil
 	return c
 }
@@ -112,7 +111,7 @@ func TestValidateRejectsEachMalformedField(t *testing.T) {
 		{
 			name: "duplicate profile id",
 			mangle: func(c *Config) {
-				c.Profiles = append(c.Profiles, Profile{ID: "schoolnight", Timezone: "UTC"})
+				c.Profiles = append(c.Profiles, Profile{ID: "schoolnight"})
 			},
 			want: `id "schoolnight" is used more than once`,
 		},
@@ -127,16 +126,6 @@ func TestValidateRejectsEachMalformedField(t *testing.T) {
 				c.Profiles[0].Rules[0].Name = strings.Repeat("n", MaxNameLen+1)
 			},
 			want: "rules[0].name",
-		},
-		{
-			name:   "bad timezone",
-			mangle: func(c *Config) { c.Profiles[0].Timezone = "Mars/Olympus_Mons" },
-			want:   "timezone",
-		},
-		{
-			name:   "empty timezone",
-			mangle: func(c *Config) { c.Profiles[0].Timezone = "" },
-			want:   "timezone",
 		},
 		{
 			name:   "empty rule id",
@@ -490,7 +479,7 @@ func TestValidateForEditDiffersOnlyByTheCredential(t *testing.T) {
 	bad := &Config{
 		Version:  CurrentVersion + 1,
 		Settings: Settings{Listen: "", PollSeconds: MaxPollSeconds + 1},
-		Profiles: []Profile{{ID: "p", Timezone: "", Rules: []Rule{{ID: "r", Start: "9am", End: ""}}}},
+		Profiles: []Profile{{ID: "p", Rules: []Rule{{ID: "r", Start: "9am", End: ""}}}},
 		Users:    []User{{Username: "casey", ProfileID: "nope"}},
 	}
 
@@ -640,7 +629,7 @@ func TestADuplicateNameDoesNotMakeTheConfigUnwritable(t *testing.T) {
 	c.Profiles[0].Name = "Kids"
 	// A second profile, not a replacement: the accounts in valid() point at the first profile
 	// by id, and this test is about a config that is otherwise fine.
-	c.Profiles = append(c.Profiles, Profile{ID: "weekend", Name: "Kids", Timezone: "UTC"})
+	c.Profiles = append(c.Profiles, Profile{ID: "weekend", Name: "Kids"})
 	if err := c.Validate(); err != nil {
 		t.Errorf("a config holding a duplicate pair must still validate, got %v", err)
 	}

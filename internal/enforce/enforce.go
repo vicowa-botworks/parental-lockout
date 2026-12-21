@@ -138,15 +138,15 @@ const (
 	KindUnenforceable = "session.unenforceable"
 
 	// KindScheduleDegraded is a profile the evaluator could read but not obey: a
-	// timezone name that does not resolve, so every rule is being read in the
-	// machine's own zone, or a rule whose window can never open. It is emitted when
-	// the set of complaints CHANGES, not every tick — a parent has to fix it once,
-	// and a profile can sit degraded for weeks.
+	// rule whose day or clock cannot be read as written, so the window is being
+	// enforced wider than the parent wrote it. It is emitted when the set of
+	// complaints CHANGES, not every tick — a parent has to fix it once, and a
+	// profile can sit degraded for weeks.
 	//
 	// It exists because schedule.ProfileErrors would otherwise have no consumer. A
-	// parent who sets "Europe/Berlin" on a UTC-hosted machine and sees the child
-	// released at 04:00 instead of 02:00 has no way to know the schedule was never
-	// the one they wrote, and every other line in the log will read as if it was.
+	// parent whose "school nights" rule says "tues" instead of "tue" and sees the
+	// child released all week has no way to know the schedule was never the one
+	// they wrote, and every other line in the log will read as if it was.
 	KindScheduleDegraded = "schedule.degraded"
 
 	// KindTickSkipped is a tick that found the previous one still running. It
@@ -1285,7 +1285,7 @@ func (e *Engine) clearOverride(rep *Report, s platform.Session, now time.Time) {
 // reportDegraded surfaces a profile the evaluator had to compromise on.
 //
 // It reports when the complaint SET changes, in either direction: a parent who
-// fixes the timezone should see it stop, and a profile that silently gained a rule
+// fixes the rule should see it stop, and a profile that silently gained a rule
 // that can never fire should be visible the tick it was saved. Reporting every tick
 // would bury the lock lines; reporting only the first time would leave a parent who
 // missed it with no second chance while the daemon enforced a schedule nobody chose.

@@ -113,12 +113,11 @@ func (v View) nextWindow() (time.Time, string, bool) {
 	return when, who, who != ""
 }
 
-// wallClock renders an instant the way the profile's own zone would say it.
+// wallClock renders an instant the way the household's clock reads it.
 //
-// The instant carries the location it was computed in, which is the profile's, so
-// this is the parent's clock rather than the daemon's. Formatting in time.Local
-// would print a different minute for a child on a different zone, and the whole point
-// of a per-profile timezone is that the two are not the same machine.
+// The instant carries the location it was computed in, and since #582 retired the
+// per-profile timezone that is the machine's own zone: the parent's clock and the
+// daemon's are the same clock, and Format prints the minute the household reads.
 func wallClock(t time.Time) string {
 	if t.IsZero() {
 		// "00:04" for "there is no next window" is not a blank, it is a wrong answer,
