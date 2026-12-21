@@ -118,19 +118,19 @@ func TestProfileAddRefusesToOverwrite(t *testing.T) {
 	}
 }
 
-// TestProfileAddCopiesRulesAndTheirTimezoneTogether pins what travels from a copied profile and
-// what does not.
+// TestProfileAddCopiesTheSourceProfileRules pins what travels from a copied profile and what does
+// not: the rules come across -- they are the copy's payload, a second child on the same windows
+// without re-typing them -- and the name does not, because a name is how the operator finds the
+// profile afterwards.
 //
 // It used to run without --name, which is the behaviour #122 removed: --copy-from carried the
 // source's display name onto the copy, so the command produced exactly the pair the web rename
 // form refuses -- two profiles with one name, which the profiles page cannot tell apart. The
 // copy now has to be named, so the test names it, and the assertion that the name is the one
-// supplied is the half that keeps the two properties from being confused: the rules and the zone
-// come across because a rule is a wall-clock time, and the name does not come across because a
-// name is how the operator finds the profile afterwards.
-// TestProfileAddCopiesTheSourceProfileRules is the copy's payload: a second child on the
-// same windows, without re-typing them. #582 retired the zone half of this test's old name
-// with the field that could carry one.
+// supplied is the half that keeps the two properties from being confused.
+//
+// The test's old name was TestProfileAddCopiesRulesAndTheirTimezoneTogether: #582 retired the
+// zone half of it with the field that could carry one, and what is left to travel is the rules.
 func TestProfileAddCopiesTheSourceProfileRules(t *testing.T) {
 	path := seed(t)
 	code, out, errOut := runCmd(t, "profile", "add", "weekend", "--copy-from", "school",

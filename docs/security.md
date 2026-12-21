@@ -37,7 +37,7 @@ from what it excludes. The child is:
 | Their own session's screensaver interface | `org.gnome.ScreenSaver.SetActive` is served by a process running at their uid, and #177 measured it dismissing a password-gated lock with no password at all |
 | Their own account's environment | `$PATH`, locale, and anything else inherited by a process they start |
 | The process table | they can start and stop processes, including ones that *look* like the screensaver locker |
-| The wall clock, within their session | not directly — the daemon reads the system clock — but timezone and DST behaviour are theirs to influence through config if config were writable, which it is not |
+| The wall clock, within their session | not directly — the daemon reads the system clock, and since #582 no config field carries a timezone for anything to influence it through |
 
 ### What the adversary does not control
 

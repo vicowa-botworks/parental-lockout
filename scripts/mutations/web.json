@@ -1624,7 +1624,7 @@
       "file": "internal/web/profiles.go",
       "old": "\t\tsrc, ok := findProfile(c, id)\n\t\tif !ok {\n\t\t\treturn errUnknownProfile\n\t\t}",
       "new": "\t\tsrc, ok := findProfile(c, id)\n\t\tif false && !ok {\n\t\t\treturn errUnknownProfile\n\t\t}",
-      "note": "a copy of a profile that does not exist stops being a 404. The zero Profile findProfile returns on a miss is then copied, so the request either invents a profile with no windows and no zone or dies in Validate naming a timezone nobody typed -- and a stale bookmark, or a row deleted in another tab, gets a fault message instead of \"no profile on this machine has that id\". TestACopyRefusesAProfileThatDoesNotExist."
+      "note": "a copy of a profile that does not exist stops being a 404. The zero Profile findProfile returns on a miss is then copied, so the request invents a profile with no windows -- Validate accepts it, a windowless profile is a shape the document can hold -- and reports success, and a stale bookmark, or a row deleted in another tab, gets a fabricated row instead of \"no profile on this machine has that id\". TestACopyRefusesAProfileThatDoesNotExist."
     },
     {
       "id": "W238",
