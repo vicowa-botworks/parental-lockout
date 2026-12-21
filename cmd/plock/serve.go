@@ -243,12 +243,25 @@ func runServeContext(ctx context.Context, stdout, stderr io.Writer, args []strin
 	return 0
 }
 
-// runAll starts every runner and returns when the first one finishes.
+// runAll starts every runner and returns when the first one finishes -- after
+// every other runner has finished too.
 //
 // Cancelling the shared context on the way out is the point: one runner failing
 // must take the others with it. A web server that keeps serving after the
 // enforcement loop died is a machine whose parent can look at a dashboard that
-// says everything is fine.
+// says everything is fine. Cancelling is the promise; joining is what keeps it.
+// A runner only told to stop, and not waited for, can still be inside its
+// shutdown -- the web drain's time.Now, the engine's last tick -- after
+// runServeContext, and the test that started it, have returned. That orphan is
+// what #585's review caught the race detector on: a later test pinning
+// time.Local while the orphan read it out of time.Now.
+//
+// The join is bounded by the shutdown contract the usage text already promises:
+// web.Serve drains requests in flight up to its drain timeout (ten seconds by
+// default) and engine.Run stops between ticks with a five-second grace. A
+// runner that answers neither is a shutdown bug the join moves to where it is
+// visible -- a hang systemd's stop timeout ends -- instead of one it hides
+// behind a return that cut requests off mid-flight.
 func runAll(ctx context.Context, runners []func(context.Context) error) error {
 	if len(runners) == 0 {
 		return errors.New("nothing to run")
@@ -260,9 +273,22 @@ func runAll(ctx context.Context, runners []func(context.Context) error) error {
 	for _, r := range runners {
 		go func(fn func(context.Context) error) { errs <- fn(ctx) }(r)
 	}
-	// The first result decides the exit status, and the context is cancelled by the
-	// deferred cancel above so the others stop rather than orphaning.
-	return <-errs
+	// The first result decides the exit status.
+	first := <-errs
+	// The cancel is spent here rather than left to the deferred call above,
+	// because the join below waits on exactly the runners this cancel stops: a
+	// runner blocked on ctx.Done() would keep runAll from ever returning. The
+	// deferred cancel stays as the backstop for a path that leaves before this
+	// point.
+	cancel()
+	// Then join every runner, so no goroutine outlives the command. The drained
+	// errors are the others' shutdown verdicts -- almost always context.Canceled,
+	// a consequence of the cancel above rather than news -- and the first result
+	// has already decided the exit status.
+	for i := 1; i < len(runners); i++ {
+		<-errs
+	}
+	return first
 }
 
 // logf sends a daemon diagnostic to stdout. It is a function rather than an inline

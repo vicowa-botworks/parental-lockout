@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -528,15 +529,38 @@ func TestServeUsageErrorIsExitTwo(t *testing.T) {
 	}
 }
 
-// One runner failing must stop the others.
+// One runner failing must stop the others -- and runAll must not return until
+// they have.
 //
 // This is the property the shared context exists for. A web server that keeps
 // serving after the enforcement loop died is a dashboard that says everything is
 // fine on a machine where nothing is being locked out — which is the failure this
 // project treats as worse than a crash, because a crash is at least visible.
+//
+// The stop is checked at the moment runAll returns, not after a wait: a runner
+// cancelled but not joined can still be inside its shutdown when the command
+// exits, and #585's review measured exactly that window — the race detector
+// caught a later test's zone pin against an orphaned web.Serve goroutine still
+// inside time.Now. A timeout wait here would pass the orphaned shape, because
+// the survivor does stop eventually; the join is what makes "eventually" never
+// fall after the return.
 func TestOneRunnerFailingCancelsTheOthers(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// One thread for the duration of this test, so the assertion at the end is
+	// deterministic in both directions. Under the join the survivor has already
+	// finished when runAll returns -- the join waited for it. Under the
+	// orphaned shape the survivor cannot have: the test goroutine reaches the
+	// check without ever yielding, so a runner that is merely runnable after
+	// the cancel has not run yet. Without the pin the orphaned shape passes
+	// some of the time -- measured 1 run in 5 even with the pin, whenever a
+	// blocking wait stood between runAll's return and the check -- and a pin
+	// that passes some of the time is what this repo's own fixture docs call a
+	// test that asserts nothing on the schedules it does not happen to like.
+	// No test in this package calls t.Parallel, and the restore runs at the
+	// test's end.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 
 	died := errors.New("the enforcement loop stopped")
 	started := make(chan struct{})
@@ -555,15 +579,29 @@ func TestOneRunnerFailingCancelsTheOthers(t *testing.T) {
 	if !errors.Is(err, died) {
 		t.Errorf("runAll returned %v, want the runner's own error", err)
 	}
+	// This check comes first, immediately after runAll returns, and nothing
+	// between the two may block: with one thread pinned, the survivor runs only
+	// when this goroutine yields, so a yield before the check would hand the
+	// orphaned shape the scheduling luck that makes it pass some of the time --
+	// measured 1 run in 5 with the started-wait ahead of it. At the moment
+	// runAll returned, the survivor must already be through its shutdown: the
+	// join is what takes a dead runner's siblings with it, and a timeout wait
+	// here would pass the orphaned shape, which does stop eventually.
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("runAll returned while the surviving runner was still running: " +
+			"the join is what takes a dead runner's siblings with it before the " +
+			"command exits, and without it a daemon goroutine outlives its test " +
+			"(#585)")
+	}
+	// Under the join this is already closed -- the survivor finished, and
+	// finishing means it started -- so the wait below is for the shape where
+	// the check above passed and the runner still never announced itself.
 	select {
 	case <-started:
 	case <-time.After(2 * time.Second):
 		t.Fatal("the second runner never started")
-	}
-	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the surviving runner was left running after the other one died")
 	}
 }
 
