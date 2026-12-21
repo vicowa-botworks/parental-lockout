@@ -59,7 +59,7 @@ func (s *Server) mutateConfig(fn func(*config.Config) error) error {
 // mutateRefused reports a failed mutation on the right side of the 4xx/5xx line.
 //
 // A document the daemon would refuse to load is the operator's request being wrong -- the
-// same category as "an override needs a reason" -- so it answers 422 and repeats what
+// same category as an out-of-set override length -- so it answers 422 and repeats what
 // Validate objected to, because that text already names the field. Anything else is the
 // server failing, and says so. Collapsing the two into 503 would tell a parent to retry a
 // submission that will be refused identically forever.
