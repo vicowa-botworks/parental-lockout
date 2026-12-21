@@ -165,8 +165,8 @@ func monday() time.Time {
 // The three boundaries that a day-of-month plus-one can get wrong are a 31-day
 // month, a 30-day month, and December.
 func TestWindowOnCrossesMonthAndYearBoundaries(t *testing.T) {
-	berlin := zone(t, "Europe/Berlin")
-	p := profile("Europe/Berlin", daily("22:00", "06:00"))
+	berlin := pinLocal(t, "Europe/Berlin")
+	p := profile(daily("22:00", "06:00"))
 
 	cases := []struct {
 		name    string
@@ -199,7 +199,7 @@ func TestWindowOnCrossesMonthAndYearBoundaries(t *testing.T) {
 	// evening closes on New Year's Day. Check the closing instant itself, in the
 	// zone, because a month roll that lands a day out still looks right an hour
 	// either side of it.
-	nye := profile("Europe/Berlin", rule("nye", []string{"thu"}, "22:00", "06:00"))
+	nye := profile(rule("nye", []string{"thu"}, "22:00", "06:00"))
 	before := time.Date(2027, time.January, 1, 5, 59, 0, 0, berlin)
 	after := time.Date(2027, time.January, 1, 6, 0, 0, 0, berlin)
 	if v := Evaluate(nye, before); !v.Active {
@@ -229,7 +229,7 @@ func TestWindowOnCrossesMonthAndYearBoundaries(t *testing.T) {
 func TestWindowOnOvernightEndInRepeatedHour(t *testing.T) {
 	for _, z := range []string{"Europe/Berlin", "America/New_York", "America/Havana", "Australia/Sydney"} {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			day, ok := fallBackDay(loc)
 			if !ok {
 				t.Skipf("%s has no fall-back day in 2026", z)
@@ -250,7 +250,7 @@ func TestWindowOnOvernightEndInRepeatedHour(t *testing.T) {
 			if !config.IsDay(dayName) {
 				t.Fatalf("%q is not a day the config accepts", dayName)
 			}
-			p := profile(z, rule("overnight", []string{dayName}, "21:00", endClock))
+			p := profile(rule("overnight", []string{dayName}, "21:00", endClock))
 			if errs := ProfileErrors(p); errs != nil {
 				t.Fatalf("the rule is not being enforced: %v", errs)
 			}

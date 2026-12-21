@@ -526,10 +526,14 @@ func TestASessionThatStopsBeingListedAuditsItsExitOnce(t *testing.T) {
 
 func TestADegradedScheduleIsReportedWhenItChanges(t *testing.T) {
 	doc := kidDoc()
-	// A zone that does not exist: every rule in the profile is now being read in the
-	// machine's own zone, which is the one compromise in the evaluator that changes
-	// what every rule means rather than dropping one.
-	doc.Profiles[0].Timezone = "Europe/Berlinx"
+	// A rule whose day and clock cannot be read as written: the evaluator widens
+	// rather than drops -- every day, whole day -- which is the one compromise in
+	// the evaluator that changes what the rule means rather than releasing the
+	// child. #582 retired the other half of this test's degraded source, the
+	// profile's unresolvable zone, with the field that could hold one.
+	doc.Profiles[0].Rules = []config.Rule{
+		{ID: "r-bad", Name: "Bad", Days: []string{"nonsense"}, Start: "25:00", End: "26:00", Enabled: true},
+	}
 	e, _, sink, _, path := newEngine(t, doc, refInside)
 
 	for i := 0; i < 3; i++ {
@@ -537,8 +541,8 @@ func TestADegradedScheduleIsReportedWhenItChanges(t *testing.T) {
 	}
 	mustCount(t, sink, KindScheduleDegraded, 1)
 	got := sink.kindsOf(KindScheduleDegraded)[0]
-	if !strings.Contains(got.Detail, "Europe/Berlinx") {
-		t.Errorf("degraded detail = %q, want it to name the zone that failed", got.Detail)
+	if !strings.Contains(got.Detail, "nonsense") {
+		t.Errorf("degraded detail = %q, want it to name what failed to read", got.Detail)
 	}
 	if got.Username != "kid" {
 		t.Errorf("degraded event names %q, want kid", got.Username)
@@ -546,7 +550,7 @@ func TestADegradedScheduleIsReportedWhenItChanges(t *testing.T) {
 
 	// Fixing it must not emit a second line, and must not leave the engine
 	// believing the profile is still degraded.
-	doc.Profiles[0].Timezone = "UTC"
+	doc.Profiles[0].Rules = []config.Rule{curfew()}
 	writeDoc(t, path, doc)
 	tick(e)
 	mustCount(t, sink, KindScheduleDegraded, 1)

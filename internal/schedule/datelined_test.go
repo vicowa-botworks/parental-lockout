@@ -30,7 +30,7 @@ func TestWindowSurvivesADeletedCalendarDay(t *testing.T) {
 
 	for _, z := range zones {
 		t.Run(z, func(t *testing.T) {
-			loc := zone(t, z)
+			loc := pinLocal(t, z)
 			gap, ok := deletedDate(loc)
 			if !ok {
 				t.Errorf("%s jumps the clock by a day but has no deleted date between 1990 and 2020; "+
@@ -41,7 +41,7 @@ func TestWindowSurvivesADeletedCalendarDay(t *testing.T) {
 
 			// A window that opens the evening before the gap and is written to close
 			// on the gap itself: the shape that has to survive it.
-			p := profile(z, rule("overnight",
+			p := profile(rule("overnight",
 				[]string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, "22:00", "21:59"))
 			if errs := ProfileErrors(p); errs != nil {
 				t.Fatalf("the rule is not being enforced: %v", errs)

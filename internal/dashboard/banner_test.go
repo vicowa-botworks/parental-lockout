@@ -104,10 +104,11 @@ func TestTheBannerQuotesTheEarliestWindow(t *testing.T) {
 	}
 }
 
-// The instant carries the zone it was evaluated in, which is the profile's. Rendering
-// it in UTC would print a different minute for a child on another zone, and the whole
-// point of a per-profile timezone is that the daemon is not that machine.
-func TestTheClockIsTheProfilesOwnNotTheDaemons(t *testing.T) {
+// The instant carries the zone it was evaluated in, which since #582 retired the
+// per-profile timezone is the machine's own. Rendering it in UTC would still print a
+// different minute whenever the household is not on UTC, so the formatting promise
+// survives the field that used to make it interesting.
+func TestTheClockIsTheMachinesOwnNotUTCs(t *testing.T) {
 	zone := time.FixedZone("away", -5*3600)
 	at := time.Date(2026, 10, 14, 20, 15, 0, 0, zone)
 	if got, want := wallClock(at), "20:15"; got != want {

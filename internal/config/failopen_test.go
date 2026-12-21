@@ -25,7 +25,7 @@ func TestOmittedSwitchesDefaultToEnforcing(t *testing.T) {
 			// enforcement loop skips the account forever.
 			name: "user without enabled",
 			body: `{"version":1,"admin":{"username":"parent"},
-				"profiles":[{"id":"p","timezone":"UTC","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00"}]}],
+				"profiles":[{"id":"p","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00"}]}],
 				"users":[{"username":"kiddo","profileID":"p"}]}`,
 			check: func(t *testing.T, c *Config) {
 				u, ok := c.UserFor("kiddo")
@@ -40,7 +40,7 @@ func TestOmittedSwitchesDefaultToEnforcing(t *testing.T) {
 		{
 			name: "rule without enabled",
 			body: `{"version":1,"admin":{"username":"parent"},
-				"profiles":[{"id":"p","timezone":"UTC","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00"}]}]}`,
+				"profiles":[{"id":"p","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00"}]}]}`,
 			check: func(t *testing.T, c *Config) {
 				if !c.Profiles[0].Rules[0].Enabled {
 					t.Error("a rule that never mentioned enabled loaded as disabled")
@@ -76,7 +76,7 @@ func TestOmittedSwitchesDefaultToEnforcing(t *testing.T) {
 func TestExplicitFalseIsHonoured(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	write(t, path, `{"version":1,"settings":{"enforcement":false},
-		"profiles":[{"id":"p","timezone":"UTC","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00","enabled":false}]}],
+		"profiles":[{"id":"p","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00","enabled":false}]}],
 		"users":[{"username":"kiddo","profileID":"p","enabled":false}]}`)
 
 	c, err := Load(path)
@@ -107,7 +107,7 @@ func TestLoadRejectsDuplicateKeys(t *testing.T) {
 		// The fail-open direction, which is the reason this is checked at all.
 		"enforcement written twice": `{"version":1,"settings":{"enforcement":true,"enforcement":false}}`,
 		"user enabled twice":        `{"version":1,"users":[{"username":"kiddo","profileID":"p","enabled":true,"enabled":false}]}`,
-		"rule enabled twice":        `{"version":1,"profiles":[{"id":"p","timezone":"UTC","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00","enabled":true,"enabled":false}]}]}`,
+		"rule enabled twice":        `{"version":1,"profiles":[{"id":"p","rules":[{"id":"r","days":["mon"],"start":"21:00","end":"06:00","enabled":true,"enabled":false}]}]}`,
 		// Same key in two different objects is not a duplicate.
 		"nested objects sharing a key name": `{"version":1,"admin":{"username":"a"},"users":[{"username":"b","profileID":"p"}]}`,
 	}

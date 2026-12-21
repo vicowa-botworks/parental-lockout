@@ -208,7 +208,7 @@ path, user = sys.argv[1], sys.argv[2]
 d = json.load(open(path))
 d["settings"] = {"pollSeconds": 5, "enforcement": True,
                  "lockBackends": ["logind", "kde", "gnome"]}
-d["profiles"] = [{"id": "e2e", "name": "e2e", "timezone": "UTC", "rules": [
+d["profiles"] = [{"id": "e2e", "name": "e2e", "rules": [
     {"id": "r1", "name": "always", "days": ["mon","tue","wed","thu","fri","sat","sun"],
      "allDay": True, "enabled": True}]}]
 d["users"] = [{"username": user, "profileID": "e2e", "enabled": True}]

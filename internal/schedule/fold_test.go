@@ -45,7 +45,7 @@ func instantsReading(t *testing.T, loc *time.Location, y int, mo time.Month, day
 // predates that — and the guard could not know that, because the bound it was
 // using was a guess about the present.
 func TestCaseyThreeHourFoldKeepsTheWholeWindow(t *testing.T) {
-	loc := zone(t, "Antarctica/Casey")
+	loc := pinLocal(t, "Antarctica/Casey")
 
 	// 2021-03-13 is a Saturday, and 23:00 arrives twice on it.
 	readings := instantsReading(t, loc, 2021, 3, 13, 23*60)
@@ -58,7 +58,7 @@ func TestCaseyThreeHourFoldKeepsTheWholeWindow(t *testing.T) {
 		t.Fatalf("the two readings of 23:00 are %v apart, want 3h", gap)
 	}
 
-	p := profile("Antarctica/Casey", rule("sat", []string{"sat"}, "23:00", "23:59"))
+	p := profile(rule("sat", []string{"sat"}, "23:00", "23:59"))
 	if errs := ProfileErrors(p); errs != nil {
 		t.Fatalf("the rule is not being enforced: %v", errs)
 	}
@@ -117,7 +117,7 @@ func TestCaseyThreeHourFoldKeepsTheWholeWindow(t *testing.T) {
 // that starts on one side of one of those and ends on the other is the worst case
 // the resolver has, and it is the one a probe sized in hours silently fails.
 func TestVostokSevenHourChangeKeepsTheWholeWindow(t *testing.T) {
-	loc := zone(t, "Antarctica/Vostok")
+	loc := pinLocal(t, "Antarctica/Vostok")
 
 	readings := instantsReading(t, loc, 1994, 1, 31, 22*60)
 	if len(readings) != 2 {
@@ -129,7 +129,7 @@ func TestVostokSevenHourChangeKeepsTheWholeWindow(t *testing.T) {
 		t.Fatalf("the two readings of 22:00 are %v apart, want at least 6h", second.Sub(first))
 	}
 
-	p := profile("Antarctica/Vostok", rule("mon", []string{"mon"}, "22:00", "23:30"))
+	p := profile(rule("mon", []string{"mon"}, "22:00", "23:30"))
 	if errs := ProfileErrors(p); errs != nil {
 		t.Fatalf("the rule is not being enforced: %v", errs)
 	}
@@ -184,7 +184,7 @@ func TestAFoldLengthensAWindowByItsOwnWidth(t *testing.T) {
 		{"Europe/Berlin", 2026, time.Hour},
 	} {
 		t.Run(tc.zone, func(t *testing.T) {
-			loc := zone(t, tc.zone)
+			loc := pinLocal(t, tc.zone)
 			day, fold := foldDay(t, loc, tc.year)
 			if fold != tc.wantFold {
 				t.Fatalf("%s %d: the fold on %s is %s wide, not %s -- this test's "+
@@ -194,7 +194,7 @@ func TestAFoldLengthensAWindowByItsOwnWidth(t *testing.T) {
 
 			first := firstRepeatedMinute(t, loc, day)
 			start, end := hhmm(first), hhmm(first+60)
-			p := profile(tc.zone, daily(start, end))
+			p := profile(daily(start, end))
 
 			probe := time.Date(day.Year(), day.Month(), day.Day(),
 				first/60, first%60, 0, 0, loc).Add(time.Minute)

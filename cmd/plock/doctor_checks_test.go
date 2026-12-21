@@ -160,7 +160,7 @@ func TestDoctorExitsNonZeroWhenAnAccountIsUnlockedInAWindow(t *testing.T) {
 	body := `{
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
-  "profiles": [{"id": "school", "name": "School nights", "timezone": "UTC",
+  "profiles": [{"id": "school", "name": "School nights",
     "rules": [{"id": "all", "allDay": true, "days": ["mon","tue","wed","thu","fri","sat","sun"],
                "start": "00:00", "end": "23:59", "enabled": true}]}],
   "users": [{"username": "casey", "profileID": "school", "enabled": true}]
@@ -197,12 +197,13 @@ func TestUnenforcedJoinAnswersToTheClockItIsGiven(t *testing.T) {
 	// #355: the join used to read the wall clock itself, so the verdict depended on the minute
 	// `make verify` happened to reach it, and the minute was not reproducible outside itself.
 	// With the clock a parameter, both halves of that minute are ordinary data. The gap instant
-	// below is 23:59:30 UTC: the acceptance fixture's old spelling ends at 23:59, `end` is
-	// exclusive (schedule states it in its own comment), so that rule releases every account
-	// for the last minute of every day -- the cell that made the gate red, pinned as a fact
-	// rather than left as an excuse. The allDay spelling is what "always on" is spelled as, and
-	// it holds at the same instant.
-	gap := time.Date(2026, 11, 13, 23, 59, 30, 0, time.UTC)
+	// below is 23:59:30 on the machine's own clock — #582: the evaluator reads every window in
+	// that zone, so the instant is built in it and the test holds on any host. The acceptance
+	// fixture's old spelling ends at 23:59, `end` is exclusive (schedule states it in its own
+	// comment), so that rule releases every account for the last minute of every day -- the cell
+	// that made the gate red, pinned as a fact rather than left as an excuse. The allDay
+	// spelling is what "always on" is spelled as, and it holds at the same instant.
+	gap := time.Date(2026, 11, 13, 23, 59, 30, 0, time.Local)
 	src := &fixtureSessions{out: []platform.Session{{
 		ID: "2", Username: "casey", UID: 1001, Class: "user", Seat: "seat0",
 		Type: "wayland", State: "active", Locked: false,
@@ -223,7 +224,7 @@ func TestUnenforcedJoinAnswersToTheClockItIsGiven(t *testing.T) {
 			body := fmt.Sprintf(`{
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
-  "profiles": [{"id": "school", "name": "School nights", "timezone": "UTC", "rules": [%s]}],
+  "profiles": [{"id": "school", "name": "School nights", "rules": [%s]}],
   "users": [{"username": "casey", "profileID": "school", "enabled": true}]
 }`, tc.rule)
 			cfg := &config.Config{}

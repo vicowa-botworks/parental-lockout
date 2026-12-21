@@ -120,7 +120,6 @@ cat > "$CONFIG" <<JSON
     {
       "id": "school",
       "name": "School nights and weekends",
-      "timezone": "America/New_York",
       "rules": [
         {"id": "r-allday", "name": "Every day, every hour", "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
          "allDay": true, "enabled": true},
@@ -132,7 +131,6 @@ cat > "$CONFIG" <<JSON
     {
       "id": "quiet",
       "name": "Rules switched off",
-      "timezone": "America/New_York",
       "rules": [
         {"id": "r-quiet", "name": "Weekend, until somebody turns it back on", "days": ["sat", "sun"],
          "allDay": true, "enabled": false}

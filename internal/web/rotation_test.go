@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -251,7 +252,16 @@ func TestStartingTheWatcherDoesNotRevokeAnything(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	go s.watchCredential(ctx, 5*time.Millisecond)
+	// Joined, not merely cancelled: the watcher's last tick can still be in flight
+	// when cancel returns, and that tick's channel receive runs time.Now, which reads
+	// time.Local -- an orphan reading the clock is the race #585's review measured in
+	// cmd/plock (D-0144) and the shape Serve now joins for its own watcher. This test
+	// owns the goroutine, so this test joins it.
+	watcherDone := make(chan struct{})
+	go func() {
+		defer close(watcherDone)
+		s.watchCredential(ctx, 5*time.Millisecond)
+	}()
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		if s.Sessions.Count() != before {
@@ -260,6 +270,7 @@ func TestStartingTheWatcherDoesNotRevokeAnything(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
+	<-watcherDone
 
 	if got := s.Sessions.Count(); got != before {
 		t.Errorf("sessions = %d after starting the watcher, want %d; the first read is a baseline", got, before)
@@ -268,6 +279,64 @@ func TestStartingTheWatcherDoesNotRevokeAnything(t *testing.T) {
 		t.Errorf("startup was reported as a rotation:\n%s", got)
 	}
 	_ = resp
+}
+
+// Serve joins the credential watcher before it returns -- the property this package's
+// zone pin rests on. A watcher cancelled but not joined still ticks, and every tick's
+// channel receive runs time.Now, which reads time.Local: at 021b6b05 that orphan read
+// raced useZone's write in profiles_test.go and reddened the -race leg. The pin is
+// deterministic rather than scheduled: the watcher's second poll blocks on a channel
+// this test holds, so Serve returning while the watcher is mid-read can only mean the
+// join is gone -- and with the join, Serve cannot return until the read is released.
+func TestServeDoesNotReturnWhileTheCredentialWatcherIsStillReading(t *testing.T) {
+	s, _, _ := rotationServer(t)
+	release := make(chan struct{})
+	var reads atomic.Int64
+	base := s.Config
+	s.Config = func() (*config.Config, error) {
+		if reads.Add(1) == 2 {
+			<-release
+		}
+		return base()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = s.Serve(ctx) }()
+	select {
+	case <-s.startedCh():
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("Serve never reported a bind")
+	}
+
+	if !eventually(func() bool { return reads.Load() >= 2 }, 3*time.Second) {
+		cancel()
+		t.Fatal("the watcher never reached its second poll; the assertion never ran")
+	}
+
+	cancel()
+	select {
+	case <-done:
+		t.Error("Serve returned while the watcher was inside its second config read: the watcher was cancelled but not joined")
+	case <-time.After(300 * time.Millisecond):
+		// Serve is still here, held by the join. That is the property.
+	}
+
+	close(release)
+	<-done
+
+	// Serve returned, so with the join the watcher has exited. Its poll count is two,
+	// or three when the ticker's final tick was already due at the cancel and the
+	// watcher's select took it before seeing the cancelled context -- that last tick
+	// happened BEFORE Serve returned, which is the promise the join makes. What must
+	// not happen is a poll after it: the count has to stay put, while an orphaned
+	// watcher would keep ticking every CredentialPoll forever.
+	settled := reads.Load()
+	time.Sleep(50 * time.Millisecond)
+	if got := reads.Load(); got != settled {
+		t.Errorf("the watcher polled %d more times after Serve returned (%d -> %d): it outlived Serve, and every one of those ticks reads time.Local", got-settled, settled, got)
+	}
 }
 
 // A config that cannot be read right now is not evidence the credential changed. The

@@ -156,13 +156,10 @@ as success, because the wrong document still loads and still validates; and it s
 backends answered the probe, which is the difference between a daemon that enforces and one
 that merely serves the UI.
 
-What is *not* in the journal is a schedule the evaluator could read but not obey. A profile
-whose timezone is `Local` — which validates, and then moves every window whenever the host's
-zone moves — is reported per account the tick its complaint set changes, in the audit trail as
-`schedule.degraded` and in `plock status`'s `degraded` field, so `plock status` is the second
-thing to run after the first start. A timezone that does not resolve at all is louder: the
-command refuses to write it, `serve` refuses to load a file containing it, and `plock status`
-names it in the same field.
+What is *not* in the journal is a schedule the evaluator could read but not obey. A rule the
+evaluator has to widen or skip — one whose window can never open — is reported per account the
+tick its complaint set changes, in the audit trail as `schedule.degraded` and in `plock status`'s
+`degraded` field, so `plock status` is the second thing to run after the first start.
 
 ### The web UI
 
@@ -177,7 +174,7 @@ from a private CA.
 | page | what you do there |
 |---|---|
 | `/` | who is locked out right now, which rule says so, and when it ends — and the four actions: lock now, check the backends against one account, grant an override for 15/30/60 minutes or until the window ends, take it away |
-| `/profiles` | create a profile, rename it, set its timezone, add a window, copy or delete one |
+| `/profiles` | create a profile, rename it, add a window, copy or delete one |
 | `/users` | assign an account to a profile, switch enforcement off for one account, stop managing it |
 | `/settings` | the master switch, the poll interval, TLS and its certificate files, the admin password |
 | `/audit` | what enforcement did, and who overrode it |
@@ -214,7 +211,7 @@ plock version    version, commit, and the moment the binary was built
 A policy is profiles and rules, then accounts assigned to them:
 
 ```sh
-sudo plock profile add schoolnight --name "School night" --timezone Europe/London
+sudo plock profile add schoolnight --name "School night"
 sudo plock profile rule add schoolnight bedtime --days mon,tue,wed,thu,sun \
      --start 21:00 --end 06:30 --name Bedtime
 sudo plock profile rule add schoolnight school --days mon,tue,wed,thu,fri \
@@ -232,9 +229,9 @@ Four things about those rules that are not the obvious reading:
 - **`--all-day` is the rule with no minute free.** `00:00`–`23:59` is not all day: it is 1439
   minutes, and the minute it releases is two 30-second re-lock ticks of free machine on a
   schedule the parent read as all day.
-- **Timezone is per profile**, so a household in two zones is expressed rather than worked
-  around. A zone that does not resolve is refused by the command rather than falling back to
-  UTC at runtime, because a silently-wrong zone moves every window in the profile.
+- **The schedule is the machine's wall clock** (#582): a profile names no zone, so every
+  window is read in the zone the daemon actually runs in — one household computer, one clock.
+  A config written before #582 loads with its legacy `timezone` key dropped.
 - **A wall time that a DST change makes ambiguous resolves toward holding the child out** — a
   curfew ending at a repeated hour holds until the clock jumps rather than releasing early.
 

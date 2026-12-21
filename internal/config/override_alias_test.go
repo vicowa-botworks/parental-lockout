@@ -330,9 +330,9 @@ func wideSample() *Config {
 		})
 	}
 	c.Profiles = []Profile{
-		{ID: "p1", Name: "One", Timezone: "Europe/Berlin", Rules: rules},
-		{ID: "p2", Name: "Two", Timezone: "Europe/Berlin", Rules: rules[:2:2]},
-		{ID: "p3", Name: "Three", Timezone: "Europe/Berlin", Rules: rules[:3:3]},
+		{ID: "p1", Name: "One", Rules: rules},
+		{ID: "p2", Name: "Two", Rules: rules[:2:2]},
+		{ID: "p3", Name: "Three", Rules: rules[:3:3]},
 	}
 	c.Users = []User{
 		{Username: "a", ProfileID: "p1", Enabled: true},
@@ -372,8 +372,8 @@ func TestUpsertAddDoesNotWriteIntoAnArrayAnotherConfigHolds(t *testing.T) {
 		}
 
 		a, b := *cfg, *cfg
-		a.UpsertProfile(Profile{ID: "extra-a", Name: "A", Timezone: "UTC"})
-		b.UpsertProfile(Profile{ID: "extra-b", Name: "B", Timezone: "UTC"})
+		a.UpsertProfile(Profile{ID: "extra-a", Name: "A"})
+		b.UpsertProfile(Profile{ID: "extra-b", Name: "B"})
 
 		if !hasProfile(&a, "extra-a") {
 			t.Errorf("a lost the profile it added")

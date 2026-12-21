@@ -156,7 +156,7 @@ func TestARenameRefusalPutsTheNameBack(t *testing.T) {
 // and W279 had to hollow this call site out before the suite noticed it was still there.
 func TestARenameOntoAnotherProfilesNamePutsTheNameBack(t *testing.T) {
 	fx := newOverrideFixture(t)
-	if rec := authPost(t, fx.s, "/profiles", "name=Kids&timezone=UTC"); rec.Code != http.StatusSeeOther {
+	if rec := authPost(t, fx.s, "/profiles", "name=Kids"); rec.Code != http.StatusSeeOther {
 		t.Fatalf("the second profile was not created: %d %q", rec.Code, rec.Body.String())
 	}
 	before := fx.savesCount()
@@ -180,33 +180,6 @@ func TestARenameOntoAnotherProfilesNamePutsTheNameBack(t *testing.T) {
 	}
 	if n := fx.savesCount() - before; n != 0 {
 		t.Errorf("a refused rename still saved %d documents", n)
-	}
-}
-
-// TestATimezoneRefusalPutsTheZoneBack is the form whose handler used to say the typed value would
-// deliberately not be echoed. #138 kept the sentence free of request text and moved the value into
-// the box, so the parent corrects the zone they looked up instead of re-looking it up.
-func TestATimezoneRefusalPutsTheZoneBack(t *testing.T) {
-	fx := newOverrideFixture(t)
-	before := fx.savesCount()
-
-	body, sentence := postRefusal(t, fx.s, "/profiles/school/timezone",
-		"timezone=Mars%2FOlympus_Mons")
-	if got, ok := echoedValue(body, "tz-school"); !ok {
-		t.Error("the timezone box is gone from the refusal page")
-	} else if got != "Mars/Olympus_Mons" {
-		t.Errorf("the timezone box holds %q, want the typed zone back (#138)", got)
-	}
-	if strings.Contains(sentence, "Olympus") {
-		t.Errorf("the refusal sentence quotes what was typed: %q", sentence)
-	}
-	// Everything that is not a box is still the machine. The row's own zone is what its meta line
-	// says, or the refusal page would describe a profile that does not exist.
-	if !strings.Contains(body, "timezone <code>UTC</code>") {
-		t.Errorf("the refusal page no longer shows the zone the profile actually runs in:\n%s", body)
-	}
-	if n := fx.savesCount() - before; n != 0 {
-		t.Errorf("a refused timezone still saved %d documents", n)
 	}
 }
 
@@ -268,20 +241,19 @@ func TestARuleRefusalKeepsTheAllDayBox(t *testing.T) {
 	}
 }
 
-// TestACreateRefusalPutsBothBoxesBack: the create form is two fields, and a refusal about the zone
-// must not cost the name.
-func TestACreateRefusalPutsBothBoxesBack(t *testing.T) {
+// TestACreateRefusalPutsTheNameBack: the create form is one field, and a refusal about the
+// name must still echo it -- the fix is to change the word in the box, not to remember it.
+func TestACreateRefusalPutsTheNameBack(t *testing.T) {
 	fx := newOverrideFixture(t)
 	before := fx.savesCount()
 
-	body, sentence := postRefusal(t, fx.s, "/profiles", "name=Weekend+rules&timezone=Local")
-	if got, ok := echoedValue(body, "new-profile-name"); !ok || got != "Weekend rules" {
+	// The fixture's one profile is called "School nights", so this is the collision refusal --
+	// the create whose typed text is a real name the fix has to live beside.
+	body, sentence := postRefusal(t, fx.s, "/profiles", "name=School+nights")
+	if got, ok := echoedValue(body, "new-profile-name"); !ok || got != "School nights" {
 		t.Errorf("the create name box holds %q (present=%v), want the typed name back", got, ok)
 	}
-	if got, ok := echoedValue(body, "new-profile-tz"); !ok || got != "Local" {
-		t.Errorf("the create timezone box holds %q (present=%v), want the typed zone back", got, ok)
-	}
-	if strings.Contains(sentence, "Weekend") {
+	if strings.Contains(sentence, "School nights") {
 		t.Errorf("the refusal sentence quotes what was typed: %q", sentence)
 	}
 	if n := fx.savesCount() - before; n != 0 {
@@ -346,12 +318,13 @@ func TestAnEchoedValueCannotEscapeItsAttribute(t *testing.T) {
 func TestARefusalPageStillShowsTheRealProfiles(t *testing.T) {
 	fx := newOverrideFixture(t)
 
-	body, _ := postRefusal(t, fx.s, "/profiles", "name=Brand+new&timezone=Local")
+	body, _ := postRefusal(t, fx.s, "/profiles",
+		"name="+url.QueryEscape(strings.Repeat("q", config.MaxNameLen+1)))
 	if got, want := strings.Count(body, `<section class="profile">`), profileCount(t, fx); got != want {
 		t.Errorf("the refusal page renders %d profile sections, want the %d the document holds: the "+
 			"refused submission has been rendered as if it had been written", got, want)
 	}
-	if strings.Contains(body, "<h2>Brand new</h2>") {
+	if strings.Contains(body, "<h2>"+strings.Repeat("q", config.MaxNameLen+1)+"</h2>") {
 		t.Error("the refused create appears on the page as a profile heading")
 	}
 }
@@ -380,10 +353,10 @@ func TestANormalLoadCarriesNoRefusal(t *testing.T) {
 		t.Errorf("a normal load carries a refusal sentence: %q", s)
 	}
 	for _, want := range []struct{ id, value string }{
-		// The two boxes the document does fill, filled from the document.
-		{"rename-school", "School nights"}, {"tz-school", "UTC"},
-		// The three the document says nothing about, empty rather than invented.
-		{"copy-school", ""}, {"new-profile-name", ""}, {"new-profile-tz", ""},
+		// The box the document does fill, filled from the document.
+		{"rename-school", "School nights"},
+		// The two the document says nothing about, empty rather than invented.
+		{"copy-school", ""}, {"new-profile-name", ""},
 	} {
 		if got, ok := echoedValue(body, want.id); !ok {
 			t.Errorf("%q is missing from a plain GET /profiles", want.id)

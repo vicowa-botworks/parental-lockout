@@ -46,7 +46,6 @@ FIXTURE = "workflow"
 # rendered page, so a change in the derivation is a page the walk reads, not a string this
 # file has to agree with.
 CREATE_NAME = "Bedtime rules"
-CREATE_ZONE = "America/New_York"
 RENAMED = "Bedtime"
 COPY_NAME = "Weekend bedtime"
 RULE_NAME = "School night"
@@ -54,7 +53,6 @@ RULE_DAYS = ["mon", "tue", "wed", "thu", "fri"]
 RULE_START = "21:00"
 RULE_END = "06:30"
 ALLDAY_NAME = "Weekend all day"
-NEW_ZONE = "Europe/Paris"
 POLL_NEW = "1800"
 ROTATED_PASSWORD = "hunter2-hunter2-rotated"
 STALE_USER = "ghost"
@@ -63,8 +61,6 @@ STALE_PROFILE = "Stale seed"
 # The sentences the shipped handlers answer with. Each one is quoted from the handler that
 # writes it (the file and line ride the comment), because the walk's claim is that the
 # browser met the documented page, not merely *a* page.
-S_ZONE_UNLOADABLE = ("that is not a timezone this machine can load; use a zone name such as "
-                     "Europe/Paris, from the IANA zone list")  # profiles.go formTimezone
 S_NAME_TAKEN = ("another profile on this machine already has that name, and profiles are "
                 "listed by name -- two alike could not be told apart")  # config ErrProfileNameTaken
 S_NO_DAY = ("pick at least one day, or the rule would enforce nothing on any day")  # profiles.go handleAddRule
@@ -449,30 +445,13 @@ def phase_seed_cleanup(w, target, stale_id):
 def phase_create_profile(w, target):
     """The ticket's first step: create the profile through the shipped form.
 
-    The refusal walks come first -- an unusable zone, then the duplicate name once the
-    profile exists -- because a refusal that writes nothing is the cheapest thing to walk
-    before the document moves.
+    The refusal walk comes first -- the duplicate name, once the profile exists --
+    because a refusal that writes nothing is the cheapest thing to walk before the
+    document moves.
     """
     w.goto("/profiles", "the profiles page before the create")
     m = w.mark()
-    w.submit("/profiles", what="create profile (unusable zone)",
-             fields={"name": CREATE_NAME, "timezone": "Not/AZone"})
-    refusal = w.refusal("#refusal")
-    if S_ZONE_UNLOADABLE not in refusal:
-        w.fail(f"the unusable-zone create was not refused with its sentence; the page says "
-              f"{refusal!r}")
-    kept = w.js("(() => { const i = document.querySelector('form[action=\"/profiles\"] "
-                "input[name=timezone]'); return i ? i.value : null; })()",
-                "the echoed zone")
-    if kept != "Not/AZone":
-        w.fail(f"the refused create did not echo the typed zone back (box holds {kept!r})")
-    w.expect_no_kind(m, "profile.created", "the unusable-zone create")
-    w.refusals += 1
-    w.ok("create refused an unusable zone with its sentence; the box holds the typed value")
-
-    m = w.mark()
-    w.submit("/profiles", what="create profile", fields={"name": CREATE_NAME,
-                                                     "timezone": CREATE_ZONE})
+    w.submit("/profiles", what="create profile", fields={"name": CREATE_NAME})
     if w.s.where() != "/profiles":
         w.fail(f"creating the profile landed on {w.s.where()}, not /profiles")
     w.expect_kind(m, "profile.created", "create profile")
@@ -484,21 +463,18 @@ def phase_create_profile(w, target):
     if not ident:
         w.fail(f"the created profile's row carries no id: {sec['meta']!r}")
     profile_id = ident.group(1)
-    if CREATE_ZONE not in sec["meta"]:
-        w.fail(f"the created profile does not show its zone: {sec['meta']!r}")
     if not any("No windows yet" in " ".join(r) for r in sec["rules"]):
         w.fail(f"the created profile does not say it locks nobody out yet: {sec['rules']!r}")
     if "No account is assigned" not in sec["assigned"]:
         w.fail(f"the created profile does not say no account is assigned: {sec['assigned']!r}")
     if sec["complaint"].strip():
         w.fail(f"the created profile carries an evaluator complaint: {sec['complaint']!r}")
-    w.ok(f"profile created: {CREATE_NAME!r} id={profile_id} zone={CREATE_ZONE}, no windows, "
-         "no accounts")
+    w.ok(f"profile created: {CREATE_NAME!r} id={profile_id}, no windows, no accounts")
 
     # The duplicate name, now that there is one to duplicate.
     m = w.mark()
     w.submit("/profiles", what="create profile (duplicate name)",
-             fields={"name": CREATE_NAME, "timezone": CREATE_ZONE})
+             fields={"name": CREATE_NAME})
     refusal = w.refusal("#refusal")
     if S_NAME_TAKEN not in refusal:
         w.fail(f"the duplicate-name create was not refused with its sentence; the page says "
@@ -548,8 +524,8 @@ def phase_rules(w, profile_id):
     w.ok(f"rule added: {RULE_NAME!r} {want_days} {RULE_START} - {RULE_END}, no complaint")
 
 
-def phase_copy_rename_zone(w, profile_id):
-    """The copy, rename and timezone controls, each with its refusal where one exists.
+def phase_copy_rename(w, profile_id):
+    """The copy and rename controls, each with its refusal where one exists.
 
     The copy is also where the all-day control is walked: a second profile takes the
     all-day rule, so the main profile's window semantics stay the ticket's and the copy
@@ -565,13 +541,11 @@ def phase_copy_rename_zone(w, profile_id):
     copy = next((s for s in secs if s["heading"].strip() == COPY_NAME), None)
     if copy is None:
         w.fail(f"the copy is not on the page: {[s['heading'] for s in secs]}")
-    if CREATE_ZONE not in copy["meta"]:
-        w.fail(f"the copy does not inherit the source zone: {copy['meta']!r}")
     if not any(RULE_NAME in " ".join(r) for r in copy["rules"]):
         w.fail(f"the copy did not carry the source's window: {copy['rules']!r}")
     if "No account is assigned" not in copy["assigned"]:
         w.fail(f"the copy carries an assignment it should not have: {copy['assigned']!r}")
-    w.ok(f"copy created: {COPY_NAME!r} carries the window and the zone, no accounts")
+    w.ok(f"copy created: {COPY_NAME!r} carries the window, no accounts")
 
     # The copy's all-day rule: the allDay control, walked on a profile that is about to be
     # deleted so the main profile's window semantics stay the ticket's.
@@ -635,26 +609,6 @@ def phase_copy_rename_zone(w, profile_id):
                f"{[s['heading'] for s in secs]}")
     w.ok(f"profile renamed to {RENAMED!r}; the id did not move")
 
-    # Timezone: the Local refusal, then the move.
-    m = w.mark()
-    w.submit(f"/profiles/{profile_id}/timezone", what="timezone (Local)",
-             fields={"timezone": "Local"})
-    refusal = w.refusal("#refusal")
-    if "Local is not a timezone for a profile" not in refusal:
-        w.fail(f"the Local timezone was not refused with its sentence; the page says "
-              f"{refusal!r}")
-    w.expect_no_kind(m, "profile.rezoned", "the Local timezone")
-    w.refusals += 1
-    w.ok("timezone refused 'Local' with the hours-move-on-their-own sentence")
-
-    m = w.mark()
-    w.submit(f"/profiles/{profile_id}/timezone", what="timezone", fields={"timezone": NEW_ZONE})
-    w.expect_kind(m, "profile.rezoned", "timezone")
-    secs = w.profile_sections()
-    sec = next(s for s in secs if s["heading"].strip() == RENAMED)
-    if NEW_ZONE not in sec["meta"]:
-        w.fail(f"the profile does not show its new zone: {sec['meta']!r}")
-    w.ok(f"timezone moved to {NEW_ZONE!r}")
     return RENAMED
 
 
@@ -1203,7 +1157,7 @@ def main():
         phase_seed_cleanup(w, target, stale_id)
         profile_id = phase_create_profile(w, target)
         phase_rules(w, profile_id)
-        name = phase_copy_rename_zone(w, profile_id)
+        name = phase_copy_rename(w, profile_id)
         phase_assign(w, target, name)
         phase_dashboard(w, target)
         phase_settings(w)

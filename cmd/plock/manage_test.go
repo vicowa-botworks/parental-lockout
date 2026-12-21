@@ -18,7 +18,7 @@ func seed(t *testing.T) string {
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
   "profiles": [
-    {"id": "school", "name": "School nights", "timezone": "Europe/London",
+    {"id": "school", "name": "School nights",
      "rules": [{"id": "week", "name": "Week", "days": ["mon","tue","wed","thu","fri"],
                 "start": "20:00", "end": "06:00", "enabled": true}]}
   ],
@@ -78,7 +78,7 @@ func TestProfileShowRendersTheWindowAndTheAllDayCase(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
-	for _, want := range []string{"Europe/London", "20:00", "06:00", "week"} {
+	for _, want := range []string{"20:00", "06:00", "week"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("show omits %s:\n%s", want, out)
 		}
@@ -89,7 +89,7 @@ func TestProfileShowRendersTheWindowAndTheAllDayCase(t *testing.T) {
 	empty := writeCfg(t, strings.Replace(`{
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
-  "profiles": [{"id": "school", "name": "S", "timezone": "UTC", "rules": []}],
+  "profiles": [{"id": "school", "name": "S", "rules": []}],
   "users": []
 }`, "school", "bare", 1))
 	code, out, _ = runCmd(t, "profile", "show", "bare", "--config", empty)
@@ -128,7 +128,10 @@ func TestProfileAddRefusesToOverwrite(t *testing.T) {
 // supplied is the half that keeps the two properties from being confused: the rules and the zone
 // come across because a rule is a wall-clock time, and the name does not come across because a
 // name is how the operator finds the profile afterwards.
-func TestProfileAddCopiesRulesAndTheirTimezoneTogether(t *testing.T) {
+// TestProfileAddCopiesTheSourceProfileRules is the copy's payload: a second child on the
+// same windows, without re-typing them. #582 retired the zone half of this test's old name
+// with the field that could carry one.
+func TestProfileAddCopiesTheSourceProfileRules(t *testing.T) {
 	path := seed(t)
 	code, out, errOut := runCmd(t, "profile", "add", "weekend", "--copy-from", "school",
 		"--name", "Weekend rules", "--config", path)
@@ -153,12 +156,6 @@ func TestProfileAddCopiesRulesAndTheirTimezoneTogether(t *testing.T) {
 	}
 	if len(p.Rules) != 1 {
 		t.Fatalf("copied %d rules, want 1", len(p.Rules))
-	}
-	// A rule is a wall-clock time, so its meaning depends on the zone. Copying the rules but
-	// not the zone would shift every window by the offset while the rule text still looked
-	// identical to the source.
-	if p.Timezone != "Europe/London" {
-		t.Errorf("timezone = %q, want the source's Europe/London", p.Timezone)
 	}
 	if p.Rules[0].ID != "week" {
 		t.Errorf("copied rule ids = %q, want the source's", p.Rules[0].ID)
@@ -239,8 +236,8 @@ func TestProfileEditRefusesANameAnotherProfileHas(t *testing.T) {
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
   "profiles": [
-    {"id": "school", "name": "School nights", "timezone": "Europe/London"},
-    {"id": "weekend", "name": "Weekends", "timezone": "UTC"}
+    {"id": "school", "name": "School nights"},
+    {"id": "weekend", "name": "Weekends"}
   ],
   "users": [{"username": "casey", "profileID": "school", "enabled": true}]
 }`)
@@ -268,46 +265,19 @@ func TestProfileEditAllowsRepeatingTheProfilesOwnName(t *testing.T) {
   "version": 1,
   "settings": {"enforcement": true, "pollSeconds": 30, "lockBackends": ["logind"]},
   "profiles": [
-    {"id": "school", "name": "School nights", "timezone": "Europe/London"},
-    {"id": "weekend", "name": "Weekends", "timezone": "UTC"}
+    {"id": "school", "name": "School nights"},
+    {"id": "weekend", "name": "Weekends"}
   ],
   "users": [{"username": "casey", "profileID": "school", "enabled": true}]
 }`)
 	code, out, errOut := runCmd(t, "profile", "edit", "school", "--name", "School nights",
-		"--timezone", "Europe/Paris", "--config", path)
+		"--config", path)
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	cfg := readCfg(t, path)
 	if cfg.Profiles[0].Name != "School nights" {
 		t.Errorf("name = %q, want it unchanged", cfg.Profiles[0].Name)
-	}
-	if cfg.Profiles[0].Timezone != "Europe/Paris" {
-		t.Errorf("timezone = %q, want the change to have gone through", cfg.Profiles[0].Timezone)
-	}
-}
-
-func TestProfileAddRefusesAZoneTheSystemCannotResolve(t *testing.T) {
-	path := seed(t)
-	code, _, errOut := runCmd(t, "profile", "add", "x", "--timezone", "Mars/Olympus_Mons", "--config", path)
-	if code != exitUsage {
-		t.Errorf("exit %d, want %d", code, exitUsage)
-	}
-	if !strings.Contains(errOut, "not one this system knows") {
-		t.Errorf("stderr = %q", errOut)
-	}
-	// The evaluator falls back to a default zone and reports itself degraded, which is right
-	// for a daemon that must keep enforcing and wrong for a command with a human standing
-	// there. A silently-wrong zone moves every window by hours and the schedule still looks
-	// correct on screen.
-	if _, err := config.Load(path); err != nil {
-		t.Fatal(err)
-	}
-	cfg := readCfg(t, path)
-	for _, p := range cfg.Profiles {
-		if p.ID == "x" {
-			t.Error("the profile was written despite the unusable zone")
-		}
 	}
 }
 
@@ -565,7 +535,7 @@ func TestManageCommandsTakeFlagsAfterThePositional(t *testing.T) {
 	// The documented form. Go's flag package stops at the first non-flag argument, so
 	// without cli.TakeFirst every one of these parses as positionals and zero flags.
 	path := seed(t)
-	code, out, errOut := runCmd(t, "profile", "add", "p2", "--name", "Second", "--timezone", "UTC", "--config", path)
+	code, out, errOut := runCmd(t, "profile", "add", "p2", "--name", "Second", "--config", path)
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}

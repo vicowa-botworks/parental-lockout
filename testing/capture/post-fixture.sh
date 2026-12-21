@@ -92,7 +92,6 @@ cat > "$CONFIG" <<JSON
     {
       "id": "always",
       "name": "All day, every day",
-      "timezone": "America/New_York",
       "rules": [
         {"id": "r-allday", "name": "All day, every day of the week",
          "days": ["mon","tue","wed","thu","fri","sat","sun"],
