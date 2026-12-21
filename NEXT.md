@@ -1,6 +1,8 @@
 # NEXT — issue-587 unit: the zone-pin tests run their body in a re-exec'd subprocess under TZ; the in-process time.Local write that raced is gone
 
-State at push: branch `issue-587`, checkpoint `552ea137`, one judgement call, D-0146. #587 filed a
+State at push: branch `issue-587`, checkpoint `552ea137`, one judgement call, D-0146. PR #588 is
+open against `main` at head `02d123ab` (opened 21 Dec 2026; CI queued at the push); merging and the
+acceptance re-run belong to the reviewer, not to a tick. #587 filed a
 `-race` report -- `useZone`'s in-process `time.Local = loc` write against the runtime's
 `time.sendTime`/`time.Now` read -- gate-blocking on the host where the scheduling lands and invisible
 on CI's runner. The write is the defect; this unit removes it rather than contains it.
