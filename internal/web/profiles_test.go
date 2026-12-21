@@ -41,11 +41,25 @@ func postForm(t *testing.T, s *Server, path, body string) *httptest.ResponseReco
 // to the wrong day, an all-day checkbox that stores a near-miss 00:00-23:59. Every one of
 // those still renders a plausible page. Only the evaluator notices.
 func TestARuleCreatedThroughTheUIIsOneTheEvaluatorAgreesWith(t *testing.T) {
-	f := newOverrideFixture(t)
+	if inZone() {
+		ruleFromTheUITheEvaluatorAgreesWith(t)
+		return
+	}
 	// #582: the evaluator reads every window in the machine's own zone, so the instants this
 	// test asserts against are only inside the rule the UI wrote when the machine's zone is the
-	// zone they were written in. Pinning it makes the agreement host-independent.
-	useZone(t, "UTC")
+	// zone they were written in. The child runs under TZ=UTC, so the agreement is host-independent
+	// -- and per #587 that zone is the child's startup zone, loaded by the runtime from its
+	// environment, not an in-process write to time.Local racing every live clock reader.
+	t.Run("UTC", func(t *testing.T) {
+		runInZone(t, "UTC", "^TestARuleCreatedThroughTheUIIsOneTheEvaluatorAgreesWith$")
+	})
+}
+
+// ruleFromTheUITheEvaluatorAgreesWith is the child half: this process's time.Local was loaded from
+// TZ=UTC at startup, so it creates the rule through the UI and asserts the evaluator agrees.
+func ruleFromTheUITheEvaluatorAgreesWith(t *testing.T) {
+	t.Helper()
+	f := newOverrideFixture(t)
 
 	rec := authPost(t, f.s, "/profiles/school/rules",
 		"name=Weekend+curfew&days=sat&days=sun&start=22%3A30&end=07%3A00")

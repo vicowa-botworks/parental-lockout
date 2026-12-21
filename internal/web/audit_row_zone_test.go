@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,40 +39,71 @@ import (
 // `time.UTC` renders `UTC` on every host: a fixture that cannot see the thing it claims to pin.
 const oneRowTrail = `{"at":"2026-03-18T21:33:05.000-04:00","kind":"auth.success","username":"parent","actor":"parent"}` + "\n"
 
-// useZone moves the process's local zone for the duration of the test.
+// zonePinEnv marks a process that was re-exec'd to run under one pinned zone. A child carrying it
+// runs the body of its zone test directly; a process without it is the parent that re-execs. #587.
+const zonePinEnv = "PLOCK_WEB_ZONE_PIN"
+
+// zoneChildTimeout bounds one zone-pinned child. A single zone test is sub-second; this is a hang
+// net, not a budget.
+const zoneChildTimeout = 2 * time.Minute
+
+// inZone reports whether this process is a zone-pinned child re-exec'd by runInZone.
+func inZone() bool { return os.Getenv(zonePinEnv) != "" }
+
+// zoneChildEnv is the parent's environment with any existing TZ dropped, so the child carries
+// exactly one TZ. A duplicate would leave which zone the runtime loads undefined.
+func zoneChildEnv(tz string) []string {
+	out := make([]string, 0, len(os.Environ())+2)
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "TZ=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, "TZ="+tz, zonePinEnv+"=1")
+}
+
+// runInZone re-executes this test binary under TZ=name, running only the test matched by runPattern,
+// and fails t unless the child passes.
 //
-// `t.Setenv("TZ", …)` alone does not work and this is the second time that has bitten, so it is
-// measured rather than remembered: `time.Local` is loaded once at process start, and setting the
-// environment afterwards leaves it where it was. Measured on nine lines under TZ=America/New_York --
-// after `os.Setenv("TZ","Asia/Kolkata")` the render was still `EDT`; only assigning `time.Local`
-// moved it to `-0400`. Assigning it is what a host actually does at startup, so this is the same
-// mechanism, driven from inside the test instead of from a shell.
+// The zone is applied the way a host applies it: TZ is in the child's environment from its first
+// instruction, so the runtime loads time.Local from it at startup. Measured on this host: TZ=Asia/
+// Kolkata at exec gives the child time.Local=Asia/Kolkata, and an in-process os.Setenv afterwards
+// does not move it -- which is the half the old useZone had to assign by hand. Nothing writes the
+// process global while the child runs.
 //
-// What it assigns is a PROCESS GLOBAL, and two things have to hold for that to be safe.
-// The first is measured and still true: no `t.Parallel()` anywhere in this package. Two
-// tests in one process own one `time.Local`, so the first parallel test added to
-// `internal/web` turns this helper into a race that `-race` will blame on whichever test
-// lost the ordering, not on this file. If that day comes, the zone has to stop being a
-// global here: run the body in a subprocess with `TZ` set, or give the renderer an
-// injected location.
+// That is the point of #587. It is a -race report of an in-process time.Local write -- the old
+// useZone pin -- racing the runtime's delayed-timer delivery, which reads time.Local through
+// time.Now (time.sendTime). A write made during the run cannot be made race-free against a clock
+// reader the test does not own, so the write leaves the process: the child is a fresh process whose
+// zone is its startup zone. internal/platform's forged-tree test already re-execs this same binary
+// the same way; the zone now rides on that mechanism instead of on a global.
 //
-// The second is the one #585's review taught this repo to check, and it bit here too: no
-// goroutine may outlive the test that started it and read the clock. Every tick of a
-// credential watcher runs time.Now on its channel receive, which reads time.Local -- at
-// 021b6b05 a watcher Serve had cancelled but not joined raced exactly this write, and
-// the -race leg reddened on it. Serve now joins its watcher (server.go, D-0145), and
-// the direct-watcher test joins its own; a future goroutine that reads the clock has to
-// be joined the same way, or the pin races again.
-func useZone(t *testing.T, name string) {
+// The child is the same race-instrumented binary (os.Executable under `go test -race`), so a race
+// inside the child is reported too. After this change the child holds no in-process time.Local write
+// for the detector to catch.
+func runInZone(t *testing.T, name, runPattern string) {
 	t.Helper()
-	loc, err := time.LoadLocation(name)
-	if err != nil {
+	if _, err := time.LoadLocation(name); err != nil {
 		t.Skipf("no tzdata for %s on this host (%v); the zones this test compares are exactly what "+
 			"it is about, so skipping is honest and failing on a zoneless container is not", name, err)
 	}
-	before := time.Local
-	t.Cleanup(func() { time.Local = before })
-	time.Local = loc
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), zoneChildTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, self, "-test.run="+runPattern, "-test.v")
+	cmd.Env = zoneChildEnv(name)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the %s zone-pinned child did not pass: %v\n%s", name, err, out)
+	}
+	if !strings.Contains(string(out), "=== RUN") {
+		t.Fatalf("the %s zone-pinned child ran no test; -test.run=%q matched nothing, and a rename "+
+			"that dropped the pattern would otherwise pass silently\n%s", name, runPattern, out)
+	}
+	t.Logf("zone %s child output:\n%s", name, strings.TrimSpace(string(out)))
 }
 
 // whenCell returns the text of the row's `<time>` element and its `datetime` attribute, with the
@@ -101,38 +134,50 @@ func whenCell(t *testing.T, body string) (text, attr string) {
 }
 
 // The row says the same thing whoever reads it, and says it the way the file says it.
+//
+// Each zone runs in its own re-exec'd child (runInZone), so the zone is the child's startup zone
+// rather than an in-process write to time.Local (#587). The parent runs one child per zone and fails
+// if any of them fails, which is the same claim the in-process version made: the When cell reads the
+// stored instant's offset under every reader zone.
 func TestTheAuditRowIsStampedTheSameWhoeverReadsIt(t *testing.T) {
+	if inZone() {
+		auditRowUnderTheStartupZone(t)
+		return
+	}
+	for _, zone := range []string{"America/New_York", "UTC", "Asia/Kolkata", "Asia/Kathmandu"} {
+		zone := zone
+		t.Run(zone, func(t *testing.T) {
+			runInZone(t, zone, "^TestTheAuditRowIsStampedTheSameWhoeverReadsIt$")
+		})
+	}
+}
+
+// auditRowUnderTheStartupZone is the child half: this process's time.Local was loaded from TZ at
+// startup, so it renders the page once under that zone and asserts the When cell carries the stored
+// instant's offset and the datetime attribute the instant.
+func auditRowUnderTheStartupZone(t *testing.T) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	if err := os.WriteFile(path, []byte(oneRowTrail), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	want := "2026-03-18 21:33:05 -04:00"
-	var seen []string
-	for _, zone := range []string{"America/New_York", "UTC", "Asia/Kolkata", "Asia/Kathmandu"} {
-		zone := zone
-		t.Run(zone, func(t *testing.T) {
-			useZone(t, zone)
-			s, _ := pageWithSeams(t)
-			s.Trail = &audit.Reader{Path: path}
-			rec := authGet(t, s, "/audit")
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, body %q", rec.Code, rec.Body.String())
-			}
-			text, attr := whenCell(t, rec.Body.String())
-			seen = append(seen, zone+": "+text)
-			if text != want {
-				t.Errorf("the When cell reads %q under TZ=%s; the stored instant is %q, so the cell "+
-					"is printing something the trail does not contain", text, zone, want)
-			}
-			// The attribute is the same instant in ISO form. If the two ever disagree, the page is
-			// showing a reader one time and a machine another, and only one of them is in the HTML.
-			if attr != "2026-03-18T21:33:05-04:00" {
-				t.Errorf("datetime=%q, want the instant the file holds", attr)
-			}
-		})
+	s, _ := pageWithSeams(t)
+	s.Trail = &audit.Reader{Path: path}
+	rec := authGet(t, s, "/audit")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %q", rec.Code, rec.Body.String())
 	}
-	if len(seen) > 1 {
-		t.Logf("rendered per zone: %s", strings.Join(seen, " | "))
+	text, attr := whenCell(t, rec.Body.String())
+	t.Logf("TZ=%s rendered the When cell as %q", os.Getenv("TZ"), text)
+	if text != want {
+		t.Errorf("the When cell reads %q under TZ=%s; the stored instant is %q, so the cell "+
+			"is printing something the trail does not contain", text, os.Getenv("TZ"), want)
+	}
+	// The attribute is the same instant in ISO form. If the two ever disagree, the page is
+	// showing a reader one time and a machine another, and only one of them is in the HTML.
+	if attr != "2026-03-18T21:33:05-04:00" {
+		t.Errorf("datetime=%q, want the instant the file holds", attr)
 	}
 }
 
@@ -143,31 +188,46 @@ func TestTheAuditRowIsStampedTheSameWhoeverReadsIt(t *testing.T) {
 // #210 by forcing `time.Local` to America/New_York on the way in would make the test above pass on
 // every host this developer owns, and would still be wrong for a parent whose events were recorded
 // across a clock change in a zone the daemon has never heard of.
+//
+// As with the test above, each zone is its own re-exec'd child (#587), so the reader zone is the
+// child's startup zone and no goroutine in this process races an in-process write to time.Local.
 func TestTheReaderGivesTheOffsetAndNotTheName(t *testing.T) {
-	const stored = "2026-03-18T21:33:05.000-04:00"
+	if inZone() {
+		readerOffsetUnderTheStartupZone(t)
+		return
+	}
 	for _, zone := range []string{"America/New_York", "UTC", "Asia/Kolkata"} {
 		zone := zone
 		t.Run(zone, func(t *testing.T) {
-			useZone(t, zone)
-			at, err := time.Parse(time.RFC3339Nano, stored)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := at.Format("2006-01-02 15:04:05Z07:00"); got != "2026-03-18 21:33:05-04:00" {
-				t.Errorf("the offset moved with the reader: %s", got)
-			}
-			name := at.Format("MST")
-			if zone == "America/New_York" {
-				if name != "EDT" {
-					t.Errorf("under TZ=America/New_York the abbreviation is %q, want EDT -- if this "+
-						"ever reports UTC for a -04:00 instant then the premise of #210 has changed and "+
-						"the template decision should be revisited, not this assertion quietly flipped", name)
-				}
-				return
-			}
-			if name != "-0400" {
-				t.Errorf("under TZ=%s the abbreviation is %q, want the bare offset -0400", zone, name)
-			}
+			runInZone(t, zone, "^TestTheReaderGivesTheOffsetAndNotTheName$")
 		})
+	}
+}
+
+// readerOffsetUnderTheStartupZone is the child half: it parses the stored instant and formats it
+// under this process's startup zone, asserting the offset is the row's and the abbreviation is the
+// reader's. The zone it compares against comes from TZ, which is also what loaded time.Local.
+func readerOffsetUnderTheStartupZone(t *testing.T) {
+	t.Helper()
+	const stored = "2026-03-18T21:33:05.000-04:00"
+	zone := os.Getenv("TZ")
+	at, err := time.Parse(time.RFC3339Nano, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := at.Format("2006-01-02 15:04:05Z07:00"); got != "2026-03-18 21:33:05-04:00" {
+		t.Errorf("the offset moved with the reader: %s", got)
+	}
+	name := at.Format("MST")
+	if zone == "America/New_York" {
+		if name != "EDT" {
+			t.Errorf("under TZ=America/New_York the abbreviation is %q, want EDT -- if this "+
+				"ever reports UTC for a -04:00 instant then the premise of #210 has changed and "+
+				"the template decision should be revisited, not this assertion quietly flipped", name)
+		}
+		return
+	}
+	if name != "-0400" {
+		t.Errorf("under TZ=%s the abbreviation is %q, want the bare offset -0400", zone, name)
 	}
 }
