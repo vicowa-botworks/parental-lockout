@@ -525,12 +525,29 @@ func (s *Server) Serve(ctx context.Context) error {
 	// without one has no rotated credential to find, and a watcher that logged "could
 	// not re-read" every five seconds would train the operator to ignore the one line
 	// that says a rotation took effect.
+	//
+	// Serve owns the watcher's life the way runAll owns its runners (#585, D-0144):
+	// the watcher exits only when its context is done, so Serve derives a context it
+	// can stop on every return path and joins the goroutine before returning. The
+	// orphan this retires is measured, not hypothetical -- a watcher cancelled but not
+	// joined still ticks, and every tick's channel receive runs time.Now, which reads
+	// time.Local. At 021b6b05 that read raced a later test's zone pin and reddened
+	// this package's -race leg, the same shape #585's review found in cmd/plock.
 	if s.Config != nil {
 		every := s.CredentialPoll
 		if every <= 0 {
 			every = DefaultCredentialPoll
 		}
-		go s.watchCredential(ctx, every)
+		watchCtx, stopWatcher := context.WithCancel(ctx)
+		watcherDone := make(chan struct{})
+		go func() {
+			defer close(watcherDone)
+			s.watchCredential(watchCtx, every)
+		}()
+		defer func() {
+			stopWatcher()
+			<-watcherDone
+		}()
 	}
 
 	errCh := make(chan error, 1)
