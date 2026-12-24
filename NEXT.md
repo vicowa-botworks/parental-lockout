@@ -1,77 +1,99 @@
-# NEXT — issue-592 unit: the review answer — the guard's /audit arm goes live, and the status and existence assertions ship with it
+# NEXT — issue-594 unit: the #594 info texts land as written — six strings over three templates, the banner's two counts one subtraction apart, five frames re-shot
 
-State at push: branch `issue-592` -- the review answer on top of `d2c4e3a`, the head PR #602's
-REQUEST_CHANGES was filed against (review PRR_kwDOVGEN4c8AAAABgtqKdg, hermesvicowa, 24 Dec 2026
-03:18:19Z). The review measured the two template fixes sound and the guard shipped with them
-defective: its fifth arm was dead and it carried no anti-vacuity assertion. No new judgement call
-arose -- every change implements a named ask -- so no new decision entry was filed, and D-0149's
-record is corrected in place (the entry is this branch's own, unmerged). Merging and re-review
-belong to the supervisor and the reviewer, not to a tick.
+State at push: branch `issue-594`, checkpoint `227d6d50`, one judgement
+call, D-0151. The pull request for #594 opens against `main` immediately
+after this push; merging and review belong to the supervisor and the
+reviewer, not to a tick. The issue's six replacement strings land as it
+wrote them, punctuation included; three readings the issue left open are
+recorded in D-0151 with what lost beside each.
 
 ## What this branch shipped
 
-- The separator, restored in the two places measured to carry the trim: the rename form
-  (`internal/web/templates/profiles.tmpl`) and the new-password form
-  (`internal/web/templates/settings.tmpl`). The second instance was caught by the guard's own
-  first run over the rendered bytes, not by the issue's letter, and both fixes drop the one
-  trailing dash and say why in the comment.
-- The re-take: no stylesheet source moved, so the two page fixtures re-ran headless at the fixed
-  head (6/6 and 1/1 pages fit at 360 and 1024 px) and the manifest was re-recorded as a union
-  record — one `--fixture-env` per fixture, `--shot` on every receipt-backed frame (#1595's
-  measured shape). At the artifact width the label-and-box pair wraps, so the restored space
-  collapses away and all seven frames came back byte-stable; `lock.png` and `testlock.png` stay
-  carried, as since #569 — census-walled on this host.
-- The guard, after the review: `/audit` is fetched through `pageWithTrail`, the heading guard's
-  wiring, because the handler answers 503 on a server with no trail seam wired -- measured: 503
-  and 34 bytes unwired, 200 and 3011 bytes wired with the Account pair present and separated. The
-  masthead idiom's anti-vacuity halves ship with it: every page asserts 200 before its bytes are
-  read, and a page that claims a pair fails loudly when the body holds no `</label>` at all. The
-  claim is a row in the list: `/users` is the one page that claims no pair under this package's
-  standard fixture (measured: zero `</label>` on the empty account listing), and its row says so
-  rather than faking coverage.
-- The probes that prove the arms are live: glue the Account pair in `audit.tmpl` and the guard
-  FAILs naming `/audit` -- the arm that was green over a dead page now catches the defect; restore
-  the trim dash in `profiles.tmpl` and it FAILs naming `/profiles` -- the original pin holds;
-  fetch `/audit` from the unwired server and it FAILs "answered 503 instead of a page" -- the
-  dead-arm shape can no longer pass green.
-- The record: D-0149's allocator sentence names the commit that holds D-0148 (f0c56779 on
-  issue-591 -- origin carries the branch and PR #604 is open against it, measured 24 Dec 2026;
-  the review's 03:18Z read found neither), the entry's own `pages_test.go` citation re-aims with
-  the file it points into, and the entry's trailing newline lands.
+- The six strings, each verified against the issue body re-read live at
+  the edit site, not from the ticket's summary: the dashboard caption
+  ("Every managed account"), the accounts caption ("All accounts on this
+  machine"), the accounts banner's gap arm ("This machine has x managed
+  and y unmanaged accounts" — the all-managed arm stands; the issue
+  names one string), the profiles banner ("A profile is a set of
+  lock-out windows. Several accounts can share a single profile"), and
+  the create and copy paragraphs' clock clauses dropped. The four
+  period-less strings land period-less: the issue keeps the terminal
+  period where one was wanted (changes 5 and 6) and omits it where it
+  was not (changes 1-4).
+- The managed count: D-0151's call. `handleUsers` computes it as the
+  complement of `users.Unmanaged` (`internal/web/pages.go`), the
+  package's one answer to coverage (`internal/users/managed.go`), and
+  the same set the table's own Managed column renders
+  (`internal/web/templates/users.tmpl`) — so the banner and the column
+  cannot disagree. `Unmanaged` itself is untouched.
+- The copy-sentence test's four needles move with the text
+  (`internal/web/profile_create_test.go`); its assertions — count
+  stated, plural right, no bare zero, nobody implied covered — are the
+  ones the new sentence still makes.
+- The re-take: five frames moved pixels. Both page fixtures re-ran
+  headless at `aea82701` (6/6 and 1/1 pages fit) and the union record
+  re-dated all seven receipt-backed frames (#1595's measured shape);
+  audit and settings re-shot byte-identical. Then origin/main joined
+  (PR #602: comment-only trims in `profiles.tmpl` and `settings.tmpl`,
+  rendered bytes unchanged), and the merge moved those two sources, so
+  both fixtures re-ran again at the merge head and the union record
+  re-dated all seven once more — not one PNG byte moved in the
+  post-merge re-shoot. `lock.png` and `testlock.png` stay carried:
+  nothing on this branch or in the merge moves a source they render
+  from.
+- The record: D-0151 filed one-per-file under `DECISIONS/`; D-0147's
+  dashboard-caption cite — whose quote this branch moved — is
+  revision-qualified at the checkpoint `227d6d50` in the effect commit;
+  the merge shifted two anchored citations in `profiles.tmpl` (D-0149's
+  label line, D-0151's copy conditional) and both re-aim in `52e98f2d`
+  after the gate's decision leg refused the merge head on exactly
+  those two.
+- The gate: `make verify` at `52e98f2d` -- `verify: OK`, the run's
+  terminal echo, printed only after every leg passes (internal/web's
+  race leg 125.8 s green, the decision-log union contract 45 ok / 0
+  failed, the screenshot manifest 9 photographs current). The final
+  head differs from it only by this page's `docs(next)` commit; the
+  hand-off clauses pass at the final head, measured separately
+  (`scripts/check-next-md.sh`).
 
 ## What is still owed
 
-- The reviewer's re-review: the push moves the head past the commit the review was filed against,
-  and the changes-requested is answered, not cleared -- the verdict is the reviewer's. The PR's CI
-  rollup on the new head is the pending measurement; the rollup's verdict is the run's, not this
-  page's claim.
-- Carried, named here so the next tick does not re-derive it: the census wall. Any commit that
-  moves a screenshot source (`internal/web/static/app.css`, `internal/web/templates/page.tmpl`,
-  or a page template) ages `lock.png` and `testlock.png` again; the only re-take route is
-  D-0130's testfarm path (clone template 9001, run the lock fixtures in-guest under the real
-  loginctl census, retrieve byte-exact, purge=1 with residue verified).
-- Carried: the supervisor's quarantine stash `stash@{0}` ("On issue-592: supervisor quarantine
-  address_review:602 2026-12-24T04:58:08Z") holds a previous unshipped attempt at this same review
-  answer -- a guard rewrite that wires an account into the fixture so `/users` renders labels,
-  instead of the standard fixture this branch keeps. It is not the unit's to clean up or to adopt;
-  a person reads it with `git stash show -p stash@{0}` and decides.
+- The PR's CI rollup on the new head is the pending measurement; the
+  rollup's verdict is the run's, not this page's claim. Merging and
+  re-review belong to the supervisor and the reviewer.
+- Carried, named here so the next tick does not re-derive it: the
+  census wall. Any commit that moves a screenshot source
+  (`internal/web/static/app.css`, `internal/web/templates/page.tmpl`,
+  or a page template) ages `lock.png` and `testlock.png` again; the
+  only re-take route is D-0130's testfarm path (clone template 9001,
+  run the lock fixtures in-guest under the real loginctl census,
+  retrieve byte-exact, purge=1 with residue verified). #603 tracks it.
+- Carried: the supervisor's quarantine stash `stash@{0}` ("On
+  issue-592: supervisor quarantine address_review:602 ...") holds a
+  previous unshipped attempt at the #602 review answer. It is not this
+  unit's to clean up or to adopt; a person reads it with
+  `git stash show -p stash@{0}` and decides.
 
 ## Constraints a stranger would break
 
-- A template comment between two inline elements must not carry a trailing dash that points at
-  the second element: the action deletes the whitespace on the side its dashes point at, and the
-  separator between a label and its box -- or between two masthead links -- is exactly that
-  whitespace. The byte guards (`internal/web/pages_test.go`, both of them) are what catch the next
-  comment that falls into it; the template still reads fine when it happens.
-- The guard's page list must grow with the pages, and each row carries its claim: a new page
-  joining the list states whether it renders a label-and-control pair under this package's
-  standard fixture (the empty account listing renders no label on `/users` -- measured 24 Dec
-  2026). Wiring accounts into the fixture or dropping a page from the list are both fixture
-  changes that need saying out loud, not a silent widening of the claim.
-- A manifest receipt must come from a real capture run (union record per #1595), never a
-  hand-edited row — that is the invention #301/#294 refused, and D-0149's what-lost arm keeps
-  it. A re-run without `--out` stages only (`testing/capture/manifest.py`).
-- The two frames `lock.png` and `testlock.png` are carried on the census wall, not on this
-  run's receipts: receipts live in the gitignored `testing/capture/runs/`, so a re-record
-  without their fixture-envs drops their receipt blocks (#1595), and the drift arm refuses a
-  carried frame whose page moved.
+- The six strings are the issue's, verbatim: a later sweep that "tidies"
+  the punctuation — adding the missing periods, or "fixing" the
+  period-less four — re-opens what D-0151 measured and chose. The copy
+  sentence's count conditional stands for the same reason: a static
+  count renders "the same 0 windows" over a windowless profile, the
+  sentence the copy test's own zero arm refuses.
+- A template comment between two inline elements must not carry a
+  trailing dash that points at the second element: the action deletes
+  the whitespace on the side its dashes point at, and the separator
+  between a label and its box is exactly that whitespace (#592's
+  lesson, pinned by the two byte guards in `internal/web/pages_test.go`
+  that this branch's merge absorbed). The template still reads fine
+  when it happens; the guards are what catch it.
+- A manifest receipt must come from a real capture run (union record
+  per #1595), never a hand-edited row — that is the invention
+  #301/#294 refused, and D-0151's what-lost arm keeps it. A re-run
+  without `--out` stages only (`testing/capture/manifest.py`).
+- Anchored citations in the decision log re-aim when a merge shifts
+  their files (AGENTS.md); the gate refuses the shifted head until the
+  re-aim lands — measured on this branch's own merge, where the red run
+  named exactly the two citations `52e98f2d` repairs.
