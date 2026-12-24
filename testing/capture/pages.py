@@ -4928,7 +4928,7 @@ def self_test():
         if refusal(rendered()) is not None:
             problems.append(f"the transcription refused itself: {refusal(rendered())}")
         arms = (
-            (rendered(**{"/": {"y": 72}}), None, ("y=93", "y=72")),
+            (rendered(**{"/": {"y": 72}}), None, ("y=110", "y=72")),
             (rendered(**{"/audit": {"text": "Status"}}), None, ("'Audit trail'", "'Status'")),
             ({"nav": [{"display": "flex", "overflow": False,
                        "items": [i for i in rendered()["nav"][0]["items"]
@@ -4939,7 +4939,7 @@ def self_test():
                                 + [{"text": "Support", "href": "/support", "x": 24, "y": 179,
                                     "w": 70, "h": 40}]}],
               "header": dict(NAV_HEADER)}, None, ("'/support'", "no entry")),
-            (rendered(), {"x": 24, "y": 24, "w": 312, "h": 131}, ("h=192", "h=131")),
+            (rendered(), {"x": 24, "y": 24, "w": 312, "h": 131}, ("h=169", "h=131")),
         )
         for got, header, needles in arms:
             text = refusal(got, header)
@@ -4982,7 +4982,7 @@ def self_test():
         else:
             missing = [w for w in ("160.0.8548.12", NAV_BROWSER,
                                    "not by itself a finding against the page",
-                                   "y=93", "y=114") if w not in changed]
+                                   "y=110", "y=131") if w not in changed]
             if missing:
                 problems.append(f"the changed-browser refusal does not name both sides and the "
                                 f"generation {missing}: {changed!r}")
@@ -5017,12 +5017,12 @@ def self_test():
         """
         shifted = _nav_users()
         for item in shifted["nav"][0]["items"]:
-            item["y"] = 114
+            item["y"] = item["y"] + 21
         _log, refusal = _run_shoot(shifted, ARTIFACT_WIDTH)
         if refusal is None or "transcription" not in refusal:
             problems.append(f"a row 21 px below its transcription was photographed without a "
                             f"refusal naming the leg: {refusal!r}")
-        elif "y=93" not in refusal or "y=114" not in refusal:
+        elif "y=110" not in refusal or "y=131" not in refusal:
             problems.append(f"the refusal does not name both sides: {refusal!r}")
         _log, refusal = _run_shoot(dict(shifted, inner=DESKTOP_WIDTH), DESKTOP_WIDTH)
         if refusal is not None:
