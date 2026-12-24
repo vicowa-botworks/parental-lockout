@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vicowa-botworks/parental-lockout/internal/audit"
 	"github.com/vicowa-botworks/parental-lockout/internal/auth"
 	"github.com/vicowa-botworks/parental-lockout/internal/config"
 	"github.com/vicowa-botworks/parental-lockout/internal/platform"
@@ -226,17 +227,35 @@ func TestTheMastheadLinksAreSeparatedInTheRenderedBytes(t *testing.T) {
 // -- was deleted, and the rendered page put "Rename this profile" against the edge of the box
 // (#592's screenshot). The template fix restores the separator by dropping that one dash; this
 // guard is the byte-level assertion that keeps the next comment inserted between an inline pair
-// from doing it again, in the idiom the masthead guard above already uses.
+// from doing it again, in the idioms the package's page guards already use: the heading guard's
+// status check before the bytes, the masthead guard's existence assertion so a page with nothing
+// to check fails loudly instead of passing green.
 func TestLabelsAndTheBoxesTheyNameAreSeparatedInTheRenderedBytes(t *testing.T) {
 	s := pageServer(t, pageConfig(), nil, nil, nil, nil)
 
-	// The masthead guard's list plus /audit: the pair this issue names lives on /profiles and the
-	// guard's first run measured a second instance on /settings, so the subject is the whitespace
-	// between the elements on every page that carries a pair, not one form on one page. /audit
-	// carries one too -- the filter form's Account label and its box -- and renders for an
-	// authenticated reader like the other four.
-	for _, path := range []string{"/", "/users", "/profiles", "/settings", "/audit"} {
-		body := authGet(t, s, path).Body.String()
+	// check reads one page's rendered bytes and refuses the glued shape on them. It reads no
+	// bytes off a page that did not answer 200 first, the heading guard's order and its reason:
+	// a 302 or a 503 would blame the template for a fixture. That is not hypothetical here --
+	// /audit answers 503 on a server with no trail seam wired, and the first version of this
+	// guard fetched it from exactly such a server: the arm was dead, the needle below could not
+	// match on a page that never rendered, and the suite stayed green over the gap (the review
+	// of d2c4e3a measured it).
+	check := func(path string, rec *httptest.ResponseRecorder, carriesPair bool) {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s answered %d instead of a page, so the rendered bytes were never checked: %q",
+				path, rec.Code, rec.Body.String())
+			return
+		}
+		body := rec.Body.String()
+		// The masthead idiom's other half, the one this guard first shipped without: a page
+		// whose pair vanished says so, instead of passing vacuously while the suite stays
+		// green. The claim is the row's below, measured at the rendered bytes, not read from
+		// the template.
+		if carriesPair && !strings.Contains(body, "</label>") {
+			t.Errorf("%s renders no </label> at all, so this guard is checking nothing on it", path)
+			return
+		}
 		// `</label><input` is the glued shape: a CLOSING label immediately followed by the control
 		// it names. The checkbox idiom is `<label><input` -- an OPENING label -- and is deliberately
 		// not in the list: the stylesheet's choice-group rule gives that pair its gutter as a flex
@@ -248,6 +267,34 @@ func TestLabelsAndTheBoxesTheyNameAreSeparatedInTheRenderedBytes(t *testing.T) {
 				"so the two render touching: ...%s...", path, glued, body[lo:min(len(body), i+60)])
 		}
 	}
+
+	// The masthead guard's list plus /audit, each row carrying the claim this guard makes about
+	// its page: whether the page renders a label-and-control pair at all under this fixture. The
+	// pair this issue names lives on /profiles and the guard's first run measured a second
+	// instance on /settings, so the subject is the whitespace between the elements on every page
+	// that carries a pair, not one form on one page. /users is the one row that claims no pair --
+	// the empty account listing this package's page fixture serves renders no label on it
+	// (measured: zero `</label>`), so its arm is the status check and the needle only. A page
+	// that grows a pair joins this list with the claim true; a page that stops rendering a pair
+	// it claims fails the assertion above instead of vacating its arm green.
+	for _, tc := range []struct {
+		path        string
+		carriesPair bool
+	}{
+		{"/", true},
+		{"/users", false},
+		{"/profiles", true},
+		{"/settings", true},
+	} {
+		check(tc.path, authGet(t, s, tc.path), tc.carriesPair)
+	}
+
+	// /audit needs the trail, not the account list: pageServer leaves s.Trail unwired and the
+	// handler answers 503 without one -- the heading guard two files over carries the same
+	// measurement and fetches /audit through pageWithTrail the same way. Wired, the page renders
+	// the filter form's Account label and its box -- the pair this guard reads there.
+	trail, _, _ := pageWithTrail(t, audit.Tail{Records: trailFixture(), FilesRead: 1}, nil)
+	check("/audit", authGet(t, trail, "/audit"), true)
 }
 
 // between returns the text between the first occurrence of open and the next close.
