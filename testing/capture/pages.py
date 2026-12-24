@@ -1584,10 +1584,13 @@ def _nav_current(text, href, **over):
     return _nav_link(text, href, cur=CUR, color=NAV_INK, weight="600", bc=NAV_MARK, **over)
 
 
-# The header box, measured `x=24 y=24 w=312 h=192` at 360 px and IDENTICAL on all five
+# The header box, measured `x=24 y=24 w=312 h=169` at 360 px and IDENTICAL on all five
 # sections -- `/`, `/users`, `/audit`, `/profiles`, `/settings` -- on the pages fixture on
-# 21 Nov, and re-measured identical on all five again on 14 Dec. The header never moved;
-# the row entries below did, which is why they are per-page and carry their own provenance.
+# 23 Dec on the #591 tree (the working tree this transcription update lands in). The header
+# shrank from the `h=192` measured 21 Nov and re-measured 14 Dec: #591 moved the sign-out form
+# from the nav's third line onto the masthead's name row, and the header gave the form's own
+# line back (192 -> 169). The header never moved before #591; the row entries below did, which
+# is why they are per-page and carry their own provenance.
 #
 # Before #388 the transcription said `h=131` with the nav at `y=72 h=82`, and those were honest
 # boxes for a different page: 8db322a measured them, and D-0016 (`9ccbe46`) landed the same day
@@ -1601,7 +1604,7 @@ def _nav_current(text, href, **over):
 # `dashboard.tmpl`, and its frame `dashboard.png`, since the commit that added it (d9cd943,
 # 15 Oct), and the word that commit put in its `title` block has been the shell's row's word for
 # it ever since.
-NAV_HEADER = {"x": 24, "y": 24, "w": 312, "h": 192}
+NAV_HEADER = {"x": 24, "y": 24, "w": 312, "h": 169}
 
 # The browser generation the transcription above and the rows below were measured on (#565).
 # The boxes are a function of the tree AND the rendering browser: a Chrome update moves the text
@@ -1630,44 +1633,50 @@ NAV_BROWSER = "159.0.8154.58"
 # `Accounts` marked is `x=135 w=92` and pushes `Audit trail` to x=241; on `/audit` it is the
 # `Audit trail` that grows (w=101) and `Accounts` that shrinks back to its link width. None of
 # this says anything about WHICH entry is marked -- that stays a fact about the page the rule
-# is faking, which `clean_nav` still takes from the spec. The sign-out `form` is on a third
-# line of its own at 360 px (`x=24 y=179 w=94 h=37`, re-measured 14 Dec; the position never
-# moved, the width carries the same drift as the links) and is invisible to `NAV_JS`, which
-# censuses `<a>`; its line is inside `NAV_HEADER`'s height, and `require_nav_transcribed`'s
-# docstring says which facts this table does and does not claim.
+# is faking, which `clean_nav` still takes from the spec. The sign-out `form` left this row on
+# 23 Dec: #591 moved it onto the masthead's name row (`masthead__top`), right of the product's
+# name, so it is now invisible to this table in a different way -- `NAV_JS` censuses `<a>`, and
+# the form is neither an `<a>` nor inside `<nav>`. Its box is still inside `NAV_HEADER`'s
+# height, and `require_nav_transcribed`'s docstring says which facts this table does and does
+# not claim. (It sat on a third line of its own at 360 px -- `x=24 y=179 w=94 h=37`,
+# re-measured 14 Dec; the position never moved, the width carries the same drift as the links.)
+# Re-transcribed again 23 Dec on the #591 tree, Chrome 159.0.8154.58: #591 moved the masthead,
+# so the rows dropped (`y` 93 -> 110 and 136 -> 152); `x`, `w` and `h` are the 14 Dec boxes
+# unchanged -- the page moved, the metrics did not, and the witness said so itself: its refusal
+# named the browser generation as unchanged and the y facts as the whole drift.
 # Each word is that page's own name, which is what #388 decided and what
 # `TestEachNavEntryNamesThePageItLinksTo` in the Go suite now refuses the shell to get wrong; the
 # words here are a transcription of that rule, not a second place that gets to choose.
 _NAV_ROWS = {
-    "/": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 107, "h": 40},
-          {"text": "Accounts", "href": "/users", "x": 146, "y": 93, "w": 83, "h": 40},
-          {"text": "Audit trail", "href": "/audit", "x": 242, "y": 93, "w": 88, "h": 40},
-          {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136, "h": 40},
-          {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
-    "/users": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
-               {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 92, "h": 40},
-               {"text": "Audit trail", "href": "/audit", "x": 241, "y": 93, "w": 88, "h": 40},
-               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
+    "/": [{"text": "Dashboard", "href": "/", "x": 24, "y": 110, "w": 107, "h": 40},
+          {"text": "Accounts", "href": "/users", "x": 146, "y": 110, "w": 83, "h": 40},
+          {"text": "Audit trail", "href": "/audit", "x": 242, "y": 110, "w": 88, "h": 40},
+          {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 152, "w": 136, "h": 40},
+          {"text": "Settings", "href": "/settings", "x": 174, "y": 152, "w": 75, "h": 40}],
+    "/users": [{"text": "Dashboard", "href": "/", "x": 24, "y": 110, "w": 96, "h": 40},
+               {"text": "Accounts", "href": "/users", "x": 135, "y": 110, "w": 92, "h": 40},
+               {"text": "Audit trail", "href": "/audit", "x": 241, "y": 110, "w": 88, "h": 40},
+               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 152, "w": 136,
                 "h": 40},
-               {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
-    "/audit": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
-               {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
-               {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 101, "h": 40},
-               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
+               {"text": "Settings", "href": "/settings", "x": 174, "y": 152, "w": 75, "h": 40}],
+    "/audit": [{"text": "Dashboard", "href": "/", "x": 24, "y": 110, "w": 96, "h": 40},
+               {"text": "Accounts", "href": "/users", "x": 135, "y": 110, "w": 83, "h": 40},
+               {"text": "Audit trail", "href": "/audit", "x": 232, "y": 110, "w": 101, "h": 40},
+               {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 152, "w": 136,
                 "h": 40},
-               {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 75, "h": 40}],
-    "/profiles": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
-                  {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
-                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 88, "h": 40},
-                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 154,
+               {"text": "Settings", "href": "/settings", "x": 174, "y": 152, "w": 75, "h": 40}],
+    "/profiles": [{"text": "Dashboard", "href": "/", "x": 24, "y": 110, "w": 96, "h": 40},
+                  {"text": "Accounts", "href": "/users", "x": 135, "y": 110, "w": 83, "h": 40},
+                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 110, "w": 88, "h": 40},
+                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 152, "w": 154,
                    "h": 40},
-                  {"text": "Settings", "href": "/settings", "x": 193, "y": 136, "w": 75, "h": 40}],
-    "/settings": [{"text": "Dashboard", "href": "/", "x": 24, "y": 93, "w": 96, "h": 40},
-                  {"text": "Accounts", "href": "/users", "x": 135, "y": 93, "w": 83, "h": 40},
-                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 93, "w": 88, "h": 40},
-                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 136, "w": 136,
+                  {"text": "Settings", "href": "/settings", "x": 193, "y": 152, "w": 75, "h": 40}],
+    "/settings": [{"text": "Dashboard", "href": "/", "x": 24, "y": 110, "w": 96, "h": 40},
+                  {"text": "Accounts", "href": "/users", "x": 135, "y": 110, "w": 83, "h": 40},
+                  {"text": "Audit trail", "href": "/audit", "x": 232, "y": 110, "w": 88, "h": 40},
+                  {"text": "Lockout profiles", "href": "/profiles", "x": 24, "y": 152, "w": 136,
                    "h": 40},
-                  {"text": "Settings", "href": "/settings", "x": 174, "y": 136, "w": 85, "h": 40}],
+                  {"text": "Settings", "href": "/settings", "x": 174, "y": 152, "w": 85, "h": 40}],
 }
 
 

@@ -38,6 +38,25 @@ h1 {
 	margin: 0 0 1rem;
 }
 
+/* The name row (#591): the product's name and the sign-out control on one line, the control
+   right-aligned, so the control keeps the same place on every screen size. The row is what the
+   control's `class="inline-form"` has claimed all along -- #388 measured the nav's flex making
+   the form a member of the row instead of a block under it, and this row gives the form the same
+   membership beside the name. `space-between` is the right-alignment: two members, one at each
+   end. `wrap` keeps the row from overflowing a viewport narrower than the two together -- the
+   form drops below the name rather than being cut off, the failure the `nav` rule's own wrap
+   refuses. `baseline` is what puts the name and the control on one optical line: the name's
+   `.8rem` beside the control's taller box, and a baseline is what a reader reads as one line.
+   The row is drawn here, so `masthead__top` is a drawn class, not an unwired hook; the two
+   classes the row's members carry (`inline-form`, `linklike`) are still read by no rule. */
+.masthead__top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: .15rem .9rem;
+}
+
 /* The product's name, in the header, above the heading that names the page (#219). Quieter
    than the h1 on purpose: the whole point of moving it out of the heading is that the loudest
    words at the top of a page answer "which page am I", and a demoted brand line that renders
@@ -502,9 +521,12 @@ textarea {
    wider than 360 px (`scrollWidth 1024 != 360`). The other shape was a word broken across lines,
    the failure this file has refused before.
 
-   Flex also makes the sign-out form a member of the row instead of a block under it, which is
+   Flex also made the sign-out form a member of the row instead of a block under it, which is
    what the shell's `class="inline-form"` has claimed all along -- a class no rule in this file
-   ever read, the same kind of unwired hook D-0012 refused.
+   ever read, the same kind of unwired hook D-0012 refused. #591 moved the form out of this row
+   and onto the masthead's name row (`.masthead__top` above), where the same membership is given
+   again by that row's flex; the class itself is still read by no rule, and the nav below it has
+   held nothing but its five entries since.
 
    `nav a:hover` is above the current-page rule and that rule names `text-decoration` itself.
    That order is the whole reason the page you are on stops answering the mouse: at equal
