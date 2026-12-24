@@ -3,8 +3,7 @@
 {{define "body"}}
 <p class="banner">
   {{if .Gaps}}
-    {{.Gaps}} {{if eq .Gaps 1}}account is{{else}}accounts are{{end}}
-    on this machine and not managed.
+    This machine has {{.Managed}} managed and {{.Gaps}} unmanaged accounts
   {{else}}
     Every human account on this machine is managed.
   {{end}}
@@ -24,11 +23,7 @@
 {{end}}
 
 <table class="rows">
-  <caption>
-    Accounts on the machine, and what the daemon does with each.
-    An account is listed even when it cannot be locked out, because the reason is
-    the thing a parent needs to read.
-  </caption>
+  <caption>All accounts on this machine</caption>
   <thead>
     <tr>
       <th scope="col">Account</th>

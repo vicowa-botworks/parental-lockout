@@ -8,7 +8,7 @@
   {{else if not .Profiles}}
     There are no profiles yet, so no account can be locked out.
   {{else}}
-    A profile is the set of windows that lock a child out. Several accounts can share one.
+    A profile is a set of lock-out windows. Several accounts can share a single profile
   {{end}}
 </p>
 
@@ -38,9 +38,8 @@
     </p>
     <button type="submit">Create profile</button>
     <p class="muted">
-      Every window added to it is read in this machine's own clock. The profile starts with no
-      windows and no accounts, which locks nobody out until you add both. Its id is made from
-      the name.
+      The profile starts with no windows and no accounts, which locks nobody out until you
+      add both. Its id is made from the name.
     </p>
   </form>
 </section>
@@ -168,8 +167,8 @@
       <button type="submit">Create copy</button>
     </p>
     <p class="muted">
-      The copy starts with {{if eq (len .Rules) 0}}no windows{{else}}the same {{len .Rules}} window{{if gt (len .Rules) 1}}s{{end}}{{end}},
-      read in this machine's own clock, and no account assigned to it.
+      The copy starts with {{if eq (len .Rules) 0}}no windows{{else}}the same {{len .Rules}} window{{if gt (len .Rules) 1}}s{{end}}{{end}}
+      and no account assigned to it.
     </p>
   </form>
 
