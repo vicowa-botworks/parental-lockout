@@ -105,7 +105,10 @@
       {{- /* autocomplete="new-password" is load-bearing, not decoration. A password manager that
              offers to fill the stored credential into the new-password box produces a rotation to
              the password that is already set, which this page refuses &mdash; and an operator who
-             was offered the fill has no way to work out why. */ -}}
+             was offered the fill has no way to work out why. The trailing dash is deliberately
+             absent: the whitespace this action would trim is the separator between the label above
+             and the box below, and without it the two render touching (#592, the same trim that
+             ate the rename form's separator). */}}
       <input id="new-password" type="password" name="newPassword"
              autocomplete="new-password" minlength="{{.MinPasswordLen}}" required>
     </p>
@@ -219,6 +222,4 @@
   binds and what it asks the desktop to do, so each needs its own way of saying
   "you have just cut yourself off" before it is safe to offer as a form.
 </p>
-
-<p><a href="/">Back to the dashboard</a></p>
 {{end}}

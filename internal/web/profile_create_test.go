@@ -416,7 +416,7 @@ func TestTheCopyFormSaysWhatTheCopyStartsWith(t *testing.T) {
 		t.Fatalf("no copy form on the profile's own section:\n%s", body)
 	}
 	sent := copySentence(t, body, "school")
-	if !strings.Contains(sent, "the same 1 window,") {
+	if !strings.Contains(sent, "the same 1 window and") {
 		t.Errorf("the copy form does not say how many windows come across: %q", sent)
 	}
 	// Anchored, because a bare "1 windows" is also the tail of a legitimate "the same 11
@@ -436,7 +436,7 @@ func TestTheCopyFormSaysWhatTheCopyStartsWith(t *testing.T) {
 		t.Fatalf("adding the second window failed: %d %q", rec.Code, rec.Body.String())
 	}
 	body = authGet(t, f.s, "/profiles").Body.String()
-	if sent = copySentence(t, body, "school"); !strings.Contains(sent, "the same 2 windows,") {
+	if sent = copySentence(t, body, "school"); !strings.Contains(sent, "the same 2 windows and") {
 		t.Errorf("the copy form did not count the second window: %q", sent)
 	}
 
@@ -447,7 +447,7 @@ func TestTheCopyFormSaysWhatTheCopyStartsWith(t *testing.T) {
 	}
 	body = authGet(t, f.s, "/profiles").Body.String()
 	sent = copySentence(t, body, "brand-new")
-	if !strings.Contains(sent, "starts with no windows,") {
+	if !strings.Contains(sent, "starts with no windows and") {
 		t.Errorf("the empty profile's copy sentence counts zero instead of saying none: %q", sent)
 	}
 	if strings.Contains(sent, "0 windows") {
@@ -456,7 +456,7 @@ func TestTheCopyFormSaysWhatTheCopyStartsWith(t *testing.T) {
 	// The two sentences are read separately on purpose, and this is the assertion that says why:
 	// a profile holding a count whose tail is a digit the other profile must not print has to be
 	// able to sit on the same page without implicating it.
-	if school := copySentence(t, body, "school"); !strings.Contains(school, "the same 2 windows,") {
+	if school := copySentence(t, body, "school"); !strings.Contains(school, "the same 2 windows and") {
 		t.Errorf("the populated profile's sentence changed while the empty one was being read: %q",
 			school)
 	}

@@ -91,11 +91,16 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 	// render fills the token through setCSRF. Handing over a copy would fill a temporary
 	// the template never sees, and every form on the page would render with an empty
 	// token and be refused on submit.
+	// One answer to "are we covered", read two ways: Unmanaged is the package's own
+	// count, and the banner's managed half is the same set complemented, not a second
+	// opinion of it.
+	gaps := users.Unmanaged(rows)
 	page := usersPage{
 		Rows:     rows,
 		Names:    profileNames(cfg),
 		Profiles: profileOptions(cfg),
-		Gaps:     users.Unmanaged(rows),
+		Managed:  len(rows) - gaps,
+		Gaps:     gaps,
 		Manage:   cfg.Settings.Enforcement,
 		// The listing's notes are the difference between a page that shows a child
 		// missing and one that says why. They are the package's own words, so they are
@@ -115,9 +120,16 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 // profile behind it is a dangling assignment, and it is rendered as a problem rather
 // than as a name.
 type usersPage struct {
-	Rows   []users.Managed
-	Names  map[string]string
-	Gaps   int
+	Rows  []users.Managed
+	Names map[string]string
+
+	// The banner's two counts are one subtraction apart: Managed is Unmanaged's
+	// complement over the same rows -- the rows the table's own Managed column calls
+	// "managed" -- and not the looser "has a config entry" count, which would call a
+	// switched-off account managed.
+	Managed int
+	Gaps    int
+
 	Manage bool
 
 	// Profiles is the dropdown's content: every profile the document holds, in the order
