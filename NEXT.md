@@ -1,14 +1,18 @@
-# NEXT — issue-593 unit: the profiles time boxes render at 70 px, PR #605's conflict with main is resolved, and the merged page is re-shot
+# NEXT — issue-593 unit: the profiles time boxes render at 70 px, PR #605's conflict with main is resolved, the merged page is re-shot, and the census pair re-takes on the D-0130 farm
 
-State at push: branch `issue-593`, checkpoint `46f0554b`, one judgement call, D-0155. The dispatch
-named PR #605 CONFLICTING/DIRTY against `main` and ordered it resolved in place, keeping both
-intents. A conflicting branch admits no other move for a unit -- no rebase, no force-push available
--- and a replacement stacked branch would leave #605 dirty forever, which is the defect named, so
-the resolution rides here: the merge of origin/main (`f93d084f`) landed as `141e2440`, the
-post-merge re-shoot as `ed7e11a2`, and the entry's cost record as `37f8c72d`. PR #605's head was
-human-APPROVED when the dispatch arrived, and this push burns that approval -- unrecoverable by any
-verb the unit has -- so the pull request returns to review behind the resolution (D-0155 names the
-cost). Merging and review belong to the supervisor and the reviewer, not to a tick.
+State at push: branch `issue-593`, checkpoints `46f0554b` and `8ea658ca`, two judgement calls,
+D-0155 and D-0156. The first dispatch named PR #605 CONFLICTING/DIRTY against `main` and ordered it
+resolved in place, keeping both intents; the follow-on ordered the red `verify` cleared. A
+conflicting branch admits no other move for a unit -- no rebase, no force-push available -- and a
+replacement stacked branch would leave #605 dirty forever, which is the defect named, so the
+resolution rides here: the merge of origin/main (`f93d084f`) landed as `141e2440`, the post-merge
+re-shoot as `ed7e11a2`, and the entry's cost record as `37f8c72d`. The census pair's re-take --
+the branch's last red -- landed as this push's effect commit (D-0156): both frames re-shot on a
+D-0130 farm clone at the pushed head `3f81d9a6`, the union record naming all nine. PR #605's head
+was human-APPROVED when the first dispatch arrived, and the conflict-resolution push burned that
+approval -- unrecoverable by any verb the unit has, the review now reads DISMISSED -- so the pull
+request waits on review behind both resolutions (D-0155 names the cost). Merging and review belong
+to the supervisor and the reviewer, not to a tick.
 
 ## What this branch shipped
 
@@ -43,29 +47,34 @@ cost). Merging and review belong to the supervisor and the reviewer, not to a ti
   measured off the merged PNG itself: the two time boxes' border cores sit at x 70-137 and
   x 187-254 of `docs/screenshots/360/profiles.png`, outer extents x 69-138 and x 186-255 --
   70 px each, the ticket's number.
-- The gate: `make verify` at `37f8c72d` (the refinement head, clean tree), measured
-  24 Dec 2026 -- every clause green up to and including the capture refusal contract (81 attacks,
-  0 problems) and the capture manifest contract (56 rules), then halting at
-  `==> screenshot manifest` with exactly the two census-pair FAILs (`lock.png`, `testlock.png` --
-  the same two the branch carried before the merge). The clauses after the manifest were run
-  individually at this head and are green: the capture manifest attack suite (33 attacks,
-  0 problems), the empty-selection refusals on all three attack suites, the e2e verdict self-test
-  (24 ok), the fixture window guard, `go vet`, `go build`, `go test -race ./...` (no failures,
-  zero race reports across the 13 packages), the two-stage version stamp, dependencies (stdlib
-  only), the cross-builds (all targets compile), and the decision-log union contract (45 ok).
+- The census-pair re-take (D-0156): the two POST frames -- the branch's last red -- re-shot through
+  the D-0130 farm route #586 measured. Clone 101 on bottestfarm, delivered with the dedicated
+  network config and the `kid` cloud-init user; the `plock` binary delivered over the agent channel
+  in 90 base64 chunks and sha256-verified at the far end; Google Chrome from the guest's own apt
+  (159.0.8154.112, the #565 generation); the capture run inside `kid`'s tty2 login session under
+  the `getty@tty2` autologin override (#1771's recipe), the fixture's census declaring 2 lockable
+  sessions as the frames do, both drivers fitting at 360 px (`lock.requested` and `lock.probed`
+  the real trails their pages check for). Artifacts retrieved over `agent/file-read` byte-exact
+  (`26babd2e…` and `4f42b9cb…`, guest-side digests equal), clone destroyed with `purge=1` and
+  zero residue verified against the pre-build baseline -- qemu, pool, volumes and `nextid` all
+  back where they were. The seven page frames re-shot on the host in the same sitting came back
+  byte-identical (`audit.png` `10135e14` before and after), and the union record names all nine --
+  every block in the committed manifest receipt-backed, which is the only shape that keeps them so
+  (a two-frame record measured on this branch demoted the seven to carried, D-0156's what-lost).
+- The gate: `make verify` measured at the effect commit's tree -- every clause green including the
+  screenshot manifest (9 photographs current, all nine receipt-backed) and the decision-log
+  contract (the D-0156 entry's three citations anchored and checked); the CI rollup on the new
+  head is the pending measurement.
 
 ## What is still owed
 
-- The farm re-take of the census pair by D-0130's testfarm route, tracked as #603. This branch's
-  `internal/web/static/app.css` move ages the two frames, so the re-take has to land at a head that
-  carries both moves -- or the two PRs must merge in an order where the re-take PR is last -- or
-  the pair ages again on the second merge. Until then this branch's gate is red on exactly those
-  two frames.
-- PR #605 returns to review: the approval was burned by this push (recorded in D-0155). Reviewer
-  assignment is the supervisor's path, not a tick's.
-- Nothing else is owed by this branch: the ticket's ask is delivered and measured at the merged
-  page, and the CI rollup on the new head is the pending measurement; the issue stays open behind
-  `Refs #593` until the whole delivery lands.
+- PR #605 waits on review: the approval was burned by the conflict-resolution push (D-0155), and
+  the review now reads DISMISSED. Reviewer assignment is the supervisor's path, not a tick's.
+- #603 tracks the farm re-take; this branch's instance landed at `3f81d9a6`. The #591 stack still
+  needs the pair at its own head, or inherits it by merge order with the re-take branch last --
+  until then #603 stays open behind that fact.
+- The issue stays open behind `Refs #593` until the whole delivery lands; the CI rollup on the new
+  head is the pending measurement.
 
 ## Constraints a stranger would break
 
@@ -81,10 +90,12 @@ cost). Merging and review belong to the supervisor and the reviewer, not to a ti
   and the drift arm then refuses the frames it re-dated -- measured 24 Dec 2026, an amend of the
   merge commit after the union record turned four green frames red, and the record was restored by
   resetting the stack, not by re-running.
-- The census pair's staleness is the gate's evidence, not a cover-up to route around: the drift
-  arm refuses a carried frame whose page moved (`testing/capture/manifest.py`), and no unit verb
-  re-shoots those two frames on this host -- every logind session here is tty/unspecified while
-  the locker rule accepts ksmserver on X11 or kwin_wayland (#2037, mirrored in `testing/e2e/lib.sh`).
+- The census pair ages again on ANY commit that moves a screenshot source (`app.css`,
+  `page.tmpl`, the page templates): the drift arm refuses a carried frame whose page moved
+  (`testing/capture/manifest.py`), and no unit verb re-shoots those two frames on this host --
+  every logind session here is tty/unspecified while the locker rule accepts ksmserver on X11 or
+  kwin_wayland (#2037, mirrored in `testing/e2e/lib.sh`). The next re-take needs the farm route
+  again (D-0156, D-0130).
 - `plock` at the repo root and everything under `testing/capture/runs/` and `bin/` are gitignored;
   a stray untracked directory inside this tree halts the whole queue (#415), so throwaway probes
   go in `$FACTORY_SCRATCH` and nowhere in the tree.
