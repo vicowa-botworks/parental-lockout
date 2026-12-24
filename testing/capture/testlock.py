@@ -63,7 +63,7 @@ import cdp  # noqa: E402
 # pixels can witness, which is nothing -- the probe page renders no `time[data-unix]`, and rewriting
 # those nodes is the only thing `static/app.js` does on load, so there is no element for the page's
 # scripts to change. The control is `/dashboard`, where the same switch moves the casey row from the
-# server's `locked out until 00:00` to the browser's `locked out until 7h 46m` and `pages.py` refuses
+# server's `Locked out until 00:00` to the browser's `Locked out until 7h 46m` and `pages.py` refuses
 # the frame. So `scripts: "off"` in this frame's block is a statement about the run that produced
 # these bytes, which is all the field can mean on a page the pixels cannot tell apart;
 # `cdp.scripts_disabled` is what makes the declaration above true rather than decorative, and
