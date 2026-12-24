@@ -95,25 +95,39 @@
            the secret in the page source, in the browser cache, and in anything that screenshots the
            screen &mdash; so on this form a refusal costs you your typing, and that is the correct
            trade for a secret. */ -}}
+    {{- /* One field is a label line and a box line, never a line of two inline boxes (#598): the
+           label stands on its own paragraph above the box it names, at every screen width. The
+           width model caps a typed field at 22ch, so on any page wider than label plus box the two
+           share one line -- the ticket's screenshot is the column at every width, not the desktop's
+           side-by-side. The column is the paragraphs' own block boxes: no rule, no new class, no
+           media query, the shape #597's pair took. The stylesheet stays out of it for a measured
+           reason: app.css is in every page's source set, so a rule there would age all nine
+           committed frames -- including the two census-walled ones that cannot be re-shot on this
+           host -- while this template ages settings.png alone, and this host re-shoots it. The
+           split also retires the #592 separator worry for these three pairs: with the label in its
+           own paragraph, no trim between them can bring label and box onto one line. */ -}}
     <p>
       <label for="current-password">Current password</label>
+    </p>
+    <p>
       <input id="current-password" type="password" name="currentPassword"
              autocomplete="current-password" required>
     </p>
     <p>
       <label for="new-password">New password</label>
+    </p>
+    <p>
       {{- /* autocomplete="new-password" is load-bearing, not decoration. A password manager that
              offers to fill the stored credential into the new-password box produces a rotation to
              the password that is already set, which this page refuses &mdash; and an operator who
-             was offered the fill has no way to work out why. The trailing dash is deliberately
-             absent: the whitespace this action would trim is the separator between the label above
-             and the box below, and without it the two render touching (#592, the same trim that
-             ate the rename form's separator). */}}
+             was offered the fill has no way to work out why. */}}
       <input id="new-password" type="password" name="newPassword"
              autocomplete="new-password" minlength="{{.MinPasswordLen}}" required>
     </p>
     <p>
-      <label for="confirm-password">Type the new password again</label>
+      <label for="confirm-password">Confirm new password</label>
+    </p>
+    <p>
       <input id="confirm-password" type="password" name="confirmPassword"
              autocomplete="new-password" minlength="{{.MinPasswordLen}}" required>
     </p>
