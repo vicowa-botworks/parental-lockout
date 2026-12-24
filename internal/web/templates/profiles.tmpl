@@ -135,10 +135,10 @@
 
     <p>
       <label for="start-{{.ID}}">From</label>
-      <input id="start-{{.ID}}" type="text" name="start" inputmode="numeric"
+      <input id="start-{{.ID}}" class="time-input" type="text" name="start" inputmode="numeric"
              placeholder="21:00" size="5" value="{{if .EchoRule}}{{.EchoRule.Start}}{{end}}">
       <label for="end-{{.ID}}">Until</label>
-      <input id="end-{{.ID}}" type="text" name="end" inputmode="numeric"
+      <input id="end-{{.ID}}" class="time-input" type="text" name="end" inputmode="numeric"
              placeholder="06:30" size="5" value="{{if .EchoRule}}{{.EchoRule.End}}{{end}}">
     </p>
 
