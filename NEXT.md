@@ -1,77 +1,61 @@
-# NEXT — issue-592 unit: the review answer — the guard's /audit arm goes live, and the status and existence assertions ship with it
+# NEXT — issue-595 unit: the settings tab's "Back to the dashboard" link goes — the nav's Dashboard entry is the way back
 
-State at push: branch `issue-592` -- the review answer on top of `d2c4e3a`, the head PR #602's
-REQUEST_CHANGES was filed against (review PRR_kwDOVGEN4c8AAAABgtqKdg, hermesvicowa, 24 Dec 2026
-03:18:19Z). The review measured the two template fixes sound and the guard shipped with them
-defective: its fifth arm was dead and it carried no anti-vacuity assertion. No new judgement call
-arose -- every change implements a named ask -- so no new decision entry was filed, and D-0149's
-record is corrected in place (the entry is this branch's own, unmerged). Merging and re-review
-belong to the supervisor and the reviewer, not to a tick.
+State at push: branch `issue-595`, checkpoint `aa1ccc5a`, one judgement call, D-0152. The pull
+request for #595 opens against `main` immediately after this push; merging and review belong to
+the supervisor and the reviewer, not to a tick. The issue's line: "We don't need this link as we
+can just click the dashboard tab". The premise measured true before the edit: every page renders
+inside the shell that holds the Dashboard nav entry on every page, and the settings body's last
+element was the link's own paragraph.
 
 ## What this branch shipped
 
-- The separator, restored in the two places measured to carry the trim: the rename form
-  (`internal/web/templates/profiles.tmpl`) and the new-password form
-  (`internal/web/templates/settings.tmpl`). The second instance was caught by the guard's own
-  first run over the rendered bytes, not by the issue's letter, and both fixes drop the one
-  trailing dash and say why in the comment.
-- The re-take: no stylesheet source moved, so the two page fixtures re-ran headless at the fixed
-  head (6/6 and 1/1 pages fit at 360 and 1024 px) and the manifest was re-recorded as a union
-  record — one `--fixture-env` per fixture, `--shot` on every receipt-backed frame (#1595's
-  measured shape). At the artifact width the label-and-box pair wraps, so the restored space
-  collapses away and all seven frames came back byte-stable; `lock.png` and `testlock.png` stay
-  carried, as since #569 — census-walled on this host.
-- The guard, after the review: `/audit` is fetched through `pageWithTrail`, the heading guard's
-  wiring, because the handler answers 503 on a server with no trail seam wired -- measured: 503
-  and 34 bytes unwired, 200 and 3011 bytes wired with the Account pair present and separated. The
-  masthead idiom's anti-vacuity halves ship with it: every page asserts 200 before its bytes are
-  read, and a page that claims a pair fails loudly when the body holds no `</label>` at all. The
-  claim is a row in the list: `/users` is the one page that claims no pair under this package's
-  standard fixture (measured: zero `</label>` on the empty account listing), and its row says so
-  rather than faking coverage.
-- The probes that prove the arms are live: glue the Account pair in `audit.tmpl` and the guard
-  FAILs naming `/audit` -- the arm that was green over a dead page now catches the defect; restore
-  the trim dash in `profiles.tmpl` and it FAILs naming `/profiles` -- the original pin holds;
-  fetch `/audit` from the unwired server and it FAILs "answered 503 instead of a page" -- the
-  dead-arm shape can no longer pass green.
-- The record: D-0149's allocator sentence names the commit that holds D-0148 (f0c56779 on
-  issue-591 -- origin carries the branch and PR #604 is open against it, measured 24 Dec 2026;
-  the review's 03:18Z read found neither), the entry's own `pages_test.go` citation re-aims with
-  the file it points into, and the entry's trailing newline lands.
+- The removal (`internal/web/templates/settings.tmpl`): the trailing "Back to the dashboard"
+  paragraph and the blank line above it go, and the page now ends on the muted note about the
+  listening address. The way back stands as the shell's nav, which renders the Dashboard entry on
+  every page and which `internal/web/nav_test.go` pins as five hand-written hrefs.
+- The decision (D-0152): settings only, by the ticket's letter. The identical paragraph stands on
+  /lock and /testlock too, and those two templates stay untouched: their committed frames are
+  census-walled rather than receipt-backed (#2037), the manifest's drift arm refuses a carried
+  frame whose page moved, and editing either template would force the farm re-take #603 tracks —
+  a cost the issue does not ask for. The what-lost arm names the all-three and the stylesheet
+  readings.
+- The re-take: the effect commit moved settings.tmpl, so the settings frame ages with it and the
+  re-take follows per testing/capture/README.md. Both page fixtures re-ran headless at the effect
+  head (6/6 and 1/1 pages fit at 360 and 1024 px, Chrome 159); settings.png re-shot (347110 to
+  343620 bytes — the page lost its last paragraph), the other six receipt-backed frames came back
+  byte-stable, and the union record re-dated all seven at the effect head with the runs' receipts
+  behind them (#1595's measured shape). `manifest.py check`: 9 photographs current against their
+  sources, and lock.png and testlock.png stated as carried, as since #589.
 
 ## What is still owed
 
-- The reviewer's re-review: the push moves the head past the commit the review was filed against,
-  and the changes-requested is answered, not cleared -- the verdict is the reviewer's. The PR's CI
-  rollup on the new head is the pending measurement; the rollup's verdict is the run's, not this
-  page's claim.
+- The reviewer's verdict and the supervisor's merge: the PR opens against #595 with the closing
+  verb in plain text beside the number, and the gate's last line is quoted in the PR body and in
+  the tick's report.
 - Carried, named here so the next tick does not re-derive it: the census wall. Any commit that
   moves a screenshot source (`internal/web/static/app.css`, `internal/web/templates/page.tmpl`,
-  or a page template) ages `lock.png` and `testlock.png` again; the only re-take route is
-  D-0130's testfarm path (clone template 9001, run the lock fixtures in-guest under the real
-  loginctl census, retrieve byte-exact, purge=1 with residue verified).
-- Carried: the supervisor's quarantine stash `stash@{0}` ("On issue-592: supervisor quarantine
-  address_review:602 2026-12-24T04:58:08Z") holds a previous unshipped attempt at this same review
-  answer -- a guard rewrite that wires an account into the fixture so `/users` renders labels,
-  instead of the standard fixture this branch keeps. It is not the unit's to clean up or to adopt;
-  a person reads it with `git stash show -p stash@{0}` and decides.
+  or a page template) ages `lock.png` and `testlock.png` again; the only re-take route is D-0130's
+  testfarm path (clone template 9001 on bottestfarm, run the lock fixtures in-guest under the
+  real loginctl census, retrieve byte-exact, purge=1 with residue verified), and #603 is the open
+  issue tracking it. This branch moves neither template, so neither frame ages here.
+- Blocked on a person: none from this tick.
 
 ## Constraints a stranger would break
 
-- A template comment between two inline elements must not carry a trailing dash that points at
-  the second element: the action deletes the whitespace on the side its dashes point at, and the
-  separator between a label and its box -- or between two masthead links -- is exactly that
-  whitespace. The byte guards (`internal/web/pages_test.go`, both of them) are what catch the next
-  comment that falls into it; the template still reads fine when it happens.
-- The guard's page list must grow with the pages, and each row carries its claim: a new page
-  joining the list states whether it renders a label-and-control pair under this package's
-  standard fixture (the empty account listing renders no label on `/users` -- measured 24 Dec
-  2026). Wiring accounts into the fixture or dropping a page from the list are both fixture
-  changes that need saying out loud, not a silent widening of the claim.
-- A manifest receipt must come from a real capture run (union record per #1595), never a
-  hand-edited row — that is the invention #301/#294 refused, and D-0149's what-lost arm keeps
-  it. A re-run without `--out` stages only (`testing/capture/manifest.py`).
-- The two frames `lock.png` and `testlock.png` are carried on the census wall, not on this
-  run's receipts: receipts live in the gitignored `testing/capture/runs/`, so a re-record
-  without their fixture-envs drops their receipt blocks (#1595), and the drift arm refuses a
-  carried frame whose page moved.
+- A re-run of a page fixture without `--out` stages only: it refreshes `testing/capture/runs/`
+  (the receipt re-dated at the current HEAD) and leaves `docs/screenshots/360/` untouched. The
+  committed set moves only through the driver's publish (`--out docs/screenshots/360 --overwrite`),
+  and `record` matches each receipt against the bytes in the directory — measured 24 Dec on this
+  branch: record refused the staged run with "the file has changed since the photograph" until the
+  publish landed, then recorded 9 pages clean.
+- The union record shape: one `--fixture-env` per fixture, `--shot` on every receipt-backed frame;
+  receipts live in the gitignored `testing/capture/runs/`, so a re-record without the census
+  pair's fixture-envs drops their receipt blocks (#1595), and the drift arm refuses a carried
+  frame whose page moved (#2037). A receipt is never hand-written — that is the invention
+  #301/#294 refused, and D-0152's what-lost arm keeps it.
+- The decision allocator left this repository with the harness (D-0103): the next D-number is
+  computed by hand as the first free id above the union of the working tree, HEAD and every ref,
+  and the entry names the measurement. D-0152's entry carries it.
+- The nav is five hand-written hrefs pinned by `internal/web/nav_test.go`, and the page shell
+  (`internal/web/templates/page.tmpl`) is the one place it lives: removing a body link does not
+  touch it, but adding or reordering a nav entry is a nav change with its own pin.
