@@ -60,7 +60,10 @@
       <label for="rename-{{.ID}}">Rename this profile</label>
       {{- /* The current name is what the box holds on a normal load; the typed one is what it
              holds after a refusal, so the parent edits what they wrote instead of retyping it
-             from memory (#138). */ -}}
+             from memory (#138). The trailing dash is deliberately absent: the whitespace this
+             action would trim is the separator between the label above and the box below, and
+             without it the two render touching (#592 -- #108's failure arriving through a form
+             instead of the masthead). */}}
       <input id="rename-{{.ID}}" type="text" name="name"
              value="{{if .EchoRename}}{{.EchoRename}}{{else}}{{.Name}}{{end}}" required>
       <button type="submit">Save name</button>

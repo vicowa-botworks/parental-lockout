@@ -217,6 +217,39 @@ func TestTheMastheadLinksAreSeparatedInTheRenderedBytes(t *testing.T) {
 	}
 }
 
+// A label and the box it names must be separated in the rendered bytes too (#592).
+//
+// The same failure as the masthead links above, arriving through a form instead of the
+// navigation: the #138 comment between the rename label and its input carried a trim dash on the
+// side pointing at the input, so the whitespace that separated the two elements -- template
+// indentation that collapses to one space, which every other label-and-box pair on the page keeps
+// -- was deleted, and the rendered page put "Rename this profile" against the edge of the box
+// (#592's screenshot). The template fix restores the separator by dropping that one dash; this
+// guard is the byte-level assertion that keeps the next comment inserted between an inline pair
+// from doing it again, in the idiom the masthead guard above already uses.
+func TestLabelsAndTheBoxesTheyNameAreSeparatedInTheRenderedBytes(t *testing.T) {
+	s := pageServer(t, pageConfig(), nil, nil, nil, nil)
+
+	// The masthead guard's list plus /audit: the pair this issue names lives on /profiles and the
+	// guard's first run measured a second instance on /settings, so the subject is the whitespace
+	// between the elements on every page that carries a pair, not one form on one page. /audit
+	// carries one too -- the filter form's Account label and its box -- and renders for an
+	// authenticated reader like the other four.
+	for _, path := range []string{"/", "/users", "/profiles", "/settings", "/audit"} {
+		body := authGet(t, s, path).Body.String()
+		// `</label><input` is the glued shape: a CLOSING label immediately followed by the control
+		// it names. The checkbox idiom is `<label><input` -- an OPENING label -- and is deliberately
+		// not in the list: the stylesheet's choice-group rule gives that pair its gutter as a flex
+		// gap, so gluing there is not a defect.
+		const glued = "</label><input"
+		if i := strings.Index(body, glued); i >= 0 {
+			lo := max(0, i-40)
+			t.Errorf("%s: the page emits %q with nothing between the label and the control it names, "+
+				"so the two render touching: ...%s...", path, glued, body[lo:min(len(body), i+60)])
+		}
+	}
+}
+
 // between returns the text between the first occurrence of open and the next close.
 func between(body, open, close string) (string, bool) {
 	i := strings.Index(body, open)
