@@ -29,7 +29,6 @@
       <th scope="col">Account</th>
       <th scope="col">Managed</th>
       <th scope="col">Profile</th>
-      <th scope="col">Why not</th>
       <th scope="col">Assign</th>
     </tr>
   </thead>
@@ -50,17 +49,6 @@
         {{- if and .Configured .Configured.ProfileID -}}
           {{with index $.Names .Configured.ProfileID}}{{.}}{{else}}<span class="problem">profile {{.Configured.ProfileID}} is missing</span>{{end}}
         {{- else -}}&mdash;{{end -}}
-      </td>
-      <td data-label="Why not">
-        {{- if .Stale -}}
-          <span class="problem">the account no longer exists, so nothing can be locked out</span>
-        {{- else if not .OnMachine -}}
-          <span class="problem">no account entry</span>
-        {{- else if not .Configured -}}
-          {{if .OnMachine.Home}}{{else}}<span class="problem">no home directory</span>{{end}}
-          {{- if .OnMachine.Shell}}{{else}}<span class="muted">no login shell recorded, so the default is used</span>{{end}}
-        {{- else -}}&mdash;{{end -}}
-        {{range .Problems}}<span class="problem">{{.}}</span>{{end}}
       </td>
       <td data-label="Assign">
         {{- if .Stale}}
@@ -113,7 +101,7 @@
       </td>
     </tr>
     {{else}}
-    <tr><td colspan="5">Nothing was found to list.</td></tr>
+    <tr><td colspan="4">Nothing was found to list.</td></tr>
     {{end}}
   </tbody>
 </table>
