@@ -38,6 +38,44 @@ h1 {
 	margin: 0 0 1rem;
 }
 
+/* The header IS the tab bar's container, and #596 asks that the tabs stay in place while the
+   contents below scroll: `position: sticky; top: 0` pins the name, the page heading and the
+   nav to the viewport top for the whole scroll, and the document scrolls beneath the bar.
+   Measured in headless Chrome on this host (google-chrome-stable 159.0.8154.58, the capture
+   driver's own browser), with the real shell markup and this stylesheet: at rest the bar
+   occupies 24..216 px at 360 and 24..134 px at 1024; scrolled to the document floor the
+   static bar left at -9668 and -2842 -- the defect #596 names -- and the sticky bar sits at
+   0..192 and 0..110. An intermediate 640 px viewport pins at 0..149, between the two pins.
+
+   The bar sticks as one box because the nav cannot stick alone: `</nav>` closes the header's
+   children (internal/web/templates/page.tmpl), so a sticky nav's range is bounded by the
+   header's own box -- measured with the nav sticky and the header static, the nav rides the
+   header out of the viewport like everything else (top -9599 at 360). The background is the
+   body's own `var(--bg)`, so the pinned bar hides the content scrolling behind it -- a
+   transparent pinned bar was measured with the page's text legible through the heading --
+   and the rest state paints exactly as before, the bar having been transparent over this
+   same background. `z-index: 5` keeps the bar above in-flow content without touching the
+   skip link's focused reveal: `.skip:focus` carries `z-index: 10` and must stay above the
+   bar it skips. */
+header.masthead {
+	position: sticky;
+	top: 0;
+	background: var(--bg);
+	z-index: 5;
+}
+
+/* The skip link's landing (#387) is `#main`, and a fragment navigation parks the target's
+   top at the viewport top -- which under a pinned bar is 192 px of hidden heading at 360
+   (measured coveredBy=192 with no margin, 112 with a 5rem margin, 0 with this one).
+   `scroll-margin-top` moves the landing and nothing else: the nine frames' rest pixels are
+   untouched. 12rem is the measured pinned height at the 360 px floor; at 1024 the bar is
+   110 px and the landing clears it by 82 px, and the 640 px pin (149 px) sits between, so
+   every width at or above the floor lands clear because the bar only grows as the viewport
+   narrows toward it. */
+#main {
+	scroll-margin-top: 12rem;
+}
+
 /* The product's name, in the header, above the heading that names the page (#219). Quieter
    than the h1 on purpose: the whole point of moving it out of the heading is that the loudest
    words at the top of a page answer "which page am I", and a demoted brand line that renders
