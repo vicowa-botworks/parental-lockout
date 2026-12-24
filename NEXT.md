@@ -1,68 +1,68 @@
-# NEXT — issue-589 unit: the #589 timezone-surface sweep lands — all seven stale surfaces plus the eighth, the dashboard frame re-shot
+# NEXT — issue-593 unit: the profiles time boxes render at 70 px, and the seven re-shootable frames re-shot
 
-State at push: branch `issue-589`, checkpoint `75e451b8`, one judgement call, D-0147. The pull
-request for #589 opens against `main` immediately after this push; merging and review belong to
-the supervisor and the reviewer, not to a tick. #589 enumerated seven surfaces that still
-described the world #582 removed — the per-profile timezone, retired in PR #585 — and this unit
-sweeps all seven, plus an eighth found by a due-diligence pass over the same class, and re-shoots
-the one frame whose pixels moved.
+State at push: branch `issue-593`, checkpoint `9399f36d`, one judgement call, D-0150. The pull
+request for #593 opens against `main` immediately after this push; merging and review belong to
+the supervisor and the reviewer, not to a tick. The ticket asks for one thing -- 70 px on the
+From and Until boxes of each profile's Add-a-window form -- and this branch delivers it with the
+delivery shape D-0150 chose: the width rule, the seven locally re-shootable frames re-shot, and
+the census pair's farm re-take named as the remainder.
 
 ## What this branch shipped
 
-- The seven surfaces, each verified at this head by direct measurement, not by quoting the
-  ticket's prose: the dashboard caption reads "in this machine's own zone"
-  (`internal/web/templates/dashboard.tmpl`); the legacy accept-and-drop shim has its first
-  in-tree pin (`internal/config/legacy_timezone_test.go` — the key loads with the rules intact,
-  is not re-encoded, and a typo'd sibling key is still refused); the dev document's
-  `"timezone": "UTC"` line is gone (`deploy/run-dev.sh`); `docs/security.md`'s clock clause says
-  no config field carries a timezone since #582; the `Row` clock comment names the machine's one
-  zone (`internal/dashboard/dashboard.go`); the capture harness's zone block says the declared
-  `TZ` is load-bearing, not a canary (`testing/capture/fixture.sh`); and the W237 mutant's note
-  names the measured arm — with the 404 guard neutered the copy request answers 303 and saves a
-  windowless profile, a shape the document can hold (`scripts/mutations/web.json`, note-only: the
-  mutant's patterns are untouched).
-- The eighth — D-0147's scope call, the unit's only judgement: `cmd/plock/manage_test.go`'s
-  comment still headed the retired `TestProfileAddCopiesRulesAndTheirTimezoneTogether` and
-  claimed the zone came across. D-0147 chose the class over the letter; the three borderline
-  mentions that record the deprecation rather than the pre-#582 model were measured and left
-  standing (constraints below).
-- The re-take: the caption moves pixels, so the two page fixtures re-ran headless at `e4d717c1`
-  (6/6 and 1/1 pages fit at 360 and 1024 px) and the manifest was re-recorded as a union record —
-  one `--fixture-env` per fixture, `--shot` on every receipt-backed frame, so both fixtures'
-  receipts date all seven frames (#1595's measured shape). Only `docs/screenshots/360/dashboard.png`
-  moved bytes; the other six re-shot frames are byte-identical. `lock.png` and `testlock.png` stay
-  carried, as since #569 — census-walled on this host.
-- The gate: `make verify` at `20a33ff3` (the effect head, clean tree), measured 21 Dec 2026 —
-  `verify: OK` -- the run's terminal echo, printed only after every leg passes (`Makefile:178`); the race leg green at every package (`internal/web` 124.7 s, zero race reports), the manifest attack suite at 0 problems with its 9 hole classes recorded as findings, the e2e verdict self-test 24 ok, cross-builds on all three targets, and the decision-log union contract 45 ok / 0 failed. The final head differs from it only by this page's `docs(next)` commit; the hand-off
-  clauses pass at the final head, measured separately (`scripts/check-next-md.sh`).
+- The width (`fde4296c`): the two inputs carry a `time-input` class and a `width: 70px` rule
+  beside the shared width model (`internal/web/static/app.css`), the file's own shape for a
+  control sized by a rule beside the model. The override is `width`, not `max-width`, because the
+  #202 census refuses a page whose typed controls resolve to two different computed max-widths;
+  the model's `max-width: 22ch` stays standing so the census's one-value rule holds. Measured off
+  the re-shot frame's own pixels: the two boxes' outer borders sit at x 69-138 and x 186-255 of
+  `docs/screenshots/360/profiles.png`, 70 px each.
+- The re-take (`0bdd35c0`): the width rule moved pixels on the two frames that render the
+  Add-a-window form, so the pages and pages-noprof fixtures re-ran headless at `fde4296c` (6/6
+  and 1/1 pages fit at 360 and 1024 px, the #202 census holding) and the manifest was re-recorded
+  as a union record -- one `--fixture-env` per fixture photographed into the dir, `--shot` on
+  every receipt-backed frame, so both fixtures' receipts date all seven frames (#1595's measured
+  shape). Only `profiles.png` and `profiles-refused.png` moved bytes; the other five re-shot
+  frames are byte-identical. `lock.png` and `testlock.png` stay carried -- census-walled on this
+  host -- and the manifest check says so: the drift arm refuses both at the page's move, the same
+  two FAILs #604 measured on the #591 branch.
+- The gate: `make verify` at `0bdd35c0` (the effect-plus-re-shoot head, clean tree), measured
+  24 Dec 2026 — every clause green up to and including the capture refusal contract (81 attacks,
+  0 problems) and the capture manifest contract (56 rules), then halting at
+  `==> screenshot manifest` with exactly the two census-pair FAILs above. The clauses after the
+  manifest were run individually at this head and are green: the capture manifest attack suite
+  (33 attacks, 0 problems), the empty-selection refusals on all three attack suites, the e2e
+  verdict self-test (24 ok), the fixture window guard, `go vet`, `go build`, `go test -race
+  ./...` (all 13 packages ok, zero race reports -- `cmd/plock` 45.1 s, `internal/schedule`
+  163.5 s, `internal/web` 124.9 s), the two-stage version stamp, dependencies (stdlib only), the
+  cross-builds (darwin/arm64, windows/amd64), and the decision-log union contract (45 ok).
 
 ## What is still owed
 
-- Nothing from #589 itself: all seven enumerated surfaces and the eighth are delivered and
-  verified at this head. The PR's CI rollup on the new head is the pending measurement; the
-  rollup's verdict is the run's, not this page's claim.
-- Carried from the issue-587 page, now resolved and recorded here so the next tick does not
-  re-derive them: (1) #587's `-race` acceptance — re-measured at PR #588's head `5cbf80c0` by
-  the branch_without_pr unit on 21 Dec 2026, `verify: OK` including the race leg on the host
-  where it reproduced, zero race reports; PR #588 merged 2026-12-21T05:25:35Z APPROVED. (2) The
-  two #585 leftovers — `deploy/run-dev.sh`'s legacy key and `docs/security.md`'s clock clause —
-  are #589's items 3 and 4, delivered by this branch, both confirmed fixed at this head rather
-  than carried from the last hand-off's prose.
+- The farm re-take of the census pair by D-0130's testfarm route, tracked as #603 (filed by the
+  #591 unit against that branch's masthead move). This branch's `app.css` move ages the same two
+  frames, so the re-take has to land at a head that carries both moves -- or the two PRs must
+  merge in an order where the re-take PR is last -- or the pair ages again on the second merge.
+  Until then this branch's gate is red on exactly those two frames and its merge is gated on
+  that re-take; the issue stays open behind `Refs #593` until the whole delivery lands.
+- Nothing else is owed by this branch: the ticket's ask is delivered and measured, and the PR's
+  CI rollup on the new head is the pending measurement; the rollup's verdict is the run's, not
+  this page's claim. Reviewer assignment is the supervisor's path, not a tick's (the skill names
+  `FACTORY_REVIEWER`/`FACTORY_REVIEWER_TEAM` as the keys its poke reads).
 
 ## Constraints a stranger would break
 
+- The width override must stay `width: 70px`, never `max-width: 70px`: a max-width override makes
+  the two time boxes resolve to a second computed max-width on the page, and the #202 census arm
+  in `testing/capture/pages.py` refuses `/profiles` outright -- the frame could not be re-taken
+  at all (D-0150's what-lost arm, measured not preferred).
 - The re-take route is the only honest one: a manifest receipt must come from a real capture run
-  (union record per #1595), never a hand-edited row — that is the invention #301/#294 refused,
-  and D-0147's what-lost arm keeps it. If a page source moves again, re-run the fixtures and
-  re-record the union; a re-run without `--out` stages only (`testing/capture/manifest.py`).
-- The legacy-shim pin is a fail-open guard, not decoration: dropping the shim in a refactor makes
-  every pre-#582 document fail the strict decoder with no test going red. The shim and its pin
-  (`internal/config/legacy_timezone_test.go`) stand or fall together.
-- Three "timezone" mentions D-0147 measured as legitimate and left standing: the deprecation
-  record in `cmd/plock/manage_test.go`, `internal/web/profiles_edit_test.go:13`'s name sentence,
-  and `testing/e2e/verdict-selftest.sh:218`'s phrase. They record the deprecation, not the
-  pre-#582 model; a later sweep that "cleans" them erases the record the sweep exists to keep
-  honest.
-- The W237 mutant's note was rewritten to match the measured behaviour; the mutant's patterns
-  were not touched, and editing mutation patterns to make a note match is forbidden — an anchor
-  retires only when the code changes, and here the code did not.
+  (union record per #1595, `--out` publish then `record` in the same sitting), never a hand-edited
+  row -- that is the invention #301/#294 refused. A re-run without `--out` stages only; the
+  record refuses a `--shot` name whose on-disk bytes are not the run's receipt's bytes.
+- The census pair's staleness is the gate's evidence, not a cover-up to route around: the drift
+  arm refuses a carried frame whose page moved (`testing/capture/manifest.py`), and no unit verb
+  re-shoots those two frames on this host -- every logind session here is tty/unspecified while
+  the locker rule accepts ksmserver on X11 or kwin_wayland (#2037, mirrored in `testing/e2e/lib.sh`).
+- `plock` at the repo root and everything under `testing/capture/runs/` and `bin/` are gitignored;
+  a stray untracked directory inside this tree halts the whole queue (#415), so throwaway probes
+  go in `$FACTORY_SCRATCH` and nowhere in the tree.
