@@ -1,94 +1,89 @@
-# NEXT — issue-595 unit: the settings tab's "Back to the dashboard" link goes — the nav's Dashboard entry is the way back, and the merge of #606 lands under it
+# NEXT — issue-600 unit: the accounts page's "Why not" column goes -- the markup drops it, and the two /users frames re-shoot without it
 
-State at push: branch `issue-595`, checkpoint `aa1ccc5a`, one judgement call, D-0152. PR #607 is
-open against `main` at head `a738801b` (opened 24 Dec 2026); this push advances it through the
-merge of origin/main (#606) and the post-merge re-shoot. Merging and review belong to the
-supervisor and the reviewer, not to a tick. The issue's line: "We don't need this link as we can
-just click the dashboard tab". The premise measured true before the edit: every page renders
-inside the shell that holds the Dashboard nav entry on every page, and the settings body's last
-element was the link's own paragraph.
+State at push: branch `issue-600`, checkpoint `7af9dd5a`, one judgement call, D-0159. The PR this
+push opens against `main` carries the delivery; merging and review belong to the supervisor and
+the reviewer, not to a tick. The issue's line: "The \"Why not\" column can be removed from this
+table" -- over a screenshot of the accounts table. The premise measured true before the edit: the
+accounts table's fourth column is headed "Why not" and renders, per row, why the account is not
+managed (`internal/web/templates/users.tmpl`).
 
 ## What this branch shipped
 
-- The removal (`internal/web/templates/settings.tmpl`): the trailing "Back to the dashboard"
-  paragraph and the blank line above it go, and the page now ends on the muted note about the
-  listening address. The way back stands as the shell's nav, which renders the Dashboard entry on
-  every page and which `internal/web/nav_test.go` pins as five hand-written hrefs.
-- The decision (D-0152): settings only, by the ticket's letter. The identical paragraph stands on
-  /lock and /testlock too, and those two templates stay untouched: their committed frames are
-  census-walled rather than receipt-backed (#2037), the manifest's drift arm refuses a carried
-  frame whose page moved, and editing either template would force the farm re-take #603 tracks —
-  a cost the issue does not ask for. The what-lost arm names the all-three and the stylesheet
-  readings.
-- The re-take at the effect head (`2637d229`): the removal moved settings.tmpl, so the settings
-  frame ages with it and the re-take follows per testing/capture/README.md. Both page fixtures
-  re-ran headless at the effect head (6/6 and 1/1 pages fit at 360 and 1024 px, Chrome 159);
-  settings.png re-shot (347110 to 343620 bytes — the page lost its last paragraph), the other six
-  receipt-backed frames came back byte-stable, and the union record re-dated all seven at the
-  effect head with the runs' receipts behind them (#1595's measured shape).
-- The merge (`69362b81`): origin/main advanced with PR #606 (issue-594) while this branch worked —
-  the six info-text strings over the dashboard/profiles/users templates and pages.go, five
-  re-shot frames, a re-dated manifest, and their hand-off. The two conflicts (NEXT.md,
-  manifest.json) resolve to this branch's side, per the #602-merge precedent `bebeb179`, and the
-  manifest is re-recorded after the merge in the next commit. settings.tmpl moved on this side
-  alone, so the settings frame stays this branch's re-shoot; the census pair's sources move on
-  neither side.
-- The post-merge re-shoot (`22a85c48`): the merge moved the five frames' sources, so the drift arm
-  owed every frame a receipt from a commit at or after the merge, and only a real re-run can give
-  it. Both fixtures re-ran at the merge head (6/6 and 1/1 pages fit at 360 and 1024 px); every
-  receipt sha matched the committed bytes exactly — the five merged frames byte-stable against
-  #606's versions, settings byte-stable against this branch's re-shoot — and not one PNG byte
-  moved. The union record re-dated all seven at the merge head. `manifest.py check`: 9
-  photographs current against their sources, the census pair stated as carried, as since #589.
-- The gate: `make verify` at `22a85c48` -- `verify: OK`, the run's terminal echo, printed only
-  after every leg passes. The final head differs from it only by this page's `docs(next)` commit;
-  the hand-off clauses pass at the final head, measured separately (`scripts/check-next-md.sh`).
+- The removal (`5ddbfab0`, D-0159): the column's `<th>` and its per-row `<td>` go from users.tmpl,
+  and the empty-list row's colspan narrows from five to four. The Go side is untouched and must
+  stay so: `Stale` still drives the row's `stale` class and the Assign column's "Stop managing"
+  form (`internal/users/managed.go`).
+- The decision (D-0159): drop the markup, against a stylesheet rule that would hide the column and
+  an emptied column. The issue says removed, and a hidden column is still a column in the DOM and
+  the accessibility tree; the census-wall cost was measured against
+  `docs/screenshots/360/manifest.json` -- users.tmpl is named in the `sources` of exactly two
+  frames while app.css is named in all nine, so the stylesheet reading would age the carried census
+  pair too, behind a farm re-take the issue does not ask for.
+- The re-take (`10e3e077`): the removal moved users.tmpl, so the drift arm owed the two /users
+  frames a receipt from a commit at or after `5ddbfab0`, and only a real re-run can give it. Both
+  page fixtures re-ran headless at the effect head (6/6 and 1/1 pages fit at 360 and 1024 px,
+  Chrome 159.0.8154.58 measured on this host), and the union record re-dated all seven
+  receipt-backed frames at `5ddbfab0` with both runs' receipts (#1595's measured shape).
+- The pixel truth, measured by decoding the IDAT rows of the old and new frames, not by eye:
+  users.png is 360x1317 to 360x1135 -- 182 px shorter, the table reflowing without the column --
+  and its rows 0..480 are identical at the same y, everything above the table unchanged; below row
+  481 the reflow is not a uniform shift (under the 182 px shift 428 of the 654 rows below differ,
+  each row losing its own height). users-no-profiles.png keeps its 360x900 geometry and differs in
+  exactly 20456 pixels, all inside the band x 23..335, y 481..639 -- the table's own band; every
+  pixel outside it is identical after decode. The other five receipt-backed frames came back
+  byte-stable, sha256 unchanged across the run. The re-shoot reproduces: the killed previous
+  pass's run and this one returned sha256-identical bytes for both frames.
+- lock.png and testlock.png stay carried: the removal moves no source they render from, and their
+  bytes did not move.
 
 ## What is still owed
 
-- The PR's CI rollup on the new head is the pending measurement; the rollup's verdict is the
-  run's, not this page's claim. The review verdict and the merge belong to the reviewer and the
-  supervisor; the merge is what fires the PR body's closing verb against #595.
+- The PR's CI rollup on the new head is the pending measurement; the rollup's verdict is the run's,
+  not this page's claim. The review verdict and the merge belong to the reviewer and the
+  supervisor; the merge is what fires the PR body's closing verb against #600.
 - Carried, named here so the next tick does not re-derive it: the census wall. Any commit that
   moves a screenshot source (`internal/web/static/app.css`, `internal/web/templates/page.tmpl`,
   or a page template) ages `lock.png` and `testlock.png` again; the only re-take route is D-0130's
-  testfarm path (clone template 9001 on bottestfarm, run the lock fixtures in-guest under the
-  real loginctl census, retrieve byte-exact, purge=1 with residue verified), and #603 is the open
-  issue tracking it. Neither the removal nor the merge moves a source the census pair renders
-  from, so neither ages them here.
-- Carried from the issue-594 page, named here so the merge does not drop it: the supervisor's
-  quarantine stash `stash@{0}` ("On issue-592: supervisor quarantine address_review:602 ...")
-  holds a previous unshipped attempt at the #602 review answer. It is not this unit's to clean up
-  or to adopt; a person reads it with `git stash show -p stash@{0}` and decides.
-- Blocked on a person: none from this tick.
+  testfarm path (clone template 9001 on bottestfarm, run the lock fixtures in-guest under the real
+  loginctl census, retrieve byte-exact, purge=1 with residue verified), and #603 is the open issue
+  tracking it. This branch's removal moves no source the census pair renders from, so nothing here
+  ages them.
+- Carried from earlier pages, re-measured 24 Dec: the supervisor's quarantine stashes. `stash@{0}`
+  is this unit's -- the killed previous pass's own re-take attempt (three files: the manifest and
+  both /users frames), quarantined at 12:48:46Z; its bytes are sha256-identical to the committed
+  re-take, so nothing in it is owed that the commit does not carry, and it is not this unit's to
+  clean up. `stash@{2}` is the #602 quarantine (`address_review:602`, moved down from `stash@{0}`
+  by two newer stashes since that page was written); a person reads it with
+  `git stash show -p stash@{2}` and decides.
+- Pre-existing drift, measured and named rather than carried silently: the prose comments in
+  `internal/web/state_vocabulary_test.go` cite `users.tmpl:43` for the stale/unmanaged row pair.
+  That row was line 38 on main before this branch and is line 37 after the drop; the citation was
+  accurate when written (2088043c) and drifted before issue-600. No gate reads the comment's
+  coordinate -- the test's own strings are inline literals -- but a future unit that touches
+  users.tmpl should re-aim them in the same commit, per the log's pointer rule.
 
 ## Constraints a stranger would break
 
-- A re-run of a page fixture without `--out` stages only: it refreshes `testing/capture/runs/`
-  (the receipt re-dated at the current HEAD) and leaves `docs/screenshots/360/` untouched. The
-  committed set moves only through the driver's publish (`--out docs/screenshots/360 --overwrite`),
-  and a single-fixture publish refuses another fixture's frame once the merged bytes and the
-  manifest disagree about it — measured 24 Dec on this branch's merge: the pages publish refused
-  `users-no-profiles.png` (#207's shape) with docs/ untouched, and the honest repair was the
-  staged re-run of both fixtures plus the union record, which matched every receipt to the disk
-  bytes.
+- After `manifest.py record` has run at a head, no history rewrite (amend or rebase) -- it orphans
+  the receipt chain (#2497); refine in a separate commit on top. The receipt's head (`5ddbfab0`)
+  must stay reachable in the final history.
 - The union record shape: one `--fixture-env` per fixture, `--shot` on every receipt-backed frame;
-  receipts live in the gitignored `testing/capture/runs/`, so a re-record without the census
-  pair's fixture-envs drops their receipt blocks (#1595), and the drift arm refuses a carried
-  frame whose page moved (#2037). A receipt is never hand-written — that is the invention
-  #301/#294 refused, and D-0152's what-lost arm keeps it.
-- Anchored citations in the decision log re-aim when a merge shifts their files (AGENTS.md); the
-  gate refuses the shifted head until the re-aim lands — measured on #606's own merge, where the
-  red run named exactly the two citations `52e98f2d` repairs. This branch's merge shifted none of
-  D-0152's cited files, and the gate ran green at the merge head.
-- A template comment between two inline elements must not carry a trailing dash that points at
-  the second element: the action deletes the whitespace on the side its dashes point at, and the
-  separator between a label and its box is exactly that whitespace (#592's lesson, pinned by the
-  two byte guards in `internal/web/pages_test.go`). The template still reads fine when it
-  happens; the guards are what catch it.
+  receipts live in the gitignored `testing/capture/runs/`, so a re-record without the census pair's
+  fixture-envs drops their receipt blocks (#1595), and the drift arm refuses a carried frame whose
+  page moved (#2037). A receipt is never hand-written -- that is the invention #301/#294 refused.
+- A re-run of a page fixture without `--out` stages only: it refreshes `testing/capture/runs/`
+  (the receipts re-dated at the current HEAD) and leaves `docs/screenshots/360/` untouched. The
+  committed set moves only through the driver's publish
+  (`--out docs/screenshots/360 --overwrite`).
+- The `plock` binary at the tree root is gitignored, and the fixtures require it built from current
+  sources (templates are go:embed): `go build -o plock ./cmd/plock` before every re-take -- a
+  stale binary serves the page it was built from, and the browser photographs what the daemon said.
+- Anchored citations in the decision log re-aim when a file moves (AGENTS.md); the gate refuses the
+  shifted head until the re-aim lands. D-0151's users.tmpl citation was re-aimed from :44 to :43
+  in the effect commit itself, the quote intact.
+- A template comment between two inline elements must not carry a trailing dash that points at the
+  second element: the action deletes the whitespace on the side its dashes point at (#592's
+  lesson, pinned by the two byte guards in `internal/web/pages_test.go`).
 - The decision allocator left this repository with the harness (D-0103): the next D-number is
   computed by hand as the first free id above the union of the working tree, HEAD and every ref,
-  and the entry names the measurement. D-0152's entry carries it.
-- The nav is five hand-written hrefs pinned by `internal/web/nav_test.go`, and the page shell
-  (`internal/web/templates/page.tmpl`) is the one place it lives: removing a body link does not
-  touch it, but adding or reordering a nav entry is a nav change with its own pin.
+  and the entry names the measurement. D-0159's entry carries it.
