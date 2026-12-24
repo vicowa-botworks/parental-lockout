@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-21T06:36:50Z",
-  "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+  "captured_at": "2026-12-24T02:36:56Z",
+  "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
   "pages": [
     {
       "capture": {
@@ -20,9 +20,9 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "10135e14c0b9ad6e3128ecc3d99a956385cbd6f36abea4d6e8e5a846f6ff4298"
       },
       "png": "audit.png",
@@ -69,9 +69,9 @@
       },
       "page": "/",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "9c594f6ad6e7d5ca5cca0ec7943f5f30ad461a1799dfb29cce9f9c86578f47d2"
       },
       "png": "dashboard.png",
@@ -116,9 +116,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "97608d7701b25402c54605775d8f47781c3a1f101d933563edd6c1858cd581c0"
       },
       "png": "profiles-refused.png",
@@ -129,7 +129,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "3971c60fd8ffecd780b664e24e9bcc7955343ff7"
+      "sources_rev": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858"
     },
     {
       "capture": {
@@ -143,9 +143,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "2a410df1c6d7239fc96d1ce705bb93599f701e4a1df62610df174986e30e585d"
       },
       "png": "profiles.png",
@@ -156,7 +156,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "3971c60fd8ffecd780b664e24e9bcc7955343ff7"
+      "sources_rev": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858"
     },
     {
       "capture": {
@@ -170,9 +170,9 @@
       },
       "page": "/settings",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "95494ba25af699db80ed94eafdb271dc276047e0bd1dc85ef250a4838c160765"
       },
       "png": "settings.png",
@@ -183,7 +183,7 @@
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "3774093da3f5a06d02dd23e24c92ca317bd3e4be"
+      "sources_rev": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858"
     },
     {
       "capture": {
@@ -214,9 +214,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-21T06:32:31Z",
+        "at": "2026-12-24T02:36:36Z",
         "fixture": "pages-noprof",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "c4461826e36bf8a23674cb7a66d3a8fafb1c9b0bfbfd9ca35b89f0d999604267"
       },
       "png": "users-no-profiles.png",
@@ -241,9 +241,9 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-21T06:31:39Z",
+        "at": "2026-12-24T02:36:28Z",
         "fixture": "pages",
-        "head": "e4d717c144c1eb6802c3e9055acc5282c2b1ee39",
+        "head": "90e8c6ff91d2039ace2904bcb3b8c73a9cd8f858",
         "sha256": "d07b74fa55f204f609d7231991f55a73f0304b19aced29ab03c440b2b1f91c25"
       },
       "png": "users.png",
