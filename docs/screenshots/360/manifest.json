@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-24T08:32:24Z",
-  "head": "574322abb91115d4259146d213fd3821318a8028",
+  "captured_at": "2026-12-24T22:22:37Z",
+  "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
   "pages": [
     {
       "capture": {
@@ -20,9 +20,9 @@
       },
       "page": "/audit",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
         "sha256": "be4d04eb19175c8246d94cc3e0daf732c289ca1fe4a7678a46faba8bd21a34a1"
       },
       "png": "audit.png",
@@ -69,9 +69,9 @@
       },
       "page": "/",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
         "sha256": "fdfca62a54f8faf7368d56620ea65b9b73fb297e16aa3cf5926b6e91fd0f07e4"
       },
       "png": "dashboard.png",
@@ -116,9 +116,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
         "sha256": "6496ed75e8c57acc3f6e125d8429d4472f8ed33f508caeba1308d00dbf521438"
       },
       "png": "profiles-refused.png",
@@ -143,9 +143,9 @@
       },
       "page": "/profiles",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
         "sha256": "74fdd2bb0f89bf50c9d5692b48d4a1bf645158801b284b294cda2837f3084152"
       },
       "png": "profiles.png",
@@ -170,9 +170,9 @@
       },
       "page": "/settings",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
         "sha256": "9e0b982cf1111928862e1f6087207ac13f377d1dd1f773c1413dfd9a660d428f"
       },
       "png": "settings.png",
@@ -214,20 +214,20 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-24T08:32:14Z",
+        "at": "2026-12-24T22:21:41Z",
         "fixture": "pages-noprof",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
-        "sha256": "bf23eadd77141923121403fe9b691e7df5b1c53acc089778e5693a3e6c87fd35"
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
+        "sha256": "1a82b3498a23a8e2cf72ad00c6787dd5c92771fa12a7174ba2d2e2157e25face"
       },
       "png": "users-no-profiles.png",
-      "png_sha256": "bf23eadd77141923121403fe9b691e7df5b1c53acc089778e5693a3e6c87fd35",
+      "png_sha256": "1a82b3498a23a8e2cf72ad00c6787dd5c92771fa12a7174ba2d2e2157e25face",
       "sources": [
         "internal/web/templates/users.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "574322abb91115d4259146d213fd3821318a8028"
+      "sources_rev": "93eb67c6e171493b79c9cb1a97c42f622f917d20"
     },
     {
       "capture": {
@@ -241,20 +241,20 @@
       },
       "page": "/users",
       "photographed": {
-        "at": "2026-12-24T08:32:10Z",
+        "at": "2026-12-24T22:20:53Z",
         "fixture": "pages",
-        "head": "574322abb91115d4259146d213fd3821318a8028",
-        "sha256": "1fea48b43bda9ed70bbad95b09f13166ed9cf2cb06ee99b77b7646db3963df4d"
+        "head": "93eb67c6e171493b79c9cb1a97c42f622f917d20",
+        "sha256": "09e809f8343fb7e9d347ba059b4d9f2a46e7843ffb3d3c4bf37f8e6bd34ccf84"
       },
       "png": "users.png",
-      "png_sha256": "1fea48b43bda9ed70bbad95b09f13166ed9cf2cb06ee99b77b7646db3963df4d",
+      "png_sha256": "09e809f8343fb7e9d347ba059b4d9f2a46e7843ffb3d3c4bf37f8e6bd34ccf84",
       "sources": [
         "internal/web/templates/users.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "574322abb91115d4259146d213fd3821318a8028"
+      "sources_rev": "93eb67c6e171493b79c9cb1a97c42f622f917d20"
     }
   ],
   "schema": "capture-manifest/2",
