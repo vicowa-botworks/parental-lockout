@@ -8,7 +8,7 @@
   {{else if not .Profiles}}
     There are no profiles yet, so no account can be locked out.
   {{else}}
-    A profile is the set of windows that lock a child out. Several accounts can share one.
+    A profile is a set of lock-out windows. Several accounts can share a single profile
   {{end}}
 </p>
 
@@ -38,9 +38,8 @@
     </p>
     <button type="submit">Create profile</button>
     <p class="muted">
-      Every window added to it is read in this machine's own clock. The profile starts with no
-      windows and no accounts, which locks nobody out until you add both. Its id is made from
-      the name.
+      The profile starts with no windows and no accounts, which locks nobody out until you
+      add both. Its id is made from the name.
     </p>
   </form>
 </section>
@@ -60,7 +59,10 @@
       <label for="rename-{{.ID}}">Rename this profile</label>
       {{- /* The current name is what the box holds on a normal load; the typed one is what it
              holds after a refusal, so the parent edits what they wrote instead of retyping it
-             from memory (#138). */ -}}
+             from memory (#138). The trailing dash is deliberately absent: the whitespace this
+             action would trim is the separator between the label above and the box below, and
+             without it the two render touching (#592 -- #108's failure arriving through a form
+             instead of the masthead). */}}
       <input id="rename-{{.ID}}" type="text" name="name"
              value="{{if .EchoRename}}{{.EchoRename}}{{else}}{{.Name}}{{end}}" required>
       <button type="submit">Save name</button>
@@ -135,10 +137,10 @@
 
     <p>
       <label for="start-{{.ID}}">From</label>
-      <input id="start-{{.ID}}" type="text" name="start" inputmode="numeric"
+      <input id="start-{{.ID}}" class="time-input" type="text" name="start" inputmode="numeric"
              placeholder="21:00" size="5" value="{{if .EchoRule}}{{.EchoRule.Start}}{{end}}">
       <label for="end-{{.ID}}">Until</label>
-      <input id="end-{{.ID}}" type="text" name="end" inputmode="numeric"
+      <input id="end-{{.ID}}" class="time-input" type="text" name="end" inputmode="numeric"
              placeholder="06:30" size="5" value="{{if .EchoRule}}{{.EchoRule.End}}{{end}}">
     </p>
 
@@ -165,8 +167,8 @@
       <button type="submit">Create copy</button>
     </p>
     <p class="muted">
-      The copy starts with {{if eq (len .Rules) 0}}no windows{{else}}the same {{len .Rules}} window{{if gt (len .Rules) 1}}s{{end}}{{end}},
-      read in this machine's own clock, and no account assigned to it.
+      The copy starts with {{if eq (len .Rules) 0}}no windows{{else}}the same {{len .Rules}} window{{if gt (len .Rules) 1}}s{{end}}{{end}}
+      and no account assigned to it.
     </p>
   </form>
 

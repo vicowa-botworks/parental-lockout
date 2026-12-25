@@ -40,10 +40,17 @@
            locking children out" the moment a body was truncated or a control dropped, which is the
            one reading this project refuses to make silently (#873). Two named positions, and a
            request carrying neither is refused. */ -}}
+    {{- /* One option per paragraph (#597): the pair stands in a column at every screen
+           width, and a paragraph is a block box, so the two labels stack at any width with
+           no rule and no new class -- the shared `label:has()` rule in app.css keeps each
+           label an atomic inline-flex box, so the capture census still measures the pair
+           that way (#202), and the column is the paragraphs' own, not a selector's. */ -}}
     <p>
       <label><input type="radio" name="enforcement" value="on" required
                     {{if .Enforcement}}checked{{end}}>
         On &mdash; enforce the schedule</label>
+    </p>
+    <p>
       <label><input type="radio" name="enforcement" value="off" required
                     {{if not .Enforcement}}checked{{end}}>
         Off &mdash; stop locking everyone out</label>
@@ -95,22 +102,39 @@
            the secret in the page source, in the browser cache, and in anything that screenshots the
            screen &mdash; so on this form a refusal costs you your typing, and that is the correct
            trade for a secret. */ -}}
+    {{- /* One field is a label line and a box line, never a line of two inline boxes (#598): the
+           label stands on its own paragraph above the box it names, at every screen width. The
+           width model caps a typed field at 22ch, so on any page wider than label plus box the two
+           share one line -- the ticket's screenshot is the column at every width, not the desktop's
+           side-by-side. The column is the paragraphs' own block boxes: no rule, no new class, no
+           media query, the shape #597's pair took. The stylesheet stays out of it for a measured
+           reason: app.css is in every page's source set, so a rule there would age all nine
+           committed frames -- including the two census-walled ones that cannot be re-shot on this
+           host -- while this template ages settings.png alone, and this host re-shoots it. The
+           split also retires the #592 separator worry for these three pairs: with the label in its
+           own paragraph, no trim between them can bring label and box onto one line. */ -}}
     <p>
       <label for="current-password">Current password</label>
+    </p>
+    <p>
       <input id="current-password" type="password" name="currentPassword"
              autocomplete="current-password" required>
     </p>
     <p>
       <label for="new-password">New password</label>
+    </p>
+    <p>
       {{- /* autocomplete="new-password" is load-bearing, not decoration. A password manager that
              offers to fill the stored credential into the new-password box produces a rotation to
              the password that is already set, which this page refuses &mdash; and an operator who
-             was offered the fill has no way to work out why. */ -}}
+             was offered the fill has no way to work out why. */}}
       <input id="new-password" type="password" name="newPassword"
              autocomplete="new-password" minlength="{{.MinPasswordLen}}" required>
     </p>
     <p>
-      <label for="confirm-password">Type the new password again</label>
+      <label for="confirm-password">Confirm new password</label>
+    </p>
+    <p>
       <input id="confirm-password" type="password" name="confirmPassword"
              autocomplete="new-password" minlength="{{.MinPasswordLen}}" required>
     </p>
@@ -147,13 +171,25 @@
            not have a safe-looking default. A <select> always has a selected option, so a form that
            lost its selection in transit would silently submit whichever entry the browser happened
            to light up. Three named positions, and a request carrying none is refused. */ -}}
+    {{- /* One entry per line, a column and not a run (#599). The trio and the two path boxes
+           each sit on their own line, so a label is read beside its own control and never
+           beside the next field's. The label text keeps its single line wherever the
+           viewport allows it; it wraps inside the label box only when the space is too
+           small, which is the case the issue's example shows at 464 px. The column is
+           markup and not a stylesheet rule on purpose: a rule in app.css would move the
+           sources of every photographed page and age all nine frames, where this edit
+           ages settings.png alone. */ -}}
     <p>
       <label><input type="radio" name="tls" value="auto" required
                     {{if eq .TLSMode "auto"}}checked{{end}}>
         Automatic -- mint a self-signed certificate</label>
+    </p>
+    <p>
       <label><input type="radio" name="tls" value="custom" required
                     {{if eq .TLSMode "custom"}}checked{{end}}>
         My own certificate</label>
+    </p>
+    <p>
       <label><input type="radio" name="tls" value="off" required
                     {{if eq .TLSMode "off"}}checked{{end}}>
         No TLS -- plain HTTP</label>
@@ -164,13 +200,20 @@
            enumerated by a test that refuses them; a stylesheet-driven disclosure would hide the
            boxes from an operator whose browser ignored it, which is the one time they need to see
            them. They are inert under the other two modes, and the prose below says so. */ -}}
+    {{- /* The label on its own line and the box under it, the same column as the trio above:
+           the label names the box, and on one line together the box sits beside the words
+           that name it and reads as part of the sentence (#599). */ -}}
     <p>
       <label for="cert-file">Certificate file (under "my own certificate")</label>
+    </p>
+    <p>
       <input id="cert-file" type="text" name="certFile" value="{{.CertField}}"
              autocomplete="off" spellcheck="false">
     </p>
     <p>
       <label for="key-file">Private key file</label>
+    </p>
+    <p>
       <input id="key-file" type="text" name="keyFile" value="{{.KeyField}}"
              autocomplete="off" spellcheck="false">
     </p>
@@ -219,6 +262,4 @@
   binds and what it asks the desktop to do, so each needs its own way of saying
   "you have just cut yourself off" before it is safe to offer as a form.
 </p>
-
-<p><a href="/">Back to the dashboard</a></p>
 {{end}}
