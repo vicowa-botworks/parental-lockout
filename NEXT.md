@@ -1,45 +1,69 @@
-# NEXT — issue-599 unit: the transport column, the two conflict merges against main, the three-column re-shoot, and the review's citation repair
+# NEXT — issue-591 unit: the sign-out control lands on the masthead's name row; the merge against main is resolved in place and the capture lane is owed a re-take
 
-State at push: branch `issue-599`; the substantive head is the repair commit `43b14cd3`,
-carried by this hand-off's own docs-only commit. PR #612 is open against `main` (opened
-24 Dec 2026). Merging and review belong to the supervisor and the reviewer, not to a tick. The issue's line: "Change the entry fields in the "How this page is reached"
-section to a column layout", with the note that the label text should stay on a single line
-unless the space available is too small.
+State at push: branch `issue-591`; this head is the in-place merge of `origin/main`
+(`d877473b`) into `issue-591`, resolving PR #604's CONFLICTING/DIRTY state. One judgement
+call, D-0175, checkpoint `2cf99007`. Merging and review belong to the supervisor and the
+reviewer, not to a tick. #591 asked for the logout button to move to the right top; D-0148
+chose the masthead's name row — the form leaves `<nav>` for a new `.masthead__top` flex row,
+right of the product's name, and the nav keeps its five entries.
 
 ## What this branch shipped
 
-- The reflow (`internal/web/templates/settings.tmpl`): the transport fieldset's five entry
-  fields stack as a column — one `<p>` per entry, the label line above its box; the three
-  radios (auto / custom / off) and the two path boxes each get their own block. Markup-only:
-  no new class names, and `internal/web/static/app.css` untouched — D-0158 weighed the
-  markup rewrap over the stylesheet readings, because an app.css rule would age all nine
-  photographed frames.
-- Two in-place conflict merges against main, D-0171 (at `735f2f4d`) and D-0172 (at
-  `f30ff7ee`): #597's enforcement-pair column and #598's password column meet #599's
-  transport column, and each merge re-shot the merged tree's settings frame and
-  union-recorded it from fresh receipts. The human approval of `86f55990` was consumed by
-  those pushes; D-0172's what-lost discloses it and the pull request carries the
-  disclosure.
-- The review's repair at `43b14cd3`: D-0172's five unanchored citations now carry the
-  fragments the reviewer named, each read at its cited line and measured unique in its
-  file; the decision-log debt measures 191, the recorded number. No new judgement was
-  taken, so no new entry and no checkpoint -- the genre precedent is 74215518 and the four
-  repairs before it, each recording its measurement in the message.
-- The gate: `make verify` at the repair head -- verify: OK.
+- The move itself (`f0c56779`): the logout form moves whole into `.masthead__top` beside the
+  name (`internal/web/templates/page.tmpl`, `internal/web/static/app.css`); the nav's five
+  entries stay; `internal/web/state_vocabulary_test.go` follows the shell's new shape.
+- The re-take (`d03ffde7`): the move ages all nine recorded frames — the stylesheet and
+  `page.tmpl` moved, so every frame's recorded page moved. The seven receipt-backed frames were
+  re-shot on this host's Chrome 159.0.8154.58: the pages fixture green 6/6 at both viewports,
+  then the pages-noprof fixture, then one union record over both `--fixture-env`s and all seven
+  `--shot` frames, so both fixtures' receipts date every frame (#1595's measured shape — the
+  second auto-record alone would have dropped the first fixture's receipt blocks).
+- The census pair stays carried (`lock.png`, `testlock.png`): both pages need a real lockable
+  session and the host's logind census is all tty/unspecified while the locker rule accepts
+  ksmserver on X11 or kwin_wayland (`internal/platform/locker.go`). Filed as #603 with the
+  D-0130 farm route and the #586 precedent.
+- The transcription follow-through (`48b3a1b3`): the re-transcribed `_NAV_ROWS`/`NAV_HEADER`
+  left three hard-coded transcription-side fragments in the refusal-contract rules; the needles
+  now quote the tree they were re-measured on, 91/91 hold.
+- The in-place merge against main (this head, D-0175): `origin/main` (`d877473b`) merges into
+  `issue-591`. Eight paths conflicted — `NEXT.md`, `docs/screenshots/360/manifest.json` and the
+  six page PNGs (`dashboard`, `profiles-refused`, `profiles`, `settings`, `users-no-profiles`,
+  `users`); `internal/web/static/app.css` auto-merged with both intents (the masthead's
+  `.masthead__top` row and main's column work coexist). The capture lane takes issue-591's side
+  for the conflicted manifest and the six PNGs, so the merged tree carries this branch's
+  masthead-era bytes; `audit.png`, `lock.png` and `testlock.png` were one-sided and the merge
+  resolved them. The census pair's on-disk bytes are main's farm re-take.
 
 ## What is still owed
 
-- Re-review: hermesvicowa's REQUEST_CHANGES was filed at `bad19706`; the head now carries
-  the repair, and whether the five anchors answer it is the reviewer's to repeat. The ask
-  is the supervisor's to place.
-- The merge: the supervisor's move, not a tick's.
-- The PR body is the stale half of the round: it still quotes `make verify` OK at
-  `2674ee65`, the first re-shoot's byte counts (343620 -> 344137; the delivered frame is
-  344672), and "3 carried, 3 dated" (the head's manifest check reads 2 carried and 2 dated
-  on the file's arithmetic). No body-edit verb exists on the dispatch box, so the
-  correcting comment posted with this push supersedes it; a body rewrite is a web-UI act.
-- Constraints a stranger would break: no commit on this branch may move
-  `internal/web/static/app.css` or the page templates without aging the carried frames
-  (lock, testlock) again -- the next re-take is the farm route (~64-minute data-plane
-  window). And `testing/capture/manifest.py record` has run at `bad19706`: no history
-  rewrite on this branch from here, entries refine in follow-up commits only.
+- The capture-lane re-take. The merge moves `app.css` and the shared shell, so at this head all
+  nine recorded frames are stale: the seven receipt-backed ones photograph the page before the
+  merge's stylesheet move, and the census pair's photograph predates the merge too. This head
+  ships with `make verify` red at `==> screenshot manifest` — the disclosed census wall (#603)
+  plus the drift the merge introduces — and the re-take is the follow-up that clears it. It is
+  not this tick's to run: the census pair needs the farm route's ~64-minute data-plane window
+  (#2037/#586/#2412), which does not fit a tick's 2700 s ceiling, and the web frames need the
+  same re-take pass to stay honest together.
+- #603: the census pair's farm re-take. Until it lands, `make verify` is red on this branch at
+  `==> screenshot manifest`, and the same will red on `main` once the masthead move is in. The
+  re-take route, the budget and the precedent are in #603's body.
+- The PR's CI rollup on the pushed head is the pending measurement; the rollup's verdict is the
+  run's, not this page's claim.
+
+## Constraints a stranger would break
+
+- The census pair's receipts are gone on purpose: #589's union re-record dropped them per #1595
+  (receipts live in gitignored `testing/capture/runs/`, so a re-record without their fixture-envs
+  cannot carry them forward). Do not "repair" the pair by hand-editing a row or synthesizing a
+  receipt — that is the invention #301/#294 refused, and only new PNG bytes from a real run clear
+  the drift arm.
+- `testing/capture/manifest.py record` must run before the drift arm is satisfied, and once it
+  has run no history rewrite may orphan the receipt chain (#2497): refine entries in follow-up
+  commits only.
+- The union record is the only honest multi-fixture record (#1595): one `--fixture-env` per
+  fixture photographed into the same `--dir`, `--shot` on every receipt-backed frame. A single
+  fixture's auto-record over a committed set drops the other fixture's receipts.
+- The farm re-take's budget is real: the ~64-minute data-plane window measured on #2037/#586 does
+  not fit a tick's 2700 s ceiling. A tick that attempts it mid-budget leaves the farm in an
+  unknown state; #603's re-take belongs to a unit with the window, purge=1 and residue
+  verification included.
