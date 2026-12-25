@@ -69,7 +69,23 @@ cached as immutable for a year.
       No trimming dashes anywhere in this block: the whitespace between the label, the heading and
       `<nav>` is the only thing separating inline elements, and this file has already shipped two
       of them welded together that way. */}}
-  <p class="masthead__name">parental lockout</p>
+  {{/* #591: the sign-out control moves out of the <nav> below and onto the product's name,
+      right-aligned, on the same line -- "the same place on every screen size which is the right
+      top of the screen". The row is `masthead__top`: the name keeps its `masthead__name` class
+      and the <h1> keeps its place under it, so every guard that reads the header's top reads the
+      same document -- the byte-level heading and skip-link guards in the Go suite, and the
+      capture's header box, which spans the row. The form moves whole -- wrapper, csrf field and
+      button -- so the nav's own entries and the POST form's method stay exactly as #219 left
+      them. */}}
+  <div class="masthead__top">
+    <p class="masthead__name">parental lockout</p>
+    {{- /* A plain POST form, so the token has to travel in the body: csrfMiddleware
+         reads the `csrf` field (or the header, which a form cannot set). */ -}}
+    <form method="post" action="/logout" class="inline-form">
+      {{with .CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
+      <button type="submit" class="linklike">Sign out</button>
+    </form>
+  </div>
   <h1>{{template "title" .}}</h1>
   <nav>
     {{/* Every entry asks the shell whether it is the reader's own section, and says so in the
@@ -105,12 +121,6 @@ cached as immutable for a year.
         "ProfilesSettings" in the masthead and the 360 px photograph is what showed it.
         TestTheMastheadLinksAreSeparatedInTheRenderedBytes is the guard. */}}
     <a {{if .IsCurrent "/settings"}}aria-current="page" {{end}}href="/settings">Settings</a>
-    {{- /* A plain POST form, so the token has to travel in the body: csrfMiddleware
-         reads the `csrf` field (or the header, which a form cannot set). */ -}}
-    <form method="post" action="/logout" class="inline-form">
-      {{with .CSRF}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
-      <button type="submit" class="linklike">Sign out</button>
-    </form>
   </nav>
 </header>
 <main id="main">
