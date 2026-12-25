@@ -40,8 +40,18 @@ push is to `issue-603` only, so #609's APPROVED head at `fce16aa1` (hermesvicowa
   drift arm measures. The merged head's manifest state is the base's: the union record at
   `5a7ca39c` re-dated the seven receipt-backed frames at `ee4b5c5c`, and `manifest.py check`
   reads exactly two problems, both the census pair -- the #603 debt, disclosed, not new.
-- The gate at the pushed head: carried by the docs follow-up on top of this merge, measured
-  there -- the same shape D-0167's wave left here.
+- The gate at the pushed head, measured: `make verify` is green through `==> capture manifest
+  contract` (56 rules) and red at `==> screenshot manifest` with exactly the two census-pair
+  problems -- `lock.png` and `testlock.png`, each predating the page's move -- and
+  `make: *** [Makefile:111: verify] Error 1`. That is the base head's disclosed gate and nothing
+  new; the census re-take above is what turns it green. The clauses verify does not reach past
+  that stop were run directly and pass: the capture manifest attack suite (33 attacks, 0
+  problems, 9 hole classes listed), the empty-selection refusal (all three attack suites refuse
+  both a no-match filter and the empty one), the e2e verdict self-test (24 ok, 0 failed), the
+  fixture window guard, `go vet ./...`, `go build ./...` and `go test -race ./...` (every package
+  ok), the version stamp (both probes ok), the dependencies guard (stdlib only), the cross-builds
+  (all targets compile) and the decision-log union self-test (45 ok). `check-decisions.py` reads
+  clean at the merge head (151 entries, 319 citations, debt 191 unchanged, 0 refused).
 
 ## What is still owed
 
