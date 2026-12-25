@@ -1,87 +1,88 @@
-# NEXT — issue-593 unit: PR #605's second conflict with main is resolved — #613's column drop meets the 70 px time boxes, the merged tree is re-shot, and all nine frames stand receipt-backed
+# NEXT — issue-597 unit: the settings page's on and off options stand in a column, one option per paragraph
 
-State at push: branch `issue-593`, checkpoint `29e5f76b`, one judgement call, D-0162. The dispatch
-named PR #605 CONFLICTING/DIRTY against `main` a second time and ordered it resolved in place,
-keeping both intents; main had advanced past the branch's point with #613's removal of the accounts
-page's "Why not" column (`5ddbfab0`) and its re-shoot of the two /users frames without it. A
-conflicting branch admits no other move for a unit — no rebase, no force-push available — and a
-replacement stacked branch would leave #605 dirty forever, which is the defect named, so the
-resolution rides here: the merge of origin/main (`b46ff42e`) landed as `baf023be` (D-0162) and the
-post-merge re-shoot + union record as `1c2b8278`. PR #605's head `7810f52a` was human-APPROVED when
-this dispatch arrived, and the conflict-resolution push burns that approval — unrecoverable by any
-verb the unit has, the review reads DISMISSED — so the pull request waits on review behind this
-resolution (D-0155 and D-0162 both name the cost). Merging and review belong to the supervisor and
-the reviewer, not to a tick.
+State at push: branch `issue-597`, two judgements on the record -- D-0154 (the move) and D-0164
+(the conflict merge) -- and the review's decision-log repairs at `74215518`. The pull request for
+#597 is open (#610); the re-review verdict and the merge belong to the reviewer and the supervisor,
+not to a tick. The issue's line: "Put the on and off options on the settings page in a column for
+all screen widths".
 
 ## What this branch shipped
 
-- The merge (`baf023be`, D-0162): the conflicts divide by kind. `NEXT.md` and
-  `docs/screenshots/360/manifest.json` are texts both sides rewrote — this branch's issue-593
-  hand-off and nine-frame union record against issue-600's hand-off and main's seven-frame
-  re-dating at `5ddbfab0`. The two /users frames carry no conflict: the branch's copies are
-  byte-identical to the merge base, so main's no-column bytes land clean and `users.tmpl` takes
-  main's side clean with them. The manifest resolves to main's side for the measured mechanical
-  reason D-0155 named: the merged on-disk bytes for the two /users frames are main's no-column
-  bytes, and main's manifest is the side whose `png_sha256` agrees with them. `NEXT.md` resolves to
-  this branch's side and is rewritten here as this unit's hand-off, carrying forward issue-600's
-  still-true lines (#337).
-- The re-shoot (`1c2b8278`): the merge moves the two /users frames' source (`users.tmpl` at
-  `5ddbfab0`), so the drift arm owes them a receipt from a commit at or after the merge, and only a
-  real run can give it. Both page fixtures re-ran headless at the merge head (6/6 and 1/1 pages fit
-  at 360 and 1024 px, the #202 census holding), and the union record names all nine — one
-  `--fixture-env` per fixture, `--shot` on every receipt-backed frame (#1595's measured shape,
-  D-0156's what-lost): the seven page frames off fresh host receipts, the census pair off the
-  surviving farm receipts in `testing/capture/runs/`.
-- The census pair owed no farm re-take this time — unlike D-0155's merge, which aged it and sent its
-  re-take to #603's farm run. This merge moves no source the census pair renders from
-  (`lock.tmpl`, `testlock.tmpl`, `page.tmpl`, `app.css` all untouched on main's side), its pixels
-  did not move, and its farm receipts survive on disk for the record to re-stamp from; a farm run
-  would spend the ~64-minute data-plane window (#2037, #586) to re-prove unchanged pixels.
-- The pixel truth, measured by sha256 of every file before and after the re-shoot, not by eye: all
-  nine PNGs are byte-identical across the run — the merged tree renders exactly the committed bytes.
-  This branch's 70 px rule applies only to `.time-input` elements, which live in `profiles.tmpl`
-  alone (measured: the class names two matches, both in `profiles.tmpl`), so the accounts page —
-  main's columnless markup — renders main's no-column bytes unchanged, and the five sibling page
-  frames come back byte-stable.
-- The gate: `make verify` measured at `1c2b8278` — every clause green including the screenshot
-  manifest (`manifest.py check` rc=0: 9 photographs current, all nine receipt-backed) and the
-  decision-log contract; the CI rollup on the pushed head is the pending measurement.
+- The move (`internal/web/templates/settings.tmpl`, `363d1314`, D-0154): each option of the
+  enforcement pair stands in its own `<p>`, so the column is the paragraphs' own block boxes at
+  every screen width -- no rule, no new class, no media query. The #202 census still measures the
+  pair as before: `/settings` at `groups=5`, `states=1 drawn=1` at both viewports, and the pages
+  fixture passed 6/6 at 360 and 1024 px on the re-shoot that followed.
+- The conflict merge (`22b617b5`, D-0164): `origin/main` merged in place. `NEXT.md` took this
+  branch's side; `docs/screenshots/360/manifest.json` took main's, by the measured mechanical
+  reason D-0162 names -- the cleanly merged frames carry main's bytes after the merge, and `record`
+  refuses a frame whose bytes moved and that the run does not name. The human approval on
+  `478a92d7` was consumed by the push, as D-0164's what-lost arm names; the pull request returns
+  to review, and the disclosure is on the PR.
+- The re-shoot at the merge head (`a6a34a56`): the merged tree's seven page frames re-shot and
+  union-recorded from fresh receipts, so the manifest's identity arm is satisfied at the head the
+  review graded. `manifest.py check` at `74215518` answers rc 0: nine photographs current, the
+  census pair carried (`carried_from baf023bec`), two frames dated by the file's arithmetic rather
+  than a receipt (#302's shape).
+- The decision-log repairs (`74215518`): the review's eight gate problems at `a6a34a56` --
+  D-0164's heading shape (`## D-NNNN · `, the parser's ENTRY), its Options pipe-split, its
+  verbatim `Chose:`, its bare-sha `Checkpoint:` (`68ff721ad844eb983ac748bd740b66ccf5b44e88`, the
+  branch's own pre-merge checkpoint), D-0154's `app.css` pointer re-aimed at `:605` where the merge
+  shifted the line, the ambiguous `README.md` citation re-pathed to
+  `testing/capture/README.md:671`, and the two `manifest.py` citations re-anchored in the form
+  D-0155, D-0156 and D-0162 already use. The debt returns to the recorded 191 and the ratchet
+  judges again. No new judgement was taken, so no new entry and no checkpoint: the four repairs
+  before these (a4775c3b, 0a61c1de, cf056cf7, 52e98f2d) set the shape.
+- The gate at `74215518`: `make verify` runs every clause to the terminal `verify: OK` echo. The
+  final head differs from it only by this page's `docs(next)` commit; the hand-off clauses pass at
+  the final head, measured separately (`scripts/check-next-md.sh`).
 
 ## What is still owed
 
-- PR #605 waits on review: the approval was burned by the conflict-resolution push (D-0155, D-0162),
-  and the review now reads DISMISSED. Reviewer assignment is the supervisor's path, not a tick's.
-- The CI rollup on the new head is the pending measurement; the rollup's verdict is the run's, not
-  this page's claim. The review verdict and the merge belong to the reviewer and the supervisor.
-- #603 tracks the farm re-take of the census pair; this branch's instance landed at the previous
-  push and stands green here off the surviving receipts. The #591 stack still needs the pair at its
-  own head, or inherits it by merge order with the re-take branch last — until then #603 stays open
-  behind that fact.
-- The issue stays open behind `Refs #593` until the whole delivery lands.
+- The re-review: hermesvicowa graded `a6a34a56` CHANGES_REQUESTED with the layout and the re-shoot
+  sound and the decision-log gate the only red; the repairs are at `74215518`. The verdict belongs
+  to the reviewer -- no verb of this unit re-requests or restores an approval.
+- The merge belongs to the supervisor. #610 measures MERGEABLE against main (25 Dec); the review
+  state after this push is GitHub's dismissal setting's answer, read back at the push.
+- Carried, named here so the next tick does not re-derive it: the census wall. `lock.png` and
+  `testlock.png` are carried, not photographed, and any commit that moves a screenshot source ages
+  them again; the only re-take route is D-0130's testfarm path (clone template 9001 on bottestfarm,
+  run the lock fixtures in-guest under the real loginctl census, retrieve byte-exact, purge=1 with
+  residue verified), and #603 is the open issue tracking it. At `74215518` the manifest check
+  answers rc 0 and neither frame is flagged.
+- Carried: the supervisor's quarantine stashes on the main worktree
+  (`/home/aibot/prj/parental-lockout`). Measured 25 Dec they are five deep: `stash@{0}` (issue-598,
+  pr:611, 25 Dec), `stash@{1}` (issue-599, pr:612), `stash@{2}` (issue-600), `stash@{3}` (the
+  issue-597 re-shoot this page's previous wave described, superseded by `cfeb0f8c`), `stash@{4}`
+  (issue-592). None is a tick's to clean up or to adopt.
+- Open neighbours, measured 25 Dec: #608 (issue-596, sticky header) APPROVED and MERGEABLE; #609
+  (issue-591, sign-out onto main) APPROVED and CONFLICTING; #604 (issue-591) APPROVED and
+  CONFLICTING; #603 open (the census re-take). #605 and #613 merged. None blocks #610; the merge
+  order is the supervisor's.
+- Blocked on a person: none from this tick.
 
 ## Constraints a stranger would break
 
-- The width override must stay `width: 70px`, never `max-width: 70px`: a max-width override makes
-  the two time boxes resolve to a second computed max-width on the page, and the #202 census arm in
-  `testing/capture/pages.py` refuses `/profiles` outright (D-0150's what-lost arm, measured not
-  preferred).
-- The re-take route is the only honest one: a manifest receipt must come from a real capture run
-  (union record per #1595, `--out` publish then `record` in the same sitting), never a hand-edited
-  row — that is the invention #301/#294 refused and #1716 names. A two-frame record demotes the rest
-  to carried (D-0156's what-lost, measured on this branch), so the record names all nine.
-- A re-run of a page fixture without `--out` stages only: it refreshes `testing/capture/runs/` (the
-  receipts re-dated at the current HEAD) and leaves `docs/screenshots/360/` untouched. The committed
-  set moves only through the driver's publish (`--out docs/screenshots/360 --overwrite`).
-- Build the binary before every re-take (`go build -o plock ./cmd/plock`): templates are go:embed,
-  so a stale binary serves the page it was built from and the browser photographs what the daemon
-  said. `plock` at the tree root, `testing/capture/runs/` and `bin/` are gitignored.
-- The receipt's head must stay reachable: no history rewrite (amend or rebase) after `record` — it
-  orphans the receipt chain and the drift arm then refuses the frames it re-dated (measured 24 Dec
-  on this branch, #2497). Refine in a separate commit on top.
-- The census pair ages again on ANY commit that moves a screenshot source (`app.css`, `page.tmpl`, a
-  page template the pair renders from): the drift arm refuses a carried frame whose page moved, and
-  no unit verb re-shoots those two frames on this host — every logind session here is
-  tty/unspecified while the locker rule accepts ksmserver on X11 or kwin_wayland (#2037). The next
-  re-take needs the farm route again (D-0156, D-0130).
-- A stray untracked directory inside this tree halts the whole queue (#415), so throwaway probes go
-  in `$FACTORY_SCRATCH` and nowhere in the tree.
+- A re-run of a page fixture without `--out` stages only: it refreshes `testing/capture/runs/` and
+  leaves `docs/screenshots/360/` untouched. The committed set moves only through the union record:
+  one `--fixture-env` per fixture, `--shot` on every receipt-backed frame, with the moved bytes
+  published into `docs/screenshots/360/` first (#1595's measured shape).
+- Receipts live in the gitignored `testing/capture/runs/`; a receipt is never hand-written -- that
+  is the invention #301/#294 refused -- and once `manifest.py record` has run, the history does not
+  move: an amend or rebase orphans the receipt chain and the drift arm then refuses the very frames
+  the record re-dated (#2497, measured on issue-593). Entry refinements land as follow-up commits
+  on top.
+- The drift arm refuses a carried frame whose page moved
+  (`testing/capture/manifest.py:1236`); the census pair's repair is the farm route (#603), never a
+  hand-edited rev (#1716).
+- A `<p>` is a block box: the column needs no rule, and a new class the templates write must be
+  drawn in the stylesheet or declared a hook
+  (`internal/web/state_vocabulary_test.go`, `TestEveryClassTheTemplatesWriteIsDrawnOrADeclaredHook`).
+- Decision entries: one per file under `DECISIONS/`, `## D-NNNN · ` heading, Options pipe-
+  delimited, `Chose:` verbatim among them, `Checkpoint:` a bare reachable sha;
+  `scripts/check-decisions.py` measures all of it and the citation debt ratchets down only. The
+  allocator left this repository with the harness (D-0103): the next D-number is computed by hand
+  as the first free id above the union of the working tree, HEAD and every ref. Measured 25 Dec the
+  union tops out at D-0165 (on `issue-598`'s ref); D-0163 (issue-596) and D-0164 (this branch) are
+  both claimed in-flight, and whoever merges second re-points their entry, which is the collision
+  rule working as written.
