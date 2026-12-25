@@ -1,8 +1,12 @@
-# NEXT — issue-591 unit: the sign-out control lands on the masthead's name row; the merge against main is resolved in place and the capture lane is owed a re-take
+# NEXT — issue-591-gate-repair unit: the #604 decision-log gate is repaired docs-only on a stacked branch; the nine-frame re-take stays owed
 
-State at push: branch `issue-591`; this head is the in-place merge of `origin/main`
-(`d877473b`) into `issue-591`, resolving PR #604's CONFLICTING/DIRTY state. One judgement
-call, D-0175, checkpoint `2cf99007`. Merging and review belong to the supervisor and the
+State at push: branch `issue-591-gate-repair`, stacked on `3768f8eb` -- the in-place merge of
+`origin/main` (`d877473b`) into `issue-591` that resolves PR #604's CONFLICTING/DIRTY state.
+This wave is a docs-only repair of the decision-log gate: the dispatch's failing check is not
+only the disclosed census wall, and `make verify` at `3768f8eb` died at `==> decision log`
+before the manifest ever ran. One judgement call, D-0179, checkpoint `797d5e9c`. The dispatch's
+head is human-APPROVED, so per #1518 the repair does not push to `issue-591` -- it stacks on
+that head and opens its own pull request. Merging and review belong to the supervisor and the
 reviewer, not to a tick. #591 asked for the logout button to move to the right top; D-0148
 chose the masthead's name row — the form leaves `<nav>` for a new `.masthead__top` flex row,
 right of the product's name, and the nav keeps its five entries.
@@ -25,7 +29,7 @@ right of the product's name, and the nav keeps its five entries.
 - The transcription follow-through (`48b3a1b3`): the re-transcribed `_NAV_ROWS`/`NAV_HEADER`
   left three hard-coded transcription-side fragments in the refusal-contract rules; the needles
   now quote the tree they were re-measured on, 91/91 hold.
-- The in-place merge against main (this head, D-0175): `origin/main` (`d877473b`) merges into
+- The in-place merge against main (`3768f8eb`, D-0175): `origin/main` (`d877473b`) merges into
   `issue-591`. Eight paths conflicted — `NEXT.md`, `docs/screenshots/360/manifest.json` and the
   six page PNGs (`dashboard`, `profiles-refused`, `profiles`, `settings`, `users-no-profiles`,
   `users`); `internal/web/static/app.css` auto-merged with both intents (the masthead's
@@ -33,17 +37,26 @@ right of the product's name, and the nav keeps its five entries.
   for the conflicted manifest and the six PNGs, so the merged tree carries this branch's
   masthead-era bytes; `audit.png`, `lock.png` and `testlock.png` were one-sided and the merge
   resolved them. The census pair's on-disk bytes are main's farm re-take.
+- The gate repair (this head, D-0179): the merge left the decision-log clause red with an
+  undisclosed, merge-introduced defect -- D-0175's Options block was malformed (one option blob,
+  so the checker saw a single option, and its Chose matched none of the recorded options) and six
+  anchored `app.css` citations drifted when the merge moved the stylesheet. The repair reshapes
+  D-0175 into the pipe-separated form `check-decisions.py` parses -- substance unchanged, the
+  Chose now quotes recorded option (a) verbatim -- and re-aims the six citations to their measured
+  lines (`app.css` 496, 497, 492, 626, 627). `check-decisions.py` is green at this head: 146
+  entries, 308 citations, 191 owing an anchor (the ratchet, unchanged), 0 refused outright.
 
 ## What is still owed
 
 - The capture-lane re-take. The merge moves `app.css` and the shared shell, so at this head all
   nine recorded frames are stale: the seven receipt-backed ones photograph the page before the
   merge's stylesheet move, and the census pair's photograph predates the merge too. This head
-  ships with `make verify` red at `==> screenshot manifest` — the disclosed census wall (#603)
-  plus the drift the merge introduces — and the re-take is the follow-up that clears it. It is
-  not this tick's to run: the census pair needs the farm route's ~64-minute data-plane window
-  (#2037/#586/#2412), which does not fit a tick's 2700 s ceiling, and the web frames need the
-  same re-take pass to stay honest together.
+  ships with `make verify` red only at `==> screenshot manifest` -- the decision-log clause is
+  repaired (D-0179) -- and the manifest red is the disclosed census wall (#603) plus the drift
+  the merge introduces; the re-take is the follow-up that clears it. It is not this tick's to
+  run: the census pair needs the farm route's ~64-minute data-plane window (#2037/#586/#2412),
+  which does not fit a tick's 2700 s ceiling, and the web frames need the same re-take pass to
+  stay honest together.
 - #603: the census pair's farm re-take. Until it lands, `make verify` is red on this branch at
   `==> screenshot manifest`, and the same will red on `main` once the masthead move is in. The
   re-take route, the budget and the precedent are in #603's body.
@@ -67,3 +80,7 @@ right of the product's name, and the nav keeps its five entries.
   not fit a tick's 2700 s ceiling. A tick that attempts it mid-budget leaves the farm in an
   unknown state; #603's re-take belongs to a unit with the window, purge=1 and residue
   verification included.
+- The decision-log entry shape is load-bearing: `check-decisions.py` splits an entry's `Options:`
+  field on `|` and requires the `Chose:` field to quote one recorded option verbatim. A decision
+  written as one prose blob with a paraphrased Chose fails the gate ("lists one option"), which is
+  the defect D-0179 repairs in D-0175. Write options pipe-separated from the start.
