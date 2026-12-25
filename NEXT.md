@@ -1,45 +1,56 @@
-# NEXT — issue-599 unit: the transport column, the two conflict merges against main, the three-column re-shoot, and the review's citation repair
+# issue-596 -- the settings re-shoot D-0177 named is done, and the census pair is the only red left
 
-State at push: branch `issue-599`; the substantive head is the repair commit `43b14cd3`,
-carried by this hand-off's own docs-only commit. PR #612 is open against `main` (opened
-24 Dec 2026). Merging and review belong to the supervisor and the reviewer, not to a tick. The issue's line: "Change the entry fields in the "How this page is reached"
-section to a column layout", with the note that the label text should stay on a single line
-unless the space available is too small.
+Written by the `checks_failing:608` unit at head `6c601b45`, on top of the
+`8af1f65` merge, executing the re-shoot D-0177's Chose deferred. The previous
+wave's hand-offs are in git history (`bf43293b`, `808fe745`).
 
-## What this branch shipped
+## What this wave did
 
-- The reflow (`internal/web/templates/settings.tmpl`): the transport fieldset's five entry
-  fields stack as a column — one `<p>` per entry, the label line above its box; the three
-  radios (auto / custom / off) and the two path boxes each get their own block. Markup-only:
-  no new class names, and `internal/web/static/app.css` untouched — D-0158 weighed the
-  markup rewrap over the stylesheet readings, because an app.css rule would age all nine
-  photographed frames.
-- Two in-place conflict merges against main, D-0171 (at `735f2f4d`) and D-0172 (at
-  `f30ff7ee`): #597's enforcement-pair column and #598's password column meet #599's
-  transport column, and each merge re-shot the merged tree's settings frame and
-  union-recorded it from fresh receipts. The human approval of `86f55990` was consumed by
-  those pushes; D-0172's what-lost discloses it and the pull request carries the
-  disclosure.
-- The review's repair at `43b14cd3`: D-0172's five unanchored citations now carry the
-  fragments the reviewer named, each read at its cited line and measured unique in its
-  file; the decision-log debt measures 191, the recorded number. No new judgement was
-  taken, so no new entry and no checkpoint -- the genre precedent is 74215518 and the four
-  repairs before it, each recording its measurement in the message.
-- The gate: `make verify` at the repair head -- verify: OK.
+- **The settings re-shoot, measured at this merge head.** Both page fixtures ran
+  from the tree as it stands here, `go build -o plock ./cmd/plock` first.
+  `/settings` renders all three columns the merged page carries -- the
+  enforcement pair, the password column, the transport column -- under this
+  branch's sticky masthead: the driver's needle reads `forms=4 fields=15
+  groups=5`, FITS at 360 px and at 1024 px, and the frame is 360x4050. The old
+  committed frame was 360x3922: a different document, so no "only these pixels
+  changed" claim is made about it.
+- **One union record re-dates the seven receipt-backed frames.** The other six
+  came back byte-identical -- git reports only `docs/screenshots/360/settings.png`
+  and `docs/screenshots/360/manifest.json` changed -- and each keeps its honest
+  `sources_rev` while gaining this run's `photographed` block. The schema stays
+  `capture-manifest/2`, and the record ran at head `8af1f65` with no history
+  rewrite after it (#2497).
+- **`manifest.py check` now reports exactly 2 problems** -- `lock.png` and
+  `testlock.png`, the census pair (#2037). The settings drift D-0169 disclosed
+  is gone, so the count drops from the 3 PR #608's body quoted at `8af1f65`;
+  the pr-comment on #608 supersedes that stale body, which cannot be rewritten
+  from this box (#383).
 
 ## What is still owed
 
-- Re-review: hermesvicowa's REQUEST_CHANGES was filed at `bad19706`; the head now carries
-  the repair, and whether the five anchors answer it is the reviewer's to repeat. The ask
-  is the supervisor's to place.
-- The merge: the supervisor's move, not a tick's.
-- The PR body is the stale half of the round: it still quotes `make verify` OK at
-  `2674ee65`, the first re-shoot's byte counts (343620 -> 344137; the delivered frame is
-  344672), and "3 carried, 3 dated" (the head's manifest check reads 2 carried and 2 dated
-  on the file's arithmetic). No body-edit verb exists on the dispatch box, so the
-  correcting comment posted with this push supersedes it; a body rewrite is a web-UI act.
-- Constraints a stranger would break: no commit on this branch may move
-  `internal/web/static/app.css` or the page templates without aging the carried frames
-  (lock, testlock) again -- the next re-take is the farm route (~64-minute data-plane
-  window). And `testing/capture/manifest.py record` has run at `bad19706`: no history
-  rewrite on this branch from here, entries refine in follow-up commits only.
+- **The census pair cannot be re-shot on this host.** No lockable session
+  exists here (#2037); the re-take is #603's farm route (D-0130): clone 9001 on
+  bottestfarm, run the lock/testlock drivers in-guest as kid, retrieve over the
+  agent channel, record with real receipts, purge=1. Until it lands,
+  `manifest.py check` stays red on exactly those two rows and `make verify`
+  halts at `==> screenshot manifest` with those two problems -- every clause
+  before it is green.
+- **Review of #608.** The reviewer's CHANGES_REQUESTED, filed against `8af1f65`
+  and naming the unexecuted settings re-shoot as the only blocker, is addressed
+  by this wave's push. The review row reads DISMISSED after the push and
+  `mergeStateStatus` reads BLOCKED until a reviewer is asked again; that re-poke
+  is the supervisor's path, not a unit's.
+- **Merge order of the open neighbours** (#604 and the rest) is the
+  supervisor's call, not this branch's.
+
+## Constraints a stranger would break
+
+- **Do not rewrite history after the record.** The receipts' head `8af1f65`
+  must stay reachable: an amend or rebase over it orphans the receipt chain and
+  the drift arm refuses the very frames this record re-dated (#2497, measured on
+  #605). Refine anything in a separate commit on top.
+- **Never hand-edit a manifest row's rev.** A rev without a real receipt is the
+  invention (#301/#294, #1716); the only honest date is a re-capture and a
+  re-record.
+- **The run receipts live in gitignored `testing/capture/runs/`** -- they are
+  evidence for this host's record and are never committed (#1595).

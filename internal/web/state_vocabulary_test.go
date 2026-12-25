@@ -412,7 +412,6 @@ var layoutHooks = map[string]string{
 	"filters":        "the audit filter form (the one `GET` on /audit)",
 	"inline-form":    "the sign-out `<form>` in the shell's nav (app.css names it as unwired)",
 	"linklike":       "the sign-out `<button>` that is made to look like a link",
-	"masthead":       "the shell's `<header>` (only `masthead__name` inside it is drawn)",
 	"meta":           "the id-only `<p>` under a profile heading",
 	"notes":          "the `aside` that explains how a page's list was produced (/audit, /users)",
 	"opt":            "a `<label>` in the assign-profile cell",
