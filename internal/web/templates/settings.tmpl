@@ -171,13 +171,25 @@
            not have a safe-looking default. A <select> always has a selected option, so a form that
            lost its selection in transit would silently submit whichever entry the browser happened
            to light up. Three named positions, and a request carrying none is refused. */ -}}
+    {{- /* One entry per line, a column and not a run (#599). The trio and the two path boxes
+           each sit on their own line, so a label is read beside its own control and never
+           beside the next field's. The label text keeps its single line wherever the
+           viewport allows it; it wraps inside the label box only when the space is too
+           small, which is the case the issue's example shows at 464 px. The column is
+           markup and not a stylesheet rule on purpose: a rule in app.css would move the
+           sources of every photographed page and age all nine frames, where this edit
+           ages settings.png alone. */ -}}
     <p>
       <label><input type="radio" name="tls" value="auto" required
                     {{if eq .TLSMode "auto"}}checked{{end}}>
         Automatic -- mint a self-signed certificate</label>
+    </p>
+    <p>
       <label><input type="radio" name="tls" value="custom" required
                     {{if eq .TLSMode "custom"}}checked{{end}}>
         My own certificate</label>
+    </p>
+    <p>
       <label><input type="radio" name="tls" value="off" required
                     {{if eq .TLSMode "off"}}checked{{end}}>
         No TLS -- plain HTTP</label>
@@ -188,13 +200,20 @@
            enumerated by a test that refuses them; a stylesheet-driven disclosure would hide the
            boxes from an operator whose browser ignored it, which is the one time they need to see
            them. They are inert under the other two modes, and the prose below says so. */ -}}
+    {{- /* The label on its own line and the box under it, the same column as the trio above:
+           the label names the box, and on one line together the box sits beside the words
+           that name it and reads as part of the sentence (#599). */ -}}
     <p>
       <label for="cert-file">Certificate file (under "my own certificate")</label>
+    </p>
+    <p>
       <input id="cert-file" type="text" name="certFile" value="{{.CertField}}"
              autocomplete="off" spellcheck="false">
     </p>
     <p>
       <label for="key-file">Private key file</label>
+    </p>
+    <p>
       <input id="key-file" type="text" name="keyFile" value="{{.KeyField}}"
              autocomplete="off" spellcheck="false">
     </p>
