@@ -1,8 +1,10 @@
 # NEXT — issue-603 unit: the #614 conflict resolves in place on the stack -- the #591 line's advance lands under the #603 deferral record, and the census re-take stays owed to a unit with the window
 
-State at push: branch `issue-603`; the head is the merge commit of `72c3b08f` (this branch's prior
-head) and `12d7ea04` (the head of `issue-591-merge-main`, the base PR #614 is open against), and
-the merge carries this page and the D-0167 entry. The dispatch (`conflict:614`) text named
+State at push: branch `issue-603`; the head is a docs follow-up on top of the merge commit
+`cc96d703` (of `72c3b08f`, this branch's prior head, and `12d7ea04`, the head of
+`issue-591-merge-main`, the base PR #614 is open against). The merge carries the D-0167 entry and
+the first version of this page; this follow-up carries the measured gate verdict below. The
+dispatch (`conflict:614`) text named
 `origin/main` as the base; the live API answers `baseRefName=issue-591-merge-main` (read twice at
 the tick) and the supervisor's journal queued the merge of `origin/issue-591-merge-main`
 (`CONFLICT-UNRESOLVED ... UNION-REFUSED reason=no-log-conflict ... (NEXT.md)`, probed at 00:55,
@@ -32,6 +34,14 @@ record there is nothing to consume.
   measurement), so the merged head's gate is the base head's gate: red at `==> screenshot manifest`
   on exactly the two census-pair problems, the #603 debt, and green on everything the base's CI
   measured green at `12d7ea04`.
+- The gate at the pushed head, measured: `make verify` is green through `==> capture manifest
+  contract` (56 rules) and red at `==> screenshot manifest` with exactly the two census-pair
+  problems -- `lock.png` and `testlock.png`, each predating the page's move to `f0c56779` -- and
+  `make: *** [Makefile:111: verify] Error 1`. The clauses verify does not reach past that stop were
+  run directly and pass: the manifest attack suite (33 attacks, 0 problems), the e2e verdict
+  self-test (24 ok, 0 failed), the fixture window guard, `go vet ./...`, `go build ./...` and
+  `go test -race ./...` (every package ok). That is the base head's gate and nothing new; the
+  census re-take above is what turns it green.
 
 ## What is still owed
 
