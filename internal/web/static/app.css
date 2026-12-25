@@ -474,6 +474,19 @@ textarea {
 	box-sizing: border-box;
 }
 
+/* The two time boxes on the lockout profiles tab are the one exception the ticket itself names
+   (#593): From and Until at 70 px, and nothing else on the page moves. The override rides on
+   `width` and leaves the model's `max-width: 22ch` standing, because the #202 census reads the
+   computed `max-width` and refuses a page whose typed controls resolve to two different values
+   (`cdp.require_control_width`, testing/capture/cdp.py) -- a `max-width: 70px` here would make
+   the capture driver refuse /profiles, and the frame could not be re-taken at all. The cap never
+   bites: 70 px is below 22ch of the page's own 16 px typeface, so under the model's border-box
+   the rendered box is exactly 70 px. The class is the file's own shape for a control sized by a
+   rule beside the model -- `.lock-now-btn` and `.check-backends-btn` size buttons that way. */
+.time-input {
+	width: 70px;
+}
+
 /* ---------------------------------------------------------------------------
    The navigation, and the one entry in it that is the page you are on (#204).
 
