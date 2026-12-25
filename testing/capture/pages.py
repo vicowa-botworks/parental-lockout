@@ -128,8 +128,8 @@ ROWS_JS = ("rows:[...document.querySelectorAll('table.rows tbody tr')].map(tr=>[
 def require_declared_state(got, spec, what):
     """Every cell this artifact is a photograph *of* has to say what the fixture declares.
 
-    The dashboard's row text is a branch: `locked out until`, `scheduled, not enforced`, `not now;
-    next at`, `nothing scheduled` (internal/web/templates/dashboard.tmpl:36-55), chosen by
+    The dashboard's row text is a branch: `Locked out until`, `Will lock at`, `scheduled, not
+    enforced`, `nothing scheduled` (internal/web/templates/dashboard.tmpl:36-61), chosen by
     `schedule.Evaluate(p, now)`. Before #207 nothing said which branch had been taken, so the same
     fixture photographed a different *page* on Sunday at 22:00 than on Wednesday at 14:00 and both
     runs published a file named dashboard.png that was current and honest and different. That is not
@@ -364,7 +364,7 @@ PAGES = [
     # read off a fresh fixture on this branch, and each is a branch that would otherwise be decided by
     # the hour the capture happened to run:
     #
-    #   casey   `locked out until 00:00`  -- the held branch, from an `allDay` rule on all seven days,
+    #   casey   `Locked out until 00:00`  -- the held branch, from an `allDay` rule on all seven days,
     #                                       at the midnight the rule was written with (needs #209's
     #                                       fix to say `00:00` rather than `05:00` on a day within 27h
     #                                       of a clock change; on a tree without it this refuses)
@@ -390,7 +390,7 @@ PAGES = [
     #   alex    `x11 · seat0 · locked`    -- the census from testing/capture/bin/loginctl, not from
     #                                       this machine's logind (#207 cause 6)
     Page("/", "dashboard", True, nav="/", state=(
-        ("casey", "locked out until 00:00"),
+        ("casey", "Locked out until 00:00"),
         ("casey", "Every day, every hour"),
         ("casey", "no desktop session"),
         ("alex", "nothing scheduled"),
@@ -4213,21 +4213,21 @@ def self_test():
         """#207: a page in another state is refused, and the same check passes on the real one.
 
         The discrimination is the whole rule. Both readings are handed to the same `spec` -- the
-        declared `locked out until 00:00` and the `until 05:00` that #209's absent fix produces from
+        declared `Locked out until 00:00` and the `until 05:00` that #209's absent fix produces from
         the same fixture -- so this cannot be satisfied by a check that refuses everything or by one
         that refuses nothing. The third case is the one that used to be silently fine: a row that has
         moved or vanished, which is what an undeclared state looks like when the fixture changes
         under the declaration.
         """
         spec = next(p for p in PAGES if p.url == "/" and p.state)
-        good = {"rows": [["casey", ["locked out until 00:00", "Every day, every hour",
+        good = {"rows": [["casey", ["Locked out until 00:00", "Every day, every hour",
                                     "no desktop session"]],
                          ["alex", ["nothing scheduled", "x11 · seat0 · locked"]]]}
         try:
             require_declared_state(good, spec, "/")
         except SystemExit as exc:
             problems.append(f"the declared state refused the page it declares: {exc}")
-        drifted = {"rows": [["casey", ["locked out until 05:00", "Every day, every hour",
+        drifted = {"rows": [["casey", ["Locked out until 05:00", "Every day, every hour",
                                        "no desktop session"]],
                             ["alex", ["nothing scheduled", "x11 · seat0 · locked"]]]}
         try:
@@ -4244,7 +4244,7 @@ def self_test():
         # another -- three hours a day, on the very fixture this file photographs. A declaration that
         # reads the clock alone passes on this row, and the artifact would blame a rule that the frame
         # taken at 18:44 does not mention.
-        renamed = {"rows": [["casey", ["locked out until 00:00",
+        renamed = {"rows": [["casey", ["Locked out until 00:00",
                                        "Weeknight curfew including the weekend",
                                        "no desktop session"]],
                             ["alex", ["nothing scheduled", "x11 · seat0 · locked"]]]}
