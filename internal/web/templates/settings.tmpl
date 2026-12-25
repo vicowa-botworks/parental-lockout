@@ -40,10 +40,17 @@
            locking children out" the moment a body was truncated or a control dropped, which is the
            one reading this project refuses to make silently (#873). Two named positions, and a
            request carrying neither is refused. */ -}}
+    {{- /* One option per paragraph (#597): the pair stands in a column at every screen
+           width, and a paragraph is a block box, so the two labels stack at any width with
+           no rule and no new class -- the shared `label:has()` rule in app.css keeps each
+           label an atomic inline-flex box, so the capture census still measures the pair
+           that way (#202), and the column is the paragraphs' own, not a selector's. */ -}}
     <p>
       <label><input type="radio" name="enforcement" value="on" required
                     {{if .Enforcement}}checked{{end}}>
         On &mdash; enforce the schedule</label>
+    </p>
+    <p>
       <label><input type="radio" name="enforcement" value="off" required
                     {{if not .Enforcement}}checked{{end}}>
         Off &mdash; stop locking everyone out</label>
