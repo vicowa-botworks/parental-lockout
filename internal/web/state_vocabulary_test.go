@@ -410,7 +410,7 @@ var layoutHooks = map[string]string{
 	"create-profile": "the add-a-profile `section`, beside `profile`",
 	"edit-form":      "every POST form on /profiles and /users (`<form>`, 12 sites)",
 	"filters":        "the audit filter form (the one `GET` on /audit)",
-	"inline-form":    "the sign-out `<form>` in the shell's nav (app.css names it as unwired)",
+	"inline-form":    "the sign-out `<form>` on the masthead's name row (app.css names it as unwired)",
 	"linklike":       "the sign-out `<button>` that is made to look like a link",
 	"meta":           "the id-only `<p>` under a profile heading",
 	"notes":          "the `aside` that explains how a page's list was produced (/audit, /users)",

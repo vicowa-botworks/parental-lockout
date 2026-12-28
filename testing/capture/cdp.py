@@ -1667,12 +1667,12 @@ def require_nav_transcribed(got, what, transcribed, header, recorded_browser, li
 
     What is NOT compared, each exclusion a decision #468 names rather than a silence:
 
-      * the sign-out `form`. `NAV_JS` censuses `<a>` elements, and at 360 px the form sits on a
-        third line of its own (`x=24 y=179 w=90 h=37`, measured) that no `<a>` occupies. The
-        form's line IS part of the row a reader sees, and it enters this comparison through the
-        header box, which spans it: if the form leaves the row, `h` shrinks and the header clause
-        says so. A leg that pretended the census saw the form would be a transcription with a
-        second unmeasured promise on it.
+      * the sign-out `form`. `NAV_JS` censuses `<a>` elements, and since #591 the form sits on
+        the masthead's name row (`masthead__top`), above the nav rather than inside it, on no row
+        this comparison checks. The form IS part of the header a reader sees, and it enters this
+        comparison through the header box, which spans it: if the form leaves the header, `h`
+        shrinks and the header clause says so. A leg that pretended the census saw the form would
+        be a transcription with a second unmeasured promise on it.
       * the mark's COLOURS, WEIGHT and BORDER. `require_nav_in_palette` and
         `require_nav_distinguishable` already refuse those against the page, and the styling in
         the fake row is derived from which entry is marked, not transcribed per page -- sweeping
