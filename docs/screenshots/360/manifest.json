@@ -1,6 +1,6 @@
 {
-  "captured_at": "2026-12-28T03:40:58Z",
-  "head": "ccaa0ebecfc53b7fe99f5fd87b2e37a4a95ff1d5",
+  "captured_at": "2026-12-28T23:39:59Z",
+  "head": "ed42b882814d1404ee77a9c6e7b4a73eb95931c1",
   "pages": [
     {
       "capture": {
@@ -92,17 +92,22 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "ccaa0ebecfc53b7fe99f5fd87b2e37a4a95ff1d5",
       "page": "/lock",
+      "photographed": {
+        "at": "2026-12-28T23:31:04Z",
+        "fixture": "lock",
+        "head": "ed42b882814d1404ee77a9c6e7b4a73eb95931c1",
+        "sha256": "07545045f0a9dcdea03a1fea977aeb6868536624e551d9690a0a5009a95b7997"
+      },
       "png": "lock.png",
-      "png_sha256": "b8a35f80bd1ec10c6267d958617b6b17e5c2b7981b45680d7997b2e281c759f1",
+      "png_sha256": "07545045f0a9dcdea03a1fea977aeb6868536624e551d9690a0a5009a95b7997",
       "sources": [
         "internal/web/templates/lock.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "9e5f77fc49466159a655369c3eb6413a04af494c"
+      "sources_rev": "ccaa0ebecfc53b7fe99f5fd87b2e37a4a95ff1d5"
     },
     {
       "capture": {
@@ -193,17 +198,22 @@
         "stamp": "2026-03-18T21:34:05",
         "zone": "-04:00"
       },
-      "carried_from": "ccaa0ebecfc53b7fe99f5fd87b2e37a4a95ff1d5",
       "page": "/testlock",
+      "photographed": {
+        "at": "2026-12-28T23:31:08Z",
+        "fixture": "testlock",
+        "head": "ed42b882814d1404ee77a9c6e7b4a73eb95931c1",
+        "sha256": "93cd8942cb56d23a87ecfa8f0002b5f859025b808cfc211b74d05d9fd4fc6781"
+      },
       "png": "testlock.png",
-      "png_sha256": "936f6c1b836ce1e65866e65bea08012ea72fee73bcd4b564ae89c4e53196f0cf",
+      "png_sha256": "93cd8942cb56d23a87ecfa8f0002b5f859025b808cfc211b74d05d9fd4fc6781",
       "sources": [
         "internal/web/templates/testlock.tmpl",
         "internal/web/templates/page.tmpl",
         "internal/web/static/app.css",
         "internal/web/static/app.js"
       ],
-      "sources_rev": "9e5f77fc49466159a655369c3eb6413a04af494c"
+      "sources_rev": "ccaa0ebecfc53b7fe99f5fd87b2e37a4a95ff1d5"
     },
     {
       "capture": {
