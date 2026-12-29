@@ -43,7 +43,7 @@ CAPTURE_TZ="${PLOCK_CAPTURE_TZ:-America/New_York}"
 # the driver probing the new one, which reads as "the daemon never answered".
 #
 # The first rule is `allDay` on all seven days, and that is a decision about the photograph rather
-# than about parenting. `dashboard.tmpl` chooses between *locked out*, *not now; next at* and
+# than about parenting. `dashboard.tmpl` chooses between *Locked out*, *Will lock at* and
 # *nothing scheduled* from `schedule.Evaluate(p, now)`, so a fixture whose account is only held on
 # the weekend photographs a different page on Monday at 14:00 than on Sunday at 22:00 -- same
 # fixture, same binary, two documents, and nothing in this folder said which of the three had been
@@ -64,7 +64,7 @@ CAPTURE_TZ="${PLOCK_CAPTURE_TZ:-America/New_York}"
 # Two rules open at once make `EndsAt` the later end ("EndsAt has to be when the last one lets go",
 # internal/schedule/schedule.go:171-178), so an end at 06:30 put `06:30` on the dashboard for the
 # three hours 21:00 ≤ t < 24:00 in the zone this fixture names, while `Page("/").state` declares
-# `locked out until 00:00` -- measured on #219 at 21:05 EST: `EndsAt` is 00:00 at 00:01, 06:29 and
+# `Locked out until 00:00` -- measured on #219 at 21:05 EST: `EndsAt` is 00:00 at 00:01, 06:29 and
 # 20:59 and 06:30 at 21:00, 21:01 and 23:59. The declared state refused the frame, and a refused page
 # publishes nothing, so the README's own recipe took **zero** of the five GET frames for a quarter of
 # every day -- on a fixture whose declared stamp is `2026-03-18T21:34:05 -04:00` (`fixture.sh`, the
@@ -89,11 +89,11 @@ CAPTURE_TZ="${PLOCK_CAPTURE_TZ:-America/New_York}"
 # this config; nothing on these five pages was quoting it except through `EndsAt`, which is the defect.
 #
 # alex is on a profile of its own, with one rule that is switched off, and the reason is the same
-# cause. The cell's branches are `locked out until`, `scheduled, not enforced`, `not now; next at`
-# and `nothing scheduled` (internal/web/templates/dashboard.tmpl:36-55), and the second of the two
-# time-telling ones is a property of the hour: verdictRule (internal/dashboard/dashboard.go:310-319)
+# cause. The cell's branches are `Locked out until`, `Will lock at`, `scheduled, not enforced`
+# and `nothing scheduled` (internal/web/templates/dashboard.tmpl:36-61), and the second of the two
+# time-telling ones is a property of the hour: verdictRule (internal/dashboard/dashboard.go:322-331)
 # hands back NextStart while nothing is running and EndsAt once it is, so an account with a live
-# curfew says `not now; next at 21:00` at noon and `nothing scheduled` at ten to ten. Two fixtures of
+# curfew says `Will lock at 21:00` at noon and `nothing scheduled` at ten to ten. Two fixtures of
 # one document at two times of day -- the acceptance criterion in #207 -- cannot both be photographed
 # by a row like that; it would be a third page, which is precisely what the driver now refuses to
 # commit. A profile with no enabled rule is `nothing scheduled` at every hour of every weekday, so

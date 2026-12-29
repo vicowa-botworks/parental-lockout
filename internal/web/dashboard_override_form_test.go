@@ -27,9 +27,9 @@ import (
 // carrying its minutes, or a token that is not this session's all fail here.
 
 // submitRe matches a named submit button. A browser posts the clicked button's name and
-// value and no other button's, so the form's remaining buttons -- "until the window ends"
-// and the clear form's single button -- are still one request each, and the test has to
-// pick one the way a finger does.
+// value and no other button's, so the form's remaining buttons -- "Unlock" and the clear
+// form's single button -- are still one request each, and the test has to pick one the
+// way a finger does.
 var submitRe = regexp.MustCompile(`(?s)<button\b[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*>`)
 
 func formButtons(fragment string) [][2]string {
@@ -100,9 +100,10 @@ func pickButton(t *testing.T, buttons [][2]string, name, value string) [2]string
 }
 
 // firstSelectValue returns the value a browser sends for the form's minutes dropdown when
-// no option is marked selected: the first option's. It fails rather than answering empty --
-// the same silence pickButton refuses -- so a dropdown that lost its options cannot be
-// "tested" by a request that carries no duration at all.
+// no option is marked selected: the first option's. Since #601 that is the `none`
+// option's, which is legitimately empty -- the failure it refuses is a dropdown that lost
+// its options altogether, which cannot be "tested" by a request that carries no duration
+// at all.
 func firstSelectValue(t *testing.T, fragment string) string {
 	t.Helper()
 	m := regexp.MustCompile(`(?s)<select\b[^>]*name="minutes"[^>]*>(.*?)</select>`).
@@ -157,16 +158,23 @@ func TestTheDashboardOverrideFormGrantsAsRendered(t *testing.T) {
 		FindAllStringSubmatch(m[1], -1) {
 		options = append(options, om[1])
 	}
-	// The dropdown is the server's set, rendered: every option the page offers is a
-	// duration the handler accepts, and every duration it accepts is offered, in order.
-	// A list on either side that drifts is the failure this check exists to name.
-	if len(options) != len(overrideMinutes) {
-		t.Fatalf("the dropdown offers %d options and the handler accepts %d durations: %v",
+	// #601 put `none` in front of the server's set: the initial selection is the
+	// absence of a choice, and the durations after it are exactly what the handler
+	// accepts, in order. A list on either side that drifts is the failure this check
+	// exists to name.
+	if len(options) != len(overrideMinutes)+1 {
+		t.Fatalf("the dropdown offers %d options and the handler accepts %d durations: "+
+			"the page must offer `none` plus every duration, in order: %v",
 			len(options), len(overrideMinutes), options)
 	}
+	if options[0] != "" {
+		t.Errorf("option 0 is %q, want the empty value: #601 makes \"none\" the initial "+
+			"selection, and the browser sends the first option's value with the window click",
+			options[0])
+	}
 	for i, want := range overrideMinutes {
-		if options[i] != strconv.Itoa(want) {
-			t.Errorf("option %d is %q, want the handler's %d", i, options[i], want)
+		if options[i+1] != strconv.Itoa(want) {
+			t.Errorf("option %d is %q, want the handler's %d", i+1, options[i+1], want)
 		}
 	}
 
@@ -285,6 +293,106 @@ func TestTheDashboardCarriesOneFormPerAccount(t *testing.T) {
 		if !strings.Contains(body, `action="/users/`+name+`/override"`) {
 			t.Errorf("no override form for %q on the rendered dashboard; the page controls one "+
 				"account and not the others", name)
+		}
+	}
+}
+
+// TestTheDashboardLockoutCellNamesTheBonusEnd is #601's lockout column, in the two states
+// the fixture's clock can reach: a row locked out inside the window answers "Locked out
+// until" with the window's end, and a row whose bonus is open answers "Will lock at" with
+// the bonus's own end -- ahead of the "scheduled, not enforced" the row switch also marks
+// an in-window bonus row with, which is the order the ticket's last item exists to pin. The
+// old wording ("not now; next at") is gone from the page.
+func TestTheDashboardLockoutCellNamesTheBonusEnd(t *testing.T) {
+	f := newOverrideFixture(t)
+	resp, _ := login(t, f.s, "parent", "hunter2")
+	cookies := resp.Cookies()
+
+	body, _ := renderedGet(t, f.s, cookies)
+	// The fixture's clock is insideWindow (23:00, inside the 21:00-06:30 window), so
+	// casey is held and the column's answer is the window's end.
+	if cell := lockoutCellOf(t, body); !strings.HasPrefix(cell, "Locked out until ") {
+		t.Errorf("the held row's Lockout cell reads %q; #601 has it answer \"Locked out until\" "+
+			"with the unlock time", cell)
+	}
+	if strings.Contains(body, "not now; next at") {
+		t.Error("the dashboard still says \"not now; next at\"; #601 renamed the column's wording")
+	}
+
+	// Grant 30 minutes of bonus time: the fixture's clock is insideWindow, so the bonus
+	// ends at 23:30, and casey is inside the window -- the switch marks the row
+	// ScheduledButNotEnforcing too, and the bonus end is the answer the ticket asks the
+	// column for.
+	action, fields := parseForm(t, body, "/users/casey/override")
+	rec := postAsRendered(t, f.s, cookies, action, fields, [2]string{},
+		map[string]string{"minutes": "30"})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("setup grant = %d, want 303; body %q", rec.Code, rec.Body.String())
+	}
+
+	body, _ = renderedGet(t, f.s, cookies)
+	cell := lockoutCellOf(t, body)
+	want := "Will lock at " + insideWindow.Add(30*time.Minute).Format("15:04")
+	if !strings.Contains(cell, want) {
+		t.Errorf("the bonus row's Lockout cell reads %q; want %q: the bonus ends at now+30m "+
+			"and #601 has the column say so, ahead of \"scheduled, not enforced\"", cell, want)
+	}
+}
+
+// TestTheDashboardLockoutCellNamesTheNextLock is #601's other half of the column: a row
+// that is not held answers "Will lock at" with the schedule's next start. The fixture's
+// frozen clock sits inside the window, so this test moves the clock to a noon outside it --
+// after logging in under the new instant, so the session is minted against the clock the
+// page is rendered under.
+func TestTheDashboardLockoutCellNamesTheNextLock(t *testing.T) {
+	s := pageServer(t, pageConfig(), nil, nil, nil, nil)
+	// Noon the day after the fixture's day: outside the 21:00-06:30 window, and past
+	// the login the render will do under this clock.
+	s.Now = func() time.Time { return time.Date(2026, 3, 19, 12, 0, 0, 0, time.Local) }
+
+	rec := authGet(t, s, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	cell := lockoutCellOf(t, rec.Body.String())
+	// The next window start after Thursday noon is the rule's own 21:00.
+	if !strings.Contains(cell, "Will lock at 21:00") {
+		t.Errorf("the unlocked row's Lockout cell reads %q; want \"Will lock at 21:00\": #601 "+
+			"has the column answer with the schedule's next start when nothing is held", cell)
+	}
+}
+
+// TestTheBonusDropdownShipsItsOwnApplier pins the other half of #601: the dropdown has no
+// submit button any more, so the only thing on the page that can send it is the change
+// listener app.js registers. If that listener goes, the form is a decoration -- it
+// renders, it offers durations, and nothing a parent can reach ever grants one, which is
+// #59's dead control wearing a dropdown. The button it replaced was pinned by its markup;
+// this is the same pin, moved to the script that carries the gesture now.
+func TestTheBonusDropdownShipsItsOwnApplier(t *testing.T) {
+	s := pageServer(t, pageConfig(), nil, nil, nil, nil)
+	// pageServer wires the asset map but not the tree it reads from -- New does both,
+	// and handleStatic refuses every request while the tree is nil.
+	s.Static = Assets()
+	// The script is served under its content hash -- the URL the page's own script tag
+	// carries -- so the pin goes through the same hashed route a browser fetches.
+	url, err := AssetURL(Assets(), "app.js")
+	if err != nil {
+		t.Fatalf("assets: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200", url, rec.Code)
+	}
+	body := rec.Body.String()
+	for _, needle := range []string{
+		`addEventListener("change"`,
+		`select.name !== "minutes"`,
+		`post(form.action, { minutes: value })`,
+	} {
+		if !strings.Contains(body, needle) {
+			t.Errorf("the served app.js has no %s: the bonus dropdown renders but nothing on "+
+				"the page can send it, so no grant is reachable from the screen", needle)
 		}
 	}
 }

@@ -24,9 +24,22 @@ import (
 var (
 	lockoutCellRe = regexp.MustCompile(`(?s)<td data-label="Lockout">(.*?)</td>`)
 	tagRe         = regexp.MustCompile(`<[^>]*>`)
-	// "locked out" with a non-space character glued to it: the join the trim markers made.
-	joinedWordRe = regexp.MustCompile(`locked out[^\s]`)
+	// "locked out" with a non-space character glued to it: the join the trim markers
+	// made. Case-insensitive because #601 capitalised the state -- the join it would
+	// make is "Locked outuntil 06:30", and a lowercase needle would wave it through.
+	joinedWordRe = regexp.MustCompile(`(?i)locked out[^\s]`)
 )
+
+// lockoutCellOf reads the dashboard's Lockout cell the way a browser does -- markup
+// dropped, runs of whitespace collapsed -- so a test can assert on what the cell says.
+func lockoutCellOf(t *testing.T, body string) string {
+	t.Helper()
+	cell := lockoutCellRe.FindStringSubmatch(body)
+	if cell == nil {
+		t.Fatal("the dashboard has no Lockout cell, so there is nothing to read")
+	}
+	return strings.Join(strings.Fields(tagRe.ReplaceAllString(cell[1], "")), " ")
+}
 
 // lockoutCellComplaint reads the dashboard's Lockout cell the way a browser does -- markup
 // dropped, runs of whitespace collapsed -- and says what is wrong with it, or returns "" if

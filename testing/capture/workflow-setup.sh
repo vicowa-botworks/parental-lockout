@@ -5,7 +5,7 @@
 # Two deliberate differences from the POST fixtures (post-fixture.sh), both load-bearing:
 #
 #   enforcement: true          — the workflow asserts the dashboard schedules the account
-#                               ("not now; next at ..." or "locked out"), which is only true
+#                               ("Will lock at ..." or "Locked out"), which is only true
 #                               of a daemon that is enforcing. The rule the walk adds is a
 #                               weekday evening curfew, and the lock backend below is the
 #                               /bin/true command backend, so even a live window cannot

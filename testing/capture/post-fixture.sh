@@ -45,7 +45,7 @@ capture_begin "$RUN_NAME" "$RUN_PORT" "$RUN_CDP"
 # `PLOCK_CAPTURE_SCRIPTS=on` and the default produce ONE PNG each, and they have to. Neither page renders
 # a `time[data-unix]` element, and rewriting those nodes is the only load-time DOM write in
 # `static/app.js`, so these renders hold nothing the page's scripts could change. The control is
-# `/dashboard`: with the scripts running its casey row reads `locked out until 7h 46m` instead of the
+# `/dashboard`: with the scripts running its casey row reads `Locked out until 7h 46m` instead of the
 # server's `until 00:00`, and `pages.py` refuses that frame on its declared state.
 #
 # The digests this block quoted for that pair — `lock.png` `b59bb2be…`, `testlock.png` `acc5ba4d…`, "both

@@ -173,7 +173,7 @@ from a private CA.
 
 | page | what you do there |
 |---|---|
-| `/` | who is locked out right now, which rule says so, and when it ends — and the four actions: lock now, check the backends against one account, grant an override for 15/30/60 minutes or until the window ends, take it away |
+| `/` | who is locked out right now, which rule says so, and when it ends — and the actions: lock now, check the backends against one account, grant bonus time from the dropdown (it applies as soon as it is chosen) or unlock until the window ends, and take the override away |
 | `/profiles` | create a profile, rename it, add a window, copy or delete one |
 | `/users` | assign an account to a profile, switch enforcement off for one account, stop managing it |
 | `/settings` | the master switch, the poll interval, TLS and its certificate files, the admin password |

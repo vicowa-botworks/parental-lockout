@@ -1015,9 +1015,9 @@
       "id": "W167",
       "package": "./internal/web/",
       "file": "internal/web/dashboard_lockout_cell_test.go",
-      "old": "joinedWordRe = regexp.MustCompile(`locked out[^\\s]`)",
-      "new": "joinedWordRe = regexp.MustCompile(`locked outuntil`)",
-      "note": "the rule is narrowed to the one string the old template happened to produce, so it stops being a rule about joins and becomes a match against a fossil: any other word glued to the state (\"locked outnow\", a future countdown) passes. Caught by the hand-built joined cell, which is written as markup rather than as that string."
+      "old": "joinedWordRe = regexp.MustCompile(`(?i)locked out[^\\s]`)",
+      "new": "joinedWordRe = regexp.MustCompile(`(?i)locked outuntil`)",
+      "note": "the rule is narrowed to the one string the old template happened to produce, so it stops being a rule about joins and becomes a match against a fossil: any other word glued to the state (\"locked outnow\", a future countdown) passes. Caught by the hand-built joined cell, which is written as markup rather than as that string. Re-pointed at #601's line: the effect commit added (?i) to the needle because the state capitalised, and the re-point keeps the (?i) shape so the mutant stays the one narrowing and tests nothing else."
     },
     {
       "id": "W138",

@@ -74,11 +74,17 @@ type Row struct {
 	NextLockAtClock string
 
 	// Override is the standing unlock, if any.
-	OverrideActive  bool
-	OverrideUntil   time.Time
-	OverrideReason  string
-	OverrideBy      string
-	OverrideExpired bool
+	OverrideActive bool
+	OverrideUntil  time.Time
+	// OverrideUntilClock is the bonus's own end on this account in the wall-clock
+	// shape the Lockout column already speaks: #601 asks the column to answer "when
+	// does the bonus end" with the bonus's end, and formatting is a decision minted
+	// in Go like EndsAtClock, not one the template makes. Empty when no override is
+	// on file.
+	OverrideUntilClock string
+	OverrideReason     string
+	OverrideBy         string
+	OverrideExpired    bool
 
 	// ScheduledButNotEnforcing marks the state the master switch creates: the schedule
 	// says this account should be locked out now and nothing is doing it.
@@ -296,6 +302,11 @@ func applyOverride(r *Row, o *config.Override, now time.Time) {
 	r.OverrideReason = o.Reason
 	r.OverrideBy = o.By
 	r.OverrideUntil = o.Until
+	// .Local because AddOverride normalizes the stored deadline to UTC (config's
+	// `instant`), and the column speaks the household's clock -- the same one
+	// EndsAtClock and NextLockAtClock print. Formatting the stored instant as-is
+	// would print UTC wall time, which is not what a parent's clock reads.
+	r.OverrideUntilClock = wallClock(o.Until.Local())
 	if o.Until.After(now) {
 		r.OverrideActive = true
 		return

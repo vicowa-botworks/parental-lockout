@@ -70,6 +70,34 @@
 
   document.addEventListener("click", onClick);
 
+  // #601: the bonus-time dropdown applies on change. There is no submit button beside
+  // it any more, so choosing a duration IS the grant: the page posts the form the way
+  // every other control posts -- the meta token, a hidden-field form, a navigation to
+  // the answer -- and "none", the initial option, posts nothing, because the absence
+  // of a choice is not a grant. Each grant counts from this moment, so changing the
+  // bonus after setting one is a fresh grant, not an extension of the old one.
+  function onBonusChange(event) {
+    var select = event.target;
+    if (!select || select.tagName !== "SELECT" || select.name !== "minutes") {
+      return;
+    }
+    var value = select.value;
+    if (!value) {
+      return;
+    }
+    var form = select.form;
+    if (!form) {
+      return;
+    }
+    // One grant per selection: the control goes quiet so a second change cannot post
+    // while the first request is in flight. The page navigates to the answer either
+    // way -- a grant or a refusal -- so there is nothing here to re-enable.
+    select.disabled = true;
+    post(form.action, { minutes: value });
+  }
+
+  document.addEventListener("change", onBonusChange);
+
   // The clock on a lockout is the one number on the page that goes stale while it
   // is open, and "when does this end" is the question the parent is asking. It is
   // recomputed locally rather than polled: the answer is a fixed instant, so a
