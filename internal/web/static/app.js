@@ -102,16 +102,32 @@
   // is open, and "when does this end" is the question the parent is asking. It is
   // recomputed locally rather than polled: the answer is a fixed instant, so a
   // request would only tell us what the server already told us.
+  //
+  // #620: the wait rides beside the until time, never instead of it. The server
+  // prints the household's clock inside the element, and the first pass keeps that
+  // text (data-clock) so every pass after it can re-print the until time beside
+  // the wait. Replacing the whole text with the bare delta made the cell read
+  // "Locked out until 7h 11m" -- a delta wearing an "until"'s sentence, which is
+  // the defect #620 names. The clock is never re-derived here: the element's own
+  // text is the household's clock the column already speaks (D-0160), and
+  // reformatting the instant in the browser's zone would have the page say two
+  // different clocks to two different readers.
   function renderCountdowns() {
     var nodes = document.querySelectorAll("time[data-unix]");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       var at = parseInt(el.getAttribute("data-unix"), 10) * 1000;
-      var seconds = Math.round((at - Date.now()) / 1000);
       if (isNaN(at)) {
         continue;
       }
-      el.textContent = seconds > 0 ? format(seconds) : "now";
+      var clock = el.getAttribute("data-clock");
+      if (clock === null) {
+        clock = el.textContent.trim();
+        el.setAttribute("data-clock", clock);
+      }
+      var seconds = Math.round((at - Date.now()) / 1000);
+      var wait = seconds > 0 ? " (wait " + format(seconds) + ")" : " (now)";
+      el.textContent = clock + wait;
     }
   }
 
